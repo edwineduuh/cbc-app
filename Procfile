@@ -1,2 +1,1 @@
-release: python manage.py migrate --noinput && python manage.py createcachetable && (python manage.py load_kicd --if-needed --no-new-subjects || true)
-web: gunicorn backend.wsgi --bind 0.0.0.0:$PORT --timeout 300 --graceful-timeout 300
+web: python manage.py migrate --no-input && (python manage.py createcachetable || true) && (python manage.py load_initial_data || true) && (python manage.py setup_plans || true) && (python manage.py load_kicd --if-needed --no-new-subjects || true) && (python manage.py ensure_superadmin || true) && gunicorn backend.wsgi:application --bind 0.0.0.0:$PORT --timeout 300 --graceful-timeout 300 -w 4 --worker-class sync
