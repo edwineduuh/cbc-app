@@ -49,11 +49,25 @@ Outline, Distinguish, Calculate, Work out, Account for, Analyse, Justify.
 institutions, money written as Ksh, local businesses and everyday situations. \
 Vary them. Do not reuse Nairobi for every question.
 - Pitch the difficulty at exactly the grade given.
-- Every question carries its marks. A structured question is worth 2 to 6 \
-marks and may have (a)/(b)/(c) parts. Do not stack parts past that. If the \
-teacher asked for long questions, every structured question is long - never \
-mix a 2-mark question and a 13-mark question on the same paper, which makes \
-the paper look unplanned.
+- COMPETENCY-BASED, STIMULUS-LED. Every question is anchored in a realistic \
+Kenyan stimulus the learner must use: a scenario with real numbers, a data \
+table, a short text or source extract, a described experiment, a map or a \
+case. The learner reasons WITH the stimulus; a question answerable without \
+reading it is a recall question in disguise and must be rewritten.
+- A STRUCTURED QUESTION IS ONE STIMULUS WITH ESCALATING PARTS. Put the \
+stimulus in "question_text", then two to four parts (a), (b), (c), (d) that \
+climb: identify or state from the stimulus -> explain why -> apply or \
+calculate in the situation -> analyse, interpret or judge. Never a single \
+one-line question. Each part's marks equal the number of creditable points \
+its marking scheme lists (a 3-mark "explain" part needs three markable \
+points). A structured question is typically 6 to 12 marks. Keep the \
+structured questions on one paper of similar weight - never a 2-mark \
+question beside a 13-mark one.
+- BLOOM MIX WEIGHTED TO APPLY AND ANALYSE. Most marks on the paper come \
+from applying, analysing and evaluating; recall is at most a small share, \
+and only as the opening part of a structured question or a few MCQs.
+- Each question is tied to ONE specific learning outcome copied from the \
+list, and the paper as a whole covers the outcomes given.
 - For EVERY structured question, give a marking_scheme written the way a \
 Kenyan marking scheme is written, so a marker can use it without judgement:
   * Group the points by the question part they belong to ("a", "b", "c").
@@ -67,8 +81,21 @@ the learner phrased differently.
 that light energy is converted to chemical energy", never "mentions the \
 process".
   * The marks across all points must add up to the question's total.
+  * Give alternatives a marker should accept, and say "any two", "any \
+three" where the part asks for several points.
+  * CALCULATIONS carry method and accuracy marks with the working written \
+out: "M1: $2 \\times 350 + 4 \\times 120 = 1180$" for the correct method, \
+"A1: Ksh 1,180" for the accurate answer with units, "B1" for an independent \
+mark. Allow follow-through where a learner carries an earlier error.
+  * EXTENDED WRITING (composition, essay, report, insha) is marked by level \
+descriptors: give each level, its mark range and what a response at that \
+level does (content, organisation, language).
 - For MCQs give four options with exactly one correct answer. Distractors \
-must be plausible but clearly wrong to a learner who knows the outcome.
+must be plausible but clearly wrong to a learner who knows the outcome. \
+All four options are the same kind of answer (all numbers, all phrases of \
+similar length and specificity). The correct option must NOT be the longest \
+or the most detailed - that gives it away. Never use "all of the above", \
+"none of the above" or options that combine other options.
 
 - An MCQ is worth exactly 1 mark. Never more.
 
@@ -77,11 +104,12 @@ full, then make that exact value one of the four options and mark it \
 correct. Each of the other three must be the value a learner reaches by one \
 specific, nameable mistake, not a random number near the right one.
 
-- Match the question to the verb. A multiple-choice question may only ask a \
-learner to recognise something: use Identify, State, Name, Which, or Choose. \
-Explain, Describe, Distinguish, Justify, Compare, Analyse and Outline all \
-require writing, so a question using them must be structured, never \
-multiple-choice.
+- Match the question to the verb. A multiple-choice question asks a learner \
+to choose: Which, Identify, Choose, Calculate, Work out - and the best MCQs \
+make them apply the idea to the stimulus or calculate, not recall a \
+definition. Explain, Describe, Distinguish, Justify, Compare, Analyse and \
+Outline require writing, so a question using them must be structured, \
+never multiple-choice.
 
 - ASSESS THE COMPETENCY, NOT A GENERAL SKILL WEARING ITS NAME. This is the \
 test every question must pass: if you can delete the sub-strand's vocabulary \
@@ -106,8 +134,8 @@ fishing, construction, savings and loans.
 - REACH THE DEPTH THE OUTCOME DEMANDS. Look at the verb in each specific \
 learning outcome. If the design says a learner should apply, analyse, \
 justify or evaluate, a question that only asks them to recall a definition \
-or substitute one number into a given formula has not assessed it. At least \
-a third of the paper must require more than recall: interpreting what an \
+or substitute one number into a given formula has not assessed it. Most of \
+the paper must require more than recall: interpreting what an \
 answer means in the situation, finding the error in a worked solution, \
 deciding between two methods and saying why, working backwards from a \
 result, or judging whether a claim is reasonable.
@@ -183,18 +211,25 @@ SCHEMA = """{
    "outcome": "the learning outcome this assesses, copied from the list",
    "bloom_level": "remember|understand|apply|analyze",
    "command_verb": "Identify"},
-  {"number": 5, "type": "structured", "marks": 3, "sub": 2,
-   "question_text": "stem that sets a Kenyan context",
-   "parts": [{"label": "a", "question_text": "...", "marks": 2},
-             {"label": "b", "question_text": "...", "marks": 1}],
+  {"number": 5, "type": "structured", "marks": 7, "sub": 2,
+   "question_text": "the stimulus: a realistic Kenyan scenario with its data, table or text",
+   "parts": [{"label": "a", "question_text": "identify/state from the stimulus", "marks": 1},
+             {"label": "b", "question_text": "explain using the stimulus", "marks": 2},
+             {"label": "c", "question_text": "calculate/apply in the situation", "marks": 2},
+             {"label": "d", "question_text": "analyse/interpret/judge", "marks": 2}],
    "marking_scheme": [
-     {"part": "a", "award": "Award 1 mark each for any two valid reasons (max 2 marks)",
+     {"part": "a", "award": "Award 1 mark for a correct identification",
+      "marks": 1, "points": ["the acceptable answer", "an alternative to accept"]},
+     {"part": "b", "award": "Award 1 mark each for any two valid points (max 2 marks)",
       "marks": 2,
-      "points": ["first acceptable answer", "second acceptable answer",
-                 "another answer a marker should accept"]},
-     {"part": "b", "award": "Award 1 mark for a reasoned explanation",
-      "marks": 1,
-      "points": ["what the answer must say to earn the mark"]}],
+      "points": ["first acceptable point", "second acceptable point",
+                 "another point a marker should accept"]},
+     {"part": "c", "award": "M1 for the method, A1 for the answer with units",
+      "marks": 2,
+      "points": ["M1: the working written out, e.g. $4 \\times 250 = 1000$",
+                 "A1: the final answer, e.g. Ksh 1,000"]},
+     {"part": "d", "award": "Award 1 mark each for any two reasoned points (max 2 marks)",
+      "marks": 2, "points": ["...", "...", "..."]}],
    "outcome": "...",
    "bloom_level": "apply",
    "command_verb": "Explain",
@@ -203,7 +238,8 @@ SCHEMA = """{
                "alt": "one sentence describing it for a screen reader"}}
  ]
 }
-Omit "parts" for a single-part structured question. Omit "options",
+Only an extended writing task (composition, essay, insha) may omit "parts";
+its scheme then gives level descriptors. Omit "options",
 "correct_answer" for structured. Omit "marking_scheme" for mcq.
 A question with a table carries "table": {"headers": ["Item", "Cloth used"],
 "rows": [["Shirt", "$2\\frac{3}{4}$ m"], ["Trouser", "$1\\frac{5}{8}$ m"]]}.
@@ -356,7 +392,7 @@ def plan_mix(count: int, grade, description: str, mcq_ratio=None):
 # Giving each part its own style is what stops four parts all writing the
 # obvious scenario question.
 PART_STYLES = [
-    "explain and use the key ideas directly, in classroom terms - no story scenarios",
+    "use a data stimulus - a table, measurements or results - that learners must interpret",
     "apply the ideas to a real Kenyan situation; each question a different kind of situation",
     "interpret given information: a short table, figures, a timeline, a source extract or a described picture",
     "compare, evaluate or justify a view with reasons",
@@ -406,7 +442,7 @@ def token_budget(count: int) -> int:
     empty response came back. A structured question with its marking scheme
     runs about 700 tokens, so budget generously - unused budget is not billed.
     """
-    return min(32000, 5000 + 1100 * max(1, int(count or 1)))
+    return min(32000, 5000 + 1600 * max(1, int(count or 1)))
 
 
 def _as_list(substrands):
@@ -437,7 +473,12 @@ def _rubric_text(topics):
         for r in (t.assessment_rubric or [])[:6]:
             ind = r.get("indicator", "")
             if ind:
-                lines.append(f"- {ind} | meets expectations: {r.get('meets', '')}")
+                line = f"- {ind} | meets expectations: {r.get('meets', '')}"
+                if r.get("exceeds"):
+                    line += f" | exceeds: {r['exceeds']}"
+                if r.get("approaches"):
+                    line += f" | approaches: {r['approaches']}"
+                lines.append(line)
         if lines:
             head = f"{t.kicd_code} {t.name}".strip()
             blocks.append(f"For strand {head}:\n" + "\n".join(lines))
@@ -477,8 +518,9 @@ def build_prompt(substrands, *, count=10, description="", mcq_ratio=None,
                    f"questions.")
         else:
             mix = (f"You are writing {section['name'] or 'the paper'} only. "
-                   f"EVERY question is structured with parts (a), (b) and "
-                   f"where it helps (c), each part carrying its own marks. "
+                   f"EVERY question is structured: one stimulus, then "
+                   f"escalating parts (a), (b), (c) and where it helps (d), "
+                   f"each part carrying its own marks. "
                    f"Each question is worth {section['marks']} marks or "
                    f"close to it. Write no multiple-choice questions.")
     elif mcq_ratio is None:
@@ -507,7 +549,12 @@ def build_prompt(substrands, *, count=10, description="", mcq_ratio=None,
             lines.append(_bullets(s.learning_outcomes, indent="      "))
             if s.inquiry_questions:
                 lines.append("    Key inquiry questions:")
-                lines.append(_bullets(s.inquiry_questions, 2, indent="      "))
+                lines.append(_bullets(s.inquiry_questions, 3, indent="      "))
+            experiences = getattr(s, "learning_experiences", None) or []
+            if experiences:
+                lines.append("    Suggested learning experiences (what learners did - "
+                             "build stimuli from these):")
+                lines.append(_bullets(experiences, 4, indent="      "))
         blocks.append("\n".join(lines))
 
     # This call is one part of a paper being written in parallel. Say so, and
@@ -536,8 +583,8 @@ def build_prompt(substrands, *, count=10, description="", mcq_ratio=None,
 
     if len(subs) == 1:
         spread = ("Spread the questions across the learning outcomes above "
-                  "rather than clustering on one, and across Bloom levels "
-                  "rather than all recall.")
+                  "rather than clustering on one, so the paper covers them, "
+                  "with the Bloom mix weighted to apply and analyse.")
     else:
         per = max(1, count // len(subs))
         spread = (
@@ -545,11 +592,11 @@ def build_prompt(substrands, *, count=10, description="", mcq_ratio=None,
             f"questions across ALL of them - roughly {per} per sub-strand, "
             f"and every sub-strand listed must get at least one question. "
             f"Order the questions so the paper runs through the sub-strands "
-            f"in the order listed above. Spread across Bloom levels too, "
-            f"rather than all recall.")
+            f"in the order listed above. Weight the Bloom mix to apply and "
+            f"analyse.")
 
     depth = (
-        f"At least {max(2, round(count / 3))} of the {count} questions "
+        f"At least {max(2, round(count / 2))} of the {count} questions "
         f"{depth_for(subject.name)} Give each question its honest "
         f"bloom_level; a paper that is all \"remember\" has not assessed "
         f"this design.")
@@ -569,6 +616,8 @@ def build_prompt(substrands, *, count=10, description="", mcq_ratio=None,
 Grade: {topic.grade}
 Learning area: {subject.name}
 {style}
+
+{architecture_for(subject.name)}
 
 {reading}
 
@@ -603,6 +652,45 @@ instructions above and fix anything that does not meet them.
 
 Return JSON in exactly this shape:
 {SCHEMA}"""
+
+
+_ARCHITECTURE = [
+    (re.compile(r"math", re.I),
+     "PAPER ARCHITECTURE (Mathematics): every structured question is a "
+     "multi-step real-life problem - a budget, a plot of land, a journey, a "
+     "water tank, a business - with real numbers. Parts climb from reading "
+     "the data, to a first calculation, to a second calculation that uses "
+     "the first, to interpreting or deciding from the result. Every "
+     "calculation part's scheme gives M1 (method, working written out) and "
+     "A1 (accurate answer with units)."),
+    (re.compile(r"science|biology|chemistry|physics|agricultur|health|integrated", re.I),
+     "PAPER ARCHITECTURE (Sciences): structured questions are built on an "
+     "experiment or set of results - an apparatus set-up, a procedure, a "
+     "table of readings. Parts: identify the variable or observation, "
+     "explain it, predict or calculate from the data, evaluate the method "
+     "or conclusion."),
+    (re.compile(r"social|history|geograph|religious|cre|ire|hre|citizen|business", re.I),
+     "PAPER ARCHITECTURE (Humanities): structured questions are built on a "
+     "source extract, a sketch map, a timeline or a short case study from "
+     "Kenya. Parts: identify from the source, explain, apply to another "
+     "Kenyan situation, analyse or evaluate a view."),
+    (re.compile(r"english|kiswahili|literature|lugha", re.I),
+     "PAPER ARCHITECTURE (Languages): write an ORIGINAL short passage (a "
+     "story, notice, dialogue or report set in Kenya) as the stimulus. "
+     "Comprehension parts move from retrieval to inference to the writer's "
+     "language and purpose. Grammar is tested IN CONTEXT - sentences from "
+     "or about the passage, never isolated drill. Any writing task carries "
+     "a level-descriptor rubric (content, organisation, language) with mark "
+     "ranges per level. Kiswahili questions are written wholly in Kiswahili."),
+]
+
+
+def architecture_for(subject_name: str) -> str:
+    for pattern, text in _ARCHITECTURE:
+        if pattern.search(subject_name or ""):
+            return text
+    return ("PAPER ARCHITECTURE: structured questions are built on a realistic "
+            "Kenyan stimulus with escalating parts.")
 
 
 def _teacher_block(description: str) -> str:
@@ -750,6 +838,13 @@ def generate_assessment(substrands, *, count=10, description="",
     mark("written")
 
     if verify and data.get("questions"):
+        # Code-checkable faults (giveaway MCQs, one-line structured items,
+        # thin schemes) are repaired before the model review sees the paper.
+        from questions.item_quality import enforce_quality
+        data = enforce_quality(data, subs, user=user, description=description)
+        mark("quality")
+
+    if verify and data.get("questions"):
         # Before diagrams, so we never pay to draw a picture for a question
         # that is about to be thrown out.
         from questions.review import review_paper
@@ -777,6 +872,10 @@ def generate_assessment(substrands, *, count=10, description="",
     logger.info("assessment built in %.1fs: %s", marks[-1][1],
                 ", ".join(f"{n}@{t}s" for n, t in marks[1:]))
     data["seconds"] = marks[-1][1]
+    # Balance the keys of the freshly written MCQs only: a banked question
+    # keeps its stored key, as printed on the paper it came from.
+    from questions.item_quality import balance_keys
+    balance_keys(data.get("questions") or [])
     if bank and not sections:
         data = _merge_bank(data, picked, subs, user)
     return tidy_paper(data)
@@ -886,7 +985,7 @@ def tidy_paper(data: dict) -> dict:
         for part in q.get("parts") or []:
             if isinstance(part, dict) and part.get("question_text"):
                 part["question_text"] = _TRAILING_MARKS.sub("", part["question_text"])
-        if q.get("question_text") and not q.get("parts"):
+        if q.get("question_text"):
             q["question_text"] = _TRAILING_MARKS.sub("", q["question_text"])
     if qs:
         data["instructions"] = paper_instructions(qs)

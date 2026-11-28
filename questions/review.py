@@ -181,9 +181,10 @@ def _verdicts(payload, user, subject_name=""):
                 "requires real working is never shallow, however plainly it "
                 "is worded. Mark shallow only when a single trivial "
                 "substitution answers it. A maths question that asks a "
-                "learner to explain, describe or spot someone's mistake "
-                "instead of calculating does not belong on this paper - "
-                "report it with tests=\"no\".\n\n")
+                "learner to explain or describe INSTEAD of calculating does "
+                "not belong on this paper - report it with tests=\"no\". A "
+                "final part that asks the learner to interpret or decide "
+                "from their own calculation is good practice, not a fault.\n\n")
 
     # Check in parallel batches. One call for the whole paper means waiting
     # for every verdict in turn, and the check is the second thing standing
@@ -467,6 +468,9 @@ def review_paper(payload: dict, substrands, *, user=None, description="",
             # Put them through the same validation the originals went
             # through - marks, marking schemes, answer spread, sub-strand tag.
             checked = _validate({"questions": raw}, substrands)
+            from questions.item_quality import enforce_quality
+            checked = enforce_quality(checked, subs_list, user=user,
+                                      description=description)
             replacements = checked.get("questions", [])
 
     questions = kept + replacements
