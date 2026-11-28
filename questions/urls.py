@@ -5,6 +5,7 @@ from django.db import connection
 from django.http import JsonResponse
 from . import views
 from . import facilitator_views, studio_views
+from . import paper_upload_views
 from .diagram_views import diagram_file
 from .draft_views import quiz_draft, my_quiz_drafts
 
@@ -256,6 +257,17 @@ path('facilitator/library/', facilitator_views.my_library, name='facilitator-lib
     path('facilitator/records/', studio_views.create_record, name='facilitator-create-record'),
 path('facilitator/library/<int:pk>/', facilitator_views.library_item, name='facilitator-library-item'),
 path('facilitator/library/<int:pk>/revise/', facilitator_views.revise_paper, name='facilitator-library-revise'),
+
+    # Sample papers: how real papers are set, learned by rules (no AI). Admin only.
+    path('admin/papers/', paper_upload_views.papers, name='admin-papers'),
+    path('admin/papers/meta/', paper_upload_views.meta, name='admin-papers-meta'),
+    path('admin/papers/candidates/', paper_upload_views.candidates, name='admin-papers-candidates'),
+    path('admin/papers/substrands/', paper_upload_views.substrands, name='admin-papers-substrands'),
+    path('admin/papers/candidates/<int:pk>/approve/', paper_upload_views.candidate_approve, name='admin-papers-approve'),
+    path('admin/papers/candidates/<int:pk>/reject/', paper_upload_views.candidate_reject, name='admin-papers-reject'),
+    path('admin/papers/<int:pk>/', paper_upload_views.paper_detail, name='admin-papers-detail'),
+    path('admin/papers/<int:pk>/retire/', paper_upload_views.retire, name='admin-papers-retire'),
+    path('admin/papers/<int:pk>/relearn/', paper_upload_views.relearn, name='admin-papers-relearn'),
 
     # Public on purpose - an <img> cannot carry a token. See diagram_views.
     # The extension is cosmetic: a drawn diagram is a PNG and a plotted one is

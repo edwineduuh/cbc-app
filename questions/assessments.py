@@ -610,6 +610,12 @@ def build_prompt(substrands, *, count=10, description="", mcq_ratio=None,
     # actually worded - read off KJSEA and KPSEA papers.
     shape = paper_shape(topic.grade, count)
     examples = exemplars_for(subject.name)
+    # How real sample papers in this learning area are set (paper_style.py):
+    # structure, item types, diagram use and scheme style - never their text.
+    from questions.paper_style import guidance_for
+    real_papers = guidance_for(topic.grade, subject)
+    if real_papers:
+        examples = f"{examples}\n\n{real_papers}"
 
     return f"""Write an assessment for:
 

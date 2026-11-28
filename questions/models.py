@@ -1570,3 +1570,83 @@ class BankUse(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['teacher', 'question'], name='one_use_per_teacher_question')]
+
+
+def _paper_storage():
+    # The raw/document storage library Resources use (Cloudinary raw in production).
+    from library.models import document_storage
+    return document_storage()
+
+
+class PaperExemplar(models.Model):
+    """How one real Kenyan paper is SET - its sections, item types, diagrams and
+    marking-scheme conventions - read off a sample paper by rules only, no AI
+    (questions/paper_style.py), from `manage.py ingest_sample_papers` or the
+    admin upload page, and shown to the paper generator as guidance. A KNEC
+    paper keeps only abstracted structure, never its text."""
+    KNEC, OWN = "knec", "own"
+    SOURCE_CHOICES = [(KNEC, "KNEC"), (OWN, "Own / partner school")]
+    QUEUED, READING, LEARNED, NEEDS_TEXT, FAILED = "queued", "reading", "learned", "needs_text", "failed"
+    STATUS_CHOICES = [(QUEUED, "Queued"), (READING, "Reading"), (LEARNED, "Learned"),
+                      (NEEDS_TEXT, "Needs typed copy"), (FAILED, "Failed")]
+
+    grade = models.IntegerField(null=True, blank=True, db_index=True)
+    subject = models.ForeignKey(Subject, on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='paper_exemplars')
+    subject_name = models.CharField(max_length=120, blank=True, default='',
+                                    help_text="Learning area as the folder or upload names it")
+    source_kind = models.CharField(max_length=8, choices=SOURCE_CHOICES, default=OWN)
+    kind_override = models.BooleanField(default=False, help_text="An admin chose KNEC/own; do not auto-detect")
+    file_hash = models.CharField(max_length=64, unique=True)
+    title = models.CharField(max_length=255, blank=True, default='')
+    profile = models.JSONField(default=dict, blank=True)
+    sample_items = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=LEARNED, db_index=True)
+    error = models.CharField(max_length=500, blank=True, default='')
+    file = models.FileField(upload_to='sample_papers/', storage=_paper_storage, null=True, blank=True,
+                            max_length=255)
+    original_name = models.CharField(max_length=255, blank=True, default='')
+    origin = models.CharField(max_length=10, default='folder', help_text="folder | upload")
+    retired = models.BooleanField(default=False, db_index=True)
+    uploaded_by = models.ForeignKey(get_user_model(), on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['grade', 'subject_name']
+
+    def __str__(self):
+        return f"[{self.source_kind}] G{self.grade} {self.subject_name}: {self.title[:60]}"
+
+
+class PaperCandidate(models.Model):
+    """A question split out of an OWN (school/partner) sample paper, waiting
+    for an admin. Never published on its own: approving it creates a normal
+    Question under the chosen sub-strand."""
+    PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+    STATUS_CHOICES = [(PENDING, "Pending"), (APPROVED, "Approved"), (REJECTED, "Rejected")]
+
+    exemplar = models.ForeignKey(PaperExemplar, on_delete=models.CASCADE, related_name='candidates')
+    number = models.PositiveIntegerField(default=0)
+    qtype = models.CharField(max_length=20, default='structured')
+    question_text = models.TextField()
+    marks = models.PositiveSmallIntegerField(default=1)
+    data = models.JSONField(default=dict, blank=True,
+                            help_text="options, correct_answer, parts, scheme text, item types")
+    substrand = models.ForeignKey('Substrand', on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name='+')
+    match_score = models.FloatField(default=0)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=PENDING, db_index=True)
+    question = models.ForeignKey('Question', on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name='+')
+    reviewed_by = models.ForeignKey(get_user_model(), on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name='+')
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['exemplar', 'number']
+
+    def __str__(self):
+        return f"Q{self.number} of exemplar {self.exemplar_id} [{self.status}]"

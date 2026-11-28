@@ -25,7 +25,7 @@ import {
   CalendarDays, FileText, NotebookPen, LayoutDashboard,
   FileQuestion, ListChecks, ScrollText, BookText, Network, Upload,
   Quote, PanelLeftClose, PanelLeftOpen, UserCircle,
-  UserCog, PlayCircle, Gamepad2,
+  UserCog, PlayCircle, Gamepad2, Files,
 } from "lucide-react";
 
 const ADMIN_ROLES = ["admin", "superadmin"];
@@ -91,6 +91,7 @@ const NAV = {
       ]},
       { title: "Content", items: [
         { href: "/admin/library", label: "Library", icon: Library },
+        { href: "/admin/papers", label: "Sample papers", icon: Files },
         { href: "/admin/trivia", label: "Trivia", icon: Gamepad2 },
       ]},
       { title: "Platform", items: [
