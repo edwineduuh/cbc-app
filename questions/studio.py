@@ -29,8 +29,46 @@ from .models import Question, Substrand, Topic
 logger = logging.getLogger("generation")
 
 DEFAULT_LESSONS = 2          # a sub-strand with no suggested duration
-BREAKDOWN_VERSION = 2        # bump to invalidate cached lesson breakdowns
+BREAKDOWN_VERSION = 3        # bump to invalidate cached lesson breakdowns
 ASSESSMENT_DEFAULT = ["Oral questions", "Observation", "Written exercise"]
+ASSESSMENT_DEFAULT_SW = ["Maswali ya mdomo", "Uchunguzi", "Zoezi la kuandika"]
+
+
+# ── language ────────────────────────────────────────────────────────────────
+# Kiswahili documents are written wholly in Kiswahili; every other learning
+# area wholly in English. Never both.
+
+def lang_of(subject) -> str:
+    name = getattr(subject, "name", subject) or ""
+    return "sw" if "kiswahili" in str(name).lower() else "en"
+
+
+TEXT = {
+    "en": {
+        "base_resources": ["Learner's course book", "Teacher's guide"],
+        "revision": "Revision", "exam": "End-of-term assessment",
+        "revise": "revise the work covered this term", "show": "demonstrate what they have learnt this term",
+        "written_test": "Written test", "oral": "Oral questions",
+        "organisation": "In the classroom; learners work individually, in pairs and in small groups.",
+        "competency": "Core competency", "value": "Value", "pci": "PCI",
+        "developed": "developed as learners work through this step.",
+        "language": "LANGUAGE: write every field in clear English only - no Kiswahili headings or phrases.",
+    },
+    "sw": {
+        "base_resources": ["Kitabu cha mwanafunzi", "Mwongozo wa mwalimu"],
+        "revision": "Marudio", "exam": "Tathmini ya mwisho wa muhula",
+        "revise": "kurudia kazi iliyofundishwa muhula huu", "show": "kuonyesha waliyojifunza muhula huu",
+        "written_test": "Jaribio la kuandika", "oral": "Maswali ya mdomo",
+        "organisation": "Darasani; wanafunzi wanafanya kazi kibinafsi, wawili wawili na katika vikundi vidogo.",
+        "competency": "Umilisi wa kimsingi", "value": "Maadili", "pci": "Suala mtambuko",
+        "developed": "hukuzwa wanafunzi wanaposhiriki katika hatua hii.",
+        "language": ("LANGUAGE: this is a Kiswahili lesson. Write EVERY field (outcomes, experiences, step "
+                     "titles such as 'Hatua ya 1: ...', teacher's and learners' activities, organisation, "
+                     "competencies, values, issues, quick-check items) in standard Kiswahili using KICD "
+                     "Kiswahili terms (resources: 'Kitabu cha mwanafunzi', 'Mwongozo wa mwalimu', ...). "
+                     "No English words or headings."),
+    },
+}
 
 
 # ── curriculum order ────────────────────────────────────────────────────────
@@ -196,6 +234,7 @@ KICD suggested resources:
 {lines(_clean_list(s.resources))}
 
 {("About this class (adapt the activities and resources to it, never the outcomes): " + notes) if notes else ""}
+{TEXT[lang_of(s.topic.subject)]["language"]}
 Split this sub-strand into exactly {n} lessons, in teaching order, the way an
 experienced Kenyan teacher writes a scheme of work:
 - Every KICD outcome and experience is covered, and the lessons build from simple
@@ -229,6 +268,8 @@ def _fallback_breakdown(s, n):
     exps = _clean_list(s.learning_experiences) or ["discuss in groups", "do a class activity"]
     kiq = _clean_list(s.inquiry_questions)
     res = _clean_list(s.resources)
+    lang = lang_of(s.topic.subject)
+    methods = ASSESSMENT_DEFAULT_SW if lang == "sw" else ASSESSMENT_DEFAULT
     lessons = []
     for k in range(n):
         lessons.append({
@@ -236,8 +277,8 @@ def _fallback_breakdown(s, n):
         # (fallback resources/assessment below follow the usual scheme format)
             "experiences": [exps[j] for j in range(len(exps)) if j % n == k] or [exps[k % len(exps)]],
             "inquiry_question": kiq[k % len(kiq)] if kiq else "",
-            "resources": ["Learner's course book", "Teacher's guide"] + res[:2],
-            "assessment": [ASSESSMENT_DEFAULT[k % 3], ASSESSMENT_DEFAULT[(k + 1) % 3]],
+            "resources": TEXT[lang]["base_resources"] + res[:2],
+            "assessment": [methods[k % 3], methods[(k + 1) % 3]],
         })
     return lessons
 
@@ -359,17 +400,20 @@ def build_scheme(inputs, *, user=None):
     used_fallback = any(src == "kicd" for _, src in details.values())
     practice = practice_counts(list(needed))
     monday = _parse_date(inputs.get("start_date"))
+    lang = lang_of(subs[0].topic.subject)
+    T = TEXT[lang]
     for r in rows:
         if monday:
             ws = monday + timedelta(weeks=r["week"] - (inputs.get("first_week") or 1))
-            r["dates"] = f"{ws:%d %b} - {ws + timedelta(days=4):%d %b}"
+            r["dates"] = week_dates(ws)
         sid = r.get("substrand_id")
         if not sid:
             if "break" not in r:
-                r.update({"outcomes": ["revise the work covered this term"] if r["substrand"] == "Revision"
-                          else ["demonstrate what they have learnt this term"],
+                revision = r["substrand"] == "Revision"
+                r.update({"substrand": T["revision"] if revision else T["exam"],
+                          "outcomes": [T["revise"]] if revision else [T["show"]],
                           "experiences": [], "inquiry_question": "", "resources": [],
-                          "assessment": ["Written test"] if r["substrand"] != "Revision" else ["Oral questions"],
+                          "assessment": [T["oral"]] if revision else [T["written_test"]],
                           "remarks": ""})
             continue
         lessons, _ = details[sid]
@@ -383,10 +427,10 @@ def build_scheme(inputs, *, user=None):
     s0 = subs[0]
     return {
         "kind": "scheme_of_work",
-        "title": f"Grade {s0.topic.grade} {s0.topic.subject.name} - Term {inputs.get('term', 1)} Scheme of Work",
+        "title": doc_title("scheme", s0.topic.grade, s0.topic.subject.name, inputs.get("term", 1), lang),
         "meta": {k: inputs.get(k) for k in ("school", "teacher", "class_name", "term", "year",
                                             "weeks", "lessons_per_week", "start_date", "first_week")}
-                | {"grade": s0.topic.grade, "subject": s0.topic.subject.name},
+                | {"grade": s0.topic.grade, "subject": s0.topic.subject.name, "lang": lang},
         "rows": rows,
         "warnings": warnings,
         "covers": ", ".join(dict.fromkeys(r["strand"] for r in rows if r.get("strand"))),
@@ -400,6 +444,23 @@ def _parse_date(v):
         return None
 
 
+def kenyan_date(d) -> str:
+    """Dates as Kenyan schools write them: 28/11/2026."""
+    return f"{d:%d/%m/%Y}"
+
+
+def week_dates(monday) -> str:
+    return f"{kenyan_date(monday)} - {kenyan_date(monday + timedelta(days=4))}"
+
+
+def doc_title(kind, grade, subject, term, lang):
+    if lang == "sw":
+        name = {"scheme": "Azimio la Kazi", "record": "Rekodi ya Kazi"}[kind]
+        return f"Gredi {grade} {subject} - Muhula {term or 1} {name}"
+    name = {"scheme": "Scheme of Work", "record": "Record of Work"}[kind]
+    return f"Grade {grade} {subject} - Term {term or 1} {name}"
+
+
 # ── lesson plan ─────────────────────────────────────────────────────────────
 
 PLAN_SYSTEM = (
@@ -409,8 +470,11 @@ PLAN_SYSTEM = (
 )
 
 
-def _plan_prompt(s, inputs, scheme_row):
+def _plan_prompt(s, inputs, scheme_row, candidates=()):
     focus = (inputs.get("focus") or "").strip()
+    lang = lang_of(s.topic.subject)
+    bank = "\n".join("[%s] %s" % (q.id, " ".join((q.question_text or "").split())[:220])
+                     for q in candidates) or "(none)"
     row = ""
     if scheme_row:
         row = ("\nThis lesson comes from the teacher's scheme of work, which planned:\n"
@@ -438,19 +502,37 @@ KICD pertinent and contemporary issues: {'; '.join(_clean_list(s.pertinent_issue
 KICD suggested resources: {'; '.join(_clean_list(s.resources)[:6]) or '(not listed)'}
 {f'The teacher says: {focus}' if focus else ''}
 
+Question-bank items filed under this sub-strand (id in brackets):
+{bank}
+
+{TEXT[lang]["language"]}
 Write ONE lesson. Its outcomes must be a lesson-sized part of the KICD outcomes above
 (knowledge, skill and attitude where they fit). Steps must be things learners DO.
 Give minutes for every part.
+- organisation: ONE line saying where and how learners are organised
+  (e.g. "In the classroom; learners work in pairs and small groups").
+- Every development step has "mainstreaming": one short sentence naming the core
+  competency, value or pertinent and contemporary issue (from the KICD lists above)
+  that the step develops, and how (e.g. "Communication and collaboration: learners
+  discuss their answers in groups").
+- quick_check_ids: up to 3 ids from the question-bank items above that test EXACTLY
+  what THIS lesson teaches (its outcomes), not another part of the sub-strand. If an
+  item needs a method this lesson does not teach, leave it out. [] if none fit.
+- quick_check_new: only when fewer than 2 ids fit, 2 short questions with answers that
+  test this lesson's outcomes. Write maths in LaTeX inside $...$.
 
 Return JSON:
 {{"outcomes": ["..."], "inquiry_questions": ["..."], "resources": ["..."],
   "competencies": ["<competency>: <how this lesson develops it>"], "values": ["..."],
   "pcis": ["..."], "links": ["<other learning area>"],
+  "organisation": "...",
   "introduction": {{"minutes": n, "teacher": "...", "learners": "..."}},
-  "development": [{{"title": "Step 1: ...", "minutes": n, "teacher": "...", "learners": "..."}}],
+  "development": [{{"title": "Step 1: ...", "minutes": n, "teacher": "...", "learners": "...",
+                    "mainstreaming": "..."}}],
   "conclusion": {{"minutes": n, "teacher": "...", "learners": "..."}},
   "differentiation": {{"support": "...", "extension": "..."}},
-  "extended_activity": "...", "assessment": ["..."]}}"""
+  "extended_activity": "...", "assessment": ["..."],
+  "quick_check_ids": [id, ...], "quick_check_new": [{{"question": "...", "answer": "..."}}]}}"""
 
 
 def fix_timings(plan, minutes):
@@ -475,43 +557,127 @@ def fix_timings(plan, minutes):
     return plan
 
 
-def quick_check(s, n=3):
-    """Vetted bank questions for the end of the lesson - never invented."""
+QC_CANDIDATES = 15
+_STOP = set("""the and for with that this from into their them they what when where which while
+using use learner learners lesson should able will about each other given more than make find
+work real life situations different various correctly appropriately""".split())
+
+
+def _stems(text):
+    words = re.findall(r"[a-z]{4,}", (text or "").lower())
+    return {w[:6] for w in words if w not in _STOP}
+
+
+def bank_candidates(s, n=QC_CANDIDATES):
+    """Bank items filed under THIS sub-strand only. Items filed under the strand
+    alone (or a sibling sub-strand) teach something else and are never used."""
+    return list(Question.objects.filter(substrand=s).order_by("?")[:n])
+
+
+def _bank_item(q):
+    ans = q.correct_answer or ""
+    if q.question_type == "mcq":
+        opts = {k: getattr(q, f"option_{k.lower()}") for k in "ABCD"}
+        ans = f"{ans}. {opts.get(str(ans).strip().upper()[:1], '')}".strip(". ")
+    return {"id": q.id, "question": q.question_text, "answer": ans, "source": "bank",
+            "options": [getattr(q, f"option_{k}") for k in "abcd" if getattr(q, f"option_{k}")]}
+
+
+def _on_outcome(q, outcomes):
+    """Code's own check, used when the model gave no judgement: the item must
+    share real content words with what this lesson teaches."""
+    want = _stems(" ".join(outcomes or []))
+    need = 2 if len(want) >= 3 else 1          # one shared verb ("factorise") is not enough
+    return bool(want) and len(_stems(q.question_text) & want) >= need
+
+
+def _written_items(items, n=2):
     out = []
-    qs = Question.objects.filter(substrand=s)
-    if not qs.exists():
-        # Many bank questions are filed under the strand only.
-        qs = Question.objects.filter(topic=s.topic, substrand__isnull=True)
-    for q in qs.order_by("?")[:n]:
-        ans = q.correct_answer or ""
-        if q.question_type == "mcq":
-            opts = {k: getattr(q, f"option_{k.lower()}") for k in "ABCD"}
-            ans = f"{ans}. {opts.get(str(ans).strip().upper()[:1], '')}".strip(". ")
-        out.append({"id": q.id, "question": q.question_text, "answer": ans,
-                    "options": [getattr(q, f"option_{k}") for k in "abcd" if getattr(q, f"option_{k}")]})
+    for x in items or []:
+        if isinstance(x, dict) and str(x.get("question") or "").strip():
+            out.append({"id": None, "question": str(x["question"]).strip()[:400],
+                        "answer": str(x.get("answer") or "").strip()[:300], "options": [],
+                        "source": "written"})
+    return out[:n]
+
+
+def quick_check(s, *, outcomes=None, chosen_ids=None, written=None, candidates=None, n=3):
+    """End-of-lesson questions on exactly what the lesson teaches.
+
+    Only items from this sub-strand are ever considered. Of those, only the
+    ones the lesson's outcomes cover are kept: the model's pick (validated
+    against the candidates it was shown) or, without one, a content-word
+    match. If none fit, 2 short on-outcome items the model wrote are used."""
+    pool = bank_candidates(s) if candidates is None else list(candidates)
+    by_id = {q.id: q for q in pool}
+    if chosen_ids is not None:
+        ids = []
+        for x in chosen_ids if isinstance(chosen_ids, list) else []:
+            try:
+                ids.append(int(x))
+            except (TypeError, ValueError):
+                pass
+        picked = [by_id[i] for i in dict.fromkeys(ids) if i in by_id]
+    else:
+        picked = [q for q in pool if _on_outcome(q, outcomes)]
+    out = [_bank_item(q) for q in picked[:n]]
+    if len(out) < 2:
+        out += _written_items(written, n=2 if not out else 1)
     return out
+
+
+def _short_name(x):
+    return re.split(r"\s+[-–]\s+|[:(]", str(x or ""), maxsplit=1)[0].strip()[:60]
+
+
+def mainstream_steps(plan, s, lang):
+    """Every development step names the competency, value or PCI it develops."""
+    T = TEXT[lang]
+    pools = [(T["competency"], [_short_name(x) for x in (plan.get("competencies") or _clean_list(s.core_competencies))]),
+             (T["value"], [_short_name(x) for x in (plan.get("values") or _clean_list(s.values))]),
+             (T["pci"], [_short_name(x) for x in (plan.get("pcis") or _clean_list(s.pertinent_issues))])]
+    pools = [(label, [x for x in xs if x]) for label, xs in pools]
+    pools = [p for p in pools if p[1]]
+    for i, step in enumerate(plan.get("development") or []):
+        line = str(step.get("mainstreaming") or "").strip()
+        if not line and pools:
+            label, names = pools[i % len(pools)]
+            line = f"{label}: {names[(i // len(pools)) % len(names)]} - {T['developed']}"
+        step["mainstreaming"] = line[:240]
+    return plan
 
 
 def build_lesson_plan(inputs, *, user=None):
     s = Substrand.objects.select_related("topic", "topic__subject").get(pk=inputs["substrand"])
     minutes = int(inputs.get("minutes") or 40)
-    data = generate_json(_plan_prompt(s, inputs, inputs.get("scheme_row")), PLAN_SYSTEM,
-                         max_tokens=3500, task="studio-lesson-plan", user=user)
+    lang = lang_of(s.topic.subject)
+    candidates = bank_candidates(s)
+    data = generate_json(_plan_prompt(s, inputs, inputs.get("scheme_row"), candidates), PLAN_SYSTEM,
+                         max_tokens=4000, task="studio-lesson-plan", user=user)
     if not isinstance(data, dict) or not data.get("development"):
         raise ValueError("The lesson could not be written. Try again.")
     plan = {k: data.get(k) for k in ("outcomes", "inquiry_questions", "resources", "competencies",
                                      "values", "pcis", "links", "introduction", "development",
                                      "conclusion", "differentiation", "extended_activity", "assessment")}
+    plan["development"] = [d for d in plan["development"] if isinstance(d, dict)]
+    plan["organisation"] = str(data.get("organisation") or "").strip()[:240] or TEXT[lang]["organisation"]
     fix_timings(plan, minutes)
-    plan["quick_check"] = quick_check(s)
+    mainstream_steps(plan, s, lang)
+    plan["quick_check"] = quick_check(s, outcomes=plan.get("outcomes"), candidates=candidates,
+                                      chosen_ids=data.get("quick_check_ids") if "quick_check_ids" in data else None,
+                                      written=data.get("quick_check_new"))
+    year = str(inputs.get("year") or "").strip() or str(date.today().year)
+    title = (f"{clean_name(s.name)} - Andalio la Somo, Gredi {s.topic.grade} {s.topic.subject.name}"
+             if lang == "sw" else
+             f"{clean_name(s.name)} - Grade {s.topic.grade} {s.topic.subject.name} lesson plan")
     return {
         "kind": "lesson_plan",
-        "title": f"{clean_name(s.name)} - Grade {s.topic.grade} {s.topic.subject.name} lesson plan",
+        "title": title,
         "meta": {k: inputs.get(k) for k in ("school", "teacher", "class_name", "roll", "date",
                                             "term", "week", "lesson")}
                 | {"grade": s.topic.grade, "subject": s.topic.subject.name, "minutes": minutes,
                    "strand": s.topic.name, "substrand": clean_name(s.name), "kicd_code": s.kicd_code or "",
-                   "strand_code": s.topic.kicd_code or ""},
+                   "strand_code": s.topic.kicd_code or "", "year": year, "lang": lang},
         "plan": plan,
         "covers": f"{s.topic.name} › {s.name}",
     }
@@ -541,9 +707,11 @@ def build_record(inputs, scheme=None):
         first_week = ((scheme.payload or {}).get("meta") or {}).get("first_week") or 1
         p = scheme.payload or {}
         rows = p.get("rows") or []
-        meta.update({"grade": (p.get("meta") or {}).get("grade"), "subject": (p.get("meta") or {}).get("subject"),
-                     "term": (p.get("meta") or {}).get("term"), "year": (p.get("meta") or {}).get("year")})
-        title = (p.get("title") or "Scheme").replace("Scheme of Work", "Record of Work")
+        pm = p.get("meta") or {}
+        lang = pm.get("lang") or lang_of(pm.get("subject"))
+        meta.update({"grade": pm.get("grade"), "subject": pm.get("subject"),
+                     "term": pm.get("term"), "year": pm.get("year"), "lang": lang})
+        title = doc_title("record", pm.get("grade"), pm.get("subject"), pm.get("term"), lang)
     else:
         subs = ordered_substrands(inputs["grade"], inputs["subject"], inputs.get("strands"))
         if not subs:
@@ -551,18 +719,21 @@ def build_record(inputs, scheme=None):
         rows, _ = plan_term(subs, weeks=inputs["weeks"], lessons_per_week=inputs["lessons_per_week"],
                             term=inputs.get("term", 1), break_weeks=inputs.get("break_weeks"),
                             whole_subject=not inputs.get("strands"), first_week=first_week)
+        s0 = subs[0]
+        lang = lang_of(s0.topic.subject)
         for r in rows:
             r["outcomes"] = []
-        s0 = subs[0]
+            if not r.get("substrand_id") and "break" not in r:
+                r["substrand"] = TEXT[lang]["revision" if r["substrand"] == "Revision" else "exam"]
         meta.update({"grade": s0.topic.grade, "subject": s0.topic.subject.name,
-                     "term": inputs.get("term"), "year": inputs.get("year")})
-        title = f"Grade {s0.topic.grade} {s0.topic.subject.name} - Term {inputs.get('term', 1)} Record of Work"
+                     "term": inputs.get("term"), "year": inputs.get("year"), "lang": lang})
+        title = doc_title("record", s0.topic.grade, s0.topic.subject.name, inputs.get("term", 1), lang)
     monday = _parse_date(inputs.get("start_date"))
     weeks = record_from_rows(rows)
     if monday:
         for w in weeks:
             ws = monday + timedelta(weeks=w["week"] - first_week)
-            w["dates"] = f"{ws:%d %b} - {ws + timedelta(days=4):%d %b}"
+            w["dates"] = week_dates(ws)
             w["monday"] = ws.isoformat()
     return {"kind": "record_of_work", "title": title, "meta": meta, "weeks": weeks,
             "covers": ", ".join(dict.fromkeys(r["strand"] for w in weeks for r in w["rows"] if r["strand"]))}

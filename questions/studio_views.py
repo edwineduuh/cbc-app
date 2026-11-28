@@ -10,6 +10,7 @@ assessment generator's heartbeat and auto-resume after a restart.
 """
 import logging
 import threading
+from datetime import date
 
 from django.db import connection
 from rest_framework import status
@@ -147,7 +148,7 @@ def generate_plan(request):
         scheme_row = rows[idx]
         sub_id = scheme_row["substrand_id"]
         meta = scheme.payload.get("meta") or {}
-        d = {**{k: meta.get(k) for k in ("school", "teacher", "class_name", "term")},
+        d = {**{k: meta.get(k) for k in ("school", "teacher", "class_name", "term", "year")},
              "week": scheme_row.get("week"), "lesson": scheme_row.get("lesson"), **d}
     s = Substrand.objects.select_related("topic", "topic__subject").filter(pk=sub_id).first()
     if not s:
@@ -156,6 +157,7 @@ def generate_plan(request):
     inputs = {
         "substrand": s.id, "minutes": minutes, "date": _text(d, "date", 10),
         "term": _text(d, "term", 4), "week": _text(d, "week", 4), "lesson": _text(d, "lesson", 4),
+        "year": _text(d, "year", 10) or str(date.today().year),
         "focus": _text(d, "focus", 600), "school": _text(d, "school"), "teacher": _text(d, "teacher"),
         "class_name": _text(d, "class_name", 60), "roll": _text(d, "roll", 10),
         "scheme_row": scheme_row,

@@ -122,7 +122,7 @@ class Scheme(Base):
             self.assertEqual(ai.call_count, calls)                 # second teacher: from cache
         first = p["rows"][0]
         self.assertEqual(first["outcomes"], ["outcome 1"])
-        self.assertEqual(first["dates"], "04 Jan - 08 Jan")
+        self.assertEqual(first["dates"], "04/01/2027 - 08/01/2027")      # Kenyan DD/MM/YYYY
         expr_row = next(r for r in p["rows"] if r.get("substrand") == "Algebraic Expressions")
         self.assertEqual(expr_row["practice_questions"], 4)       # vetted bank link
 
@@ -150,7 +150,8 @@ class LessonPlan(Base):
     def test_plan_has_rubric_and_bank_quick_check(self):
         ai = {"outcomes": ["form expressions"], "introduction": {"minutes": 5, "teacher": "t", "learners": "l"},
               "development": [{"title": "Step 1", "minutes": 50, "teacher": "t", "learners": "l"}],
-              "conclusion": {"minutes": 5, "teacher": "t", "learners": "l"}}
+              "conclusion": {"minutes": 5, "teacher": "t", "learners": "l"},
+              "quick_check_ids": list(Question.objects.filter(substrand=self.expr).values_list("id", flat=True))}
         with mock.patch("questions.studio.generate_json", return_value=ai):
             p = studio.build_lesson_plan({"substrand": self.expr.id, "minutes": 40})
         plan = p["plan"]
@@ -159,6 +160,91 @@ class LessonPlan(Base):
         self.assertNotIn("rubric", plan)
         self.assertEqual(len(plan["quick_check"]), 3)
         self.assertTrue(all(q["question"].startswith("Simplify") for q in plan["quick_check"]))
+        # Template parts the backend always fills in.
+        self.assertTrue(plan["organisation"].startswith("In the classroom"))
+        self.assertIn("Critical thinking", plan["development"][0]["mainstreaming"])
+        self.assertEqual(p["meta"]["lang"], "en")
+        self.assertRegex(p["meta"]["year"], r"^\d{4}$")
+
+
+class QuickCheckOnTopic(Base):
+    """A factorising-by-common-factor lesson once ended with a difference-of-two-
+    squares item and a simultaneous-equations item. Never again."""
+
+    def setUp(self):
+        super().setUp()
+        alg = self.expr.topic
+        self.fact = Substrand.objects.create(
+            topic=alg, name="Factorisation", kicd_code="2.2", suggested_duration="3 lessons",
+            learning_outcomes=["factorise algebraic expressions"])
+        mk = lambda text, sub=self.fact: Question.objects.create(
+            topic=alg, substrand=sub, question_type="short_answer", question_text=text, correct_answer="x")
+        self.common = mk("Factorise 6x + 9 by taking out the common factor")
+        self.squares = mk("Factorise x^2 - 9 using the difference of two squares")
+        self.strand_only = mk("Solve the simultaneous equations 2x + y = 7 and x - y = 2", sub=None)
+        self.other = mk("Simplify 3x + 2x", sub=self.expr)
+        self.ai = {"outcomes": ["factorise expressions by taking out a common factor"],
+                   "introduction": {"minutes": 5}, "development": [{"title": "Step 1", "minutes": 30}],
+                   "conclusion": {"minutes": 5}}
+
+    def build(self, **extra):
+        with mock.patch("questions.studio.generate_json", return_value={**self.ai, **extra}) as ai:
+            p = studio.build_lesson_plan({"substrand": self.fact.id, "minutes": 40})
+        return p["plan"]["quick_check"], ai.call_args[0][0]
+
+    def test_only_this_substrand_is_offered_to_the_model(self):
+        _, prompt = self.build(quick_check_ids=[])
+        self.assertIn(f"[{self.common.id}]", prompt)
+        self.assertNotIn("simultaneous", prompt)
+        self.assertNotIn(f"[{self.other.id}]", prompt)
+
+    def test_model_pick_is_validated_and_topped_up(self):
+        qc, _ = self.build(quick_check_ids=[self.common.id, self.strand_only.id, self.other.id, 99999],
+                           quick_check_new=[{"question": "Factorise $4a + 8$", "answer": "$4(a + 2)$"}])
+        self.assertEqual([q["id"] for q in qc], [self.common.id, None])
+        self.assertEqual(qc[1]["source"], "written")
+
+    def test_none_fit_two_on_outcome_items_are_written(self):
+        new = [{"question": f"Factorise {k}x + {2 * k}", "answer": f"{k}(x + 2)"} for k in (2, 3, 5)]
+        qc, _ = self.build(quick_check_ids=[], quick_check_new=new)
+        self.assertEqual(len(qc), 2)
+        self.assertTrue(all(q["source"] == "written" for q in qc))
+
+    def test_without_a_model_pick_code_keeps_only_on_outcome_items(self):
+        qc, _ = self.build()
+        ids = [q["id"] for q in qc]
+        self.assertIn(self.common.id, ids)
+        for off in (self.squares.id, self.strand_only.id, self.other.id):
+            self.assertNotIn(off, ids)
+
+
+class Kiswahili(Base):
+    def setUp(self):
+        super().setUp()
+        sw = Subject.objects.create(name="Kiswahili", slug="kiswahili")
+        t = Topic.objects.create(subject=sw, grade=7, name="Kusikiliza na Kuzungumza", slug="kk", kicd_code="1.0")
+        self.sub = Substrand.objects.create(topic=t, name="Matamshi", kicd_code="1.1", suggested_duration="2 lessons",
+                                            learning_outcomes=["kutamka sauti ipasavyo"],
+                                            core_competencies=["Mawasiliano na ushirikiano"])
+
+    def test_plan_is_wholly_in_kiswahili(self):
+        ai = {"outcomes": ["kutamka sauti"], "introduction": {"minutes": 5},
+              "development": [{"title": "Hatua ya 1", "minutes": 30}], "conclusion": {"minutes": 5}}
+        with mock.patch("questions.studio.generate_json", return_value=ai) as gen:
+            p = studio.build_lesson_plan({"substrand": self.sub.id, "minutes": 40})
+        self.assertIn("Kiswahili lesson", gen.call_args[0][0])
+        self.assertEqual(p["meta"]["lang"], "sw")
+        self.assertTrue(p["plan"]["organisation"].startswith("Darasani"))
+        self.assertTrue(p["plan"]["development"][0]["mainstreaming"].startswith("Umilisi"))
+        self.assertIn("Andalio la Somo", p["title"])
+
+    def test_scheme_and_record_titles_and_fallbacks(self):
+        with mock.patch("questions.studio.generate_json", side_effect=RuntimeError("down")):
+            p = studio.build_scheme({"grade": 7, "subject": self.sub.topic.subject_id, "strands": [],
+                                     "term": 1, "weeks": 1, "lessons_per_week": 2, "break_weeks": {}})
+        self.assertIn("Azimio la Kazi", p["title"])
+        self.assertEqual(p["rows"][0]["resources"][:2], ["Kitabu cha mwanafunzi", "Mwongozo wa mwalimu"])
+        self.assertEqual(p["meta"]["lang"], "sw")
 
 
 class Endpoints(Base):

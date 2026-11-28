@@ -15,6 +15,7 @@ export default function PlansPage() {
   const [sel, setSel] = useState(null);
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [minutes, setMinutes] = useState("40");
+  const [year, setYear] = useState(() => String(new Date().getFullYear()));
   const [term, setTerm] = useState("");
   const [week, setWeek] = useState("");
   const [focus, setFocus] = useState("");
@@ -32,7 +33,7 @@ export default function PlansPage() {
       <h1 className="text-2xl font-bold text-gray-900">Lesson Plans</h1>
       <p className="text-sm text-gray-500 mt-1 mb-6">
         A lesson plan in the KICD format, grounded in the sub-strand&apos;s curriculum design. Timings always add up to
-        the lesson length, and it ends with a quick check drawn from the StadiSpace question bank.
+        the lesson length, and it ends with a quick check on exactly what the lesson teaches.
       </p>
 
       <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-6 space-y-5">
@@ -51,6 +52,7 @@ export default function PlansPage() {
         <div className="grid grid-cols-2 gap-4">
           <Field label="Date of the lesson"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} /></Field>
           <Field label="Lesson length"><Select value={minutes} onChange={setMinutes} options={LENGTHS} /></Field>
+          <Field label="Year"><input value={year} onChange={(e) => setYear(e.target.value)} inputMode="numeric" maxLength={4} className={inputCls} /></Field>
           <Field label="Term" optional><input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="For example: 1" className={inputCls} /></Field>
           <Field label="Week" optional><input value={week} onChange={(e) => setWeek(e.target.value)} placeholder="For example: 5" className={inputCls} /></Field>
         </div>
@@ -73,7 +75,7 @@ export default function PlansPage() {
 
         <ErrorNote error={error} />
         <SubmitButton busy={busy} disabled={!one}
-          onClick={() => run({ substrand: one.id, minutes, date, term, week, focus, school, teacher, class_name: className, roll })}>
+          onClick={() => run({ substrand: one.id, minutes, date, year, term, week, focus, school, teacher, class_name: className, roll })}>
           {one ? "Generate lesson plan" : "Pick the sub-strand this lesson is on"}
         </SubmitButton>
         <p className="text-[11px] text-center text-gray-400">

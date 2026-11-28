@@ -6,7 +6,14 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Bookmark, Download, Printer, Pencil, Check, Loader2, FileText, AlertTriangle } from "lucide-react";
 import { fetchWithAuth } from "@/lib/api";
 import { API } from "@/components/studio/StudioForm";
-import { documentHtml, downloadWord, printDoc } from "@/components/studio/exportDoc";
+import { documentHtml, downloadWord, printDoc, labelsFor, kdate } from "@/components/studio/exportDoc";
+import { mathText } from "@/components/studio/docMath";
+import "katex/dist/katex.min.css";
+
+/** Document text with its maths rendered (never raw LaTeX). */
+function M({ children }) {
+  return <span dangerouslySetInnerHTML={{ __html: mathText(children) }} />;
+}
 
 /** The document exactly as it prints, on white sheets. */
 function Preview({ tool, payload }) {
@@ -28,7 +35,7 @@ const fromLines = (s) => String(s || "").split("\n").map((x) => x.trim()).filter
 
 function Bullets({ items }) {
   if (!items?.length) return null;
-  return <ul className="space-y-0.5">{items.map((x, i) => <li key={i}>• {x}</li>)}</ul>;
+  return <ul className="space-y-0.5">{items.map((x, i) => <li key={i}>• <M>{x}</M></li>)}</ul>;
 }
 
 function Area({ value, onChange, rows = 3 }) {
@@ -59,10 +66,11 @@ function SchemeView({ item, payload, setPayload, editing }) {
   };
 
   const m = payload.meta || {};
+  const L = labelsFor(m);
   return (
     <>
       <p className="text-xs text-gray-500 mb-3">
-        {[m.school, m.class_name && `Class ${m.class_name}`, m.teacher, m.year && `Year ${m.year}`].filter(Boolean).join(" · ")}
+        {[m.school, m.class_name && `${L.cls} ${m.class_name}`, m.teacher, m.year && `${L.year} ${m.year}`].filter(Boolean).join(" · ")}
       </p>
       {(payload.warnings || []).map((w, i) => (
         <p key={i} className="flex items-start gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mb-2">
@@ -74,9 +82,9 @@ function SchemeView({ item, payload, setPayload, editing }) {
         <table className="min-w-[1100px] w-full text-xs">
           <thead className="bg-gray-50 text-gray-600">
             <tr>
-              {["Wk", "Lsn", "Strand / sub-strand", "Specific learning outcomes", "Key inquiry question",
-                "Learning experiences", "Resources", "Assessment", "Reflection", ""].map((h) => (
-                <th key={h} className="text-left font-semibold px-3 py-2 border-b border-gray-200">{h}</th>
+              {[L.wk, L.lsn, L.strandSub, L.schemeOutcomes, L.kiq,
+                L.experiences, L.resourcesShort, L.assessmentMethods, L.remarks, ""].map((h, i) => (
+                <th key={i} className="text-left font-semibold px-3 py-2 border-b border-gray-200">{h}</th>
               ))}
             </tr>
           </thead>
@@ -88,11 +96,11 @@ function SchemeView({ item, payload, setPayload, editing }) {
               </tr>
             ) : (
               <tr key={i} className="align-top border-t border-gray-100">
-                <td className="px-3 py-2 font-semibold whitespace-nowrap">{r.week}{r.dates && <div className="font-normal text-[10px] text-gray-400">{r.dates}</div>}</td>
+                <td className="px-3 py-2 font-semibold whitespace-nowrap">{r.week}{r.dates && <div className="font-normal text-[10px] text-gray-400">{kdate(r.dates)}</div>}</td>
                 <td className="px-3 py-2">{r.lesson}</td>
                 <td className="px-3 py-2 min-w-[140px]">
-                  <div className="text-gray-500">{r.strand}</div>
-                  <div className="font-semibold text-gray-900">{r.substrand}</div>
+                  <div className="text-gray-500"><M>{r.strand}</M></div>
+                  <div className="font-semibold text-gray-900"><M>{r.substrand}</M></div>
                   {r.of > 1 && <div className="text-[10px] text-gray-400">lesson {r.part} of {r.of}</div>}
                   {r.practice_questions > 0 && (
                     <div className="mt-1 inline-block rounded-full bg-emerald-50 text-emerald-700 px-2 py-0.5 text-[10px] font-semibold">
@@ -112,11 +120,11 @@ function SchemeView({ item, payload, setPayload, editing }) {
                 ) : (
                   <>
                     <td className="px-3 py-2 min-w-[200px]"><Bullets items={r.outcomes} /></td>
-                    <td className="px-3 py-2 min-w-[140px]">{r.inquiry_question}</td>
+                    <td className="px-3 py-2 min-w-[140px]"><M>{r.inquiry_question}</M></td>
                     <td className="px-3 py-2 min-w-[200px]"><Bullets items={r.experiences} /></td>
                     <td className="px-3 py-2 min-w-[120px]"><Bullets items={r.resources} /></td>
                     <td className="px-3 py-2 min-w-[110px]"><Bullets items={r.assessment} /></td>
-                    <td className="px-3 py-2 min-w-[100px] text-gray-500">{r.remarks}</td>
+                    <td className="px-3 py-2 min-w-[100px] text-gray-500"><M>{r.remarks}</M></td>
                   </>
                 )}
                 <td className="px-2 py-2">
@@ -167,33 +175,39 @@ function PlanView({ payload, setPayload, editing }) {
   const ListField = ({ k, title }) => (
     <PlanList title={title} items={pl[k]} editing={editing} onChange={(v) => set({ [k]: v })} />
   );
-  const steps = [["introduction", 0, { ...(pl.introduction || {}), title: "Introduction" }],
+  const L = labelsFor(m);
+  const steps = [["introduction", 0, { ...(pl.introduction || {}), title: L.intro }],
     ...(pl.development || []).map((s, i) => ["development", i, s]),
-    ["conclusion", 0, { ...(pl.conclusion || {}), title: "Conclusion" }]];
+    ["conclusion", 0, { ...(pl.conclusion || {}), title: L.conclusion }]];
 
   return (
     <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-6">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-gray-600 mb-3">
-        {[["Grade", m.grade], ["Learning area", m.subject], ["Date", m.date], ["Time", m.minutes && `${m.minutes} min`],
-          ["School", m.school], ["Class", m.class_name], ["Roll", m.roll], ["Term / week", [m.term, m.week].filter(Boolean).join(" / ")]]
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs text-gray-600 mb-3">
+        {[[L.school, m.school], [L.area, m.subject], [L.year, m.year], [L.term, m.term], [L.week, m.week],
+          [L.date, kdate(m.date)], [L.time, m.minutes && `${m.minutes} ${L.minutes}`],
+          [L.grade, [m.grade, m.class_name && `(${m.class_name})`].filter(Boolean).join(" ")], [L.roll, m.roll], [L.teacher, m.teacher]]
           .filter(([, v]) => v).map(([k, v]) => <div key={k}><span className="text-gray-400">{k}:</span> {v}</div>)}
       </div>
-      <p className="text-sm mb-1"><b>Strand:</b> {m.strand} &nbsp; <b>Sub-strand:</b> {m.substrand}</p>
-      <Section title="Specific learning outcomes">
-        <p className="text-xs text-gray-500 mb-1">By the end of the lesson, the learner should be able to:</p>
+      <p className="text-sm mb-1"><b>{L.strand}:</b> <M>{m.strand}</M> &nbsp; <b>{L.substrand}:</b> <M>{m.substrand}</M></p>
+      <Section title={L.outcomes}>
+        <p className="text-xs text-gray-500 mb-1">{L.outcomesLead}</p>
         {editing ? <Area value={toLines(pl.outcomes)} onChange={(v) => set({ outcomes: fromLines(v) })} />
-          : <ol>{(pl.outcomes || []).map((o, i) => <li key={i}>{"abcdefg"[i]}) {o}</li>)}</ol>}
+          : <ol>{(pl.outcomes || []).map((o, i) => <li key={i}>{"abcdefg"[i]}) <M>{o}</M></li>)}</ol>}
       </Section>
-      {ListField({ k: "inquiry_questions", title: "Key inquiry question(s)" })}
-      {ListField({ k: "resources", title: "Learning resources" })}
-      {ListField({ k: "competencies", title: "Core competencies" })}
-      {(editing || pl.values?.length > 0) && ListField({ k: "values", title: "Values" })}
-      {(editing || pl.pcis?.length > 0) && ListField({ k: "pcis", title: "Pertinent and contemporary issues" })}
-      <Section title="Organisation of learning">
+      {ListField({ k: "inquiry_questions", title: L.kiq })}
+      {ListField({ k: "resources", title: L.resources })}
+      {ListField({ k: "competencies", title: L.competencies })}
+      {(editing || pl.values?.length > 0) && ListField({ k: "values", title: L.values })}
+      {(editing || pl.pcis?.length > 0) && ListField({ k: "pcis", title: L.pcis })}
+      <Section title={L.organisation}>
+        {editing ? <Area rows={2} value={pl.organisation ?? L.organisationDefault} onChange={(v) => set({ organisation: v })} />
+          : <M>{pl.organisation || L.organisationDefault}</M>}
+      </Section>
+      <Section title={L.development}>
         <div className="space-y-2">
           {steps.map(([key, i, s]) => (
             <div key={`${key}${i}`} className="rounded-xl border border-gray-200 p-3">
-              <p className="text-xs font-semibold text-gray-900">{s.title} <span className="font-normal text-gray-400">· {s.minutes} min</span></p>
+              <p className="text-xs font-semibold text-gray-900"><M>{s.title}</M> <span className="font-normal text-gray-400">· {s.minutes} {L.minutes}</span></p>
               {editing ? (
                 <div className="grid sm:grid-cols-2 gap-2 mt-1.5">
                   <Area value={s.teacher || ""} onChange={(v) => setStep(key, i, { teacher: v })} />
@@ -201,22 +215,27 @@ function PlanView({ payload, setPayload, editing }) {
                 </div>
               ) : (
                 <div className="grid sm:grid-cols-2 gap-3 mt-1 text-xs">
-                  <p><span className="text-gray-400">Teacher:</span> {s.teacher}</p>
-                  <p><span className="text-gray-400">Learners:</span> {s.learners}</p>
+                  <p><span className="text-gray-400">{L.teacherAct}:</span> <M>{s.teacher}</M></p>
+                  <p><span className="text-gray-400">{L.learnerAct}:</span> <M>{s.learners}</M></p>
                 </div>
               )}
+              {key === "development" && (editing ? (
+                <input value={s.mainstreaming || ""} onChange={(e) => setStep(key, i, { mainstreaming: e.target.value })}
+                  placeholder={`${L.competencies} / ${L.values} / ${L.pcis}`}
+                  className="mt-2 w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs italic text-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              ) : s.mainstreaming ? <p className="mt-1.5 text-xs italic text-emerald-800"><M>{s.mainstreaming}</M></p> : null)}
             </div>
           ))}
         </div>
       </Section>
+      {pl.extended_activity && <Section title={L.extended}><M>{pl.extended_activity}</M></Section>}
       {pl.differentiation && (
-        <Section title="Differentiation">
-          <p><b>Support:</b> {pl.differentiation.support}</p>
-          <p><b>Extension:</b> {pl.differentiation.extension}</p>
+        <Section title={L.differentiation}>
+          <p><b>{L.support}:</b> <M>{pl.differentiation.support}</M></p>
+          <p><b>{L.extension}:</b> <M>{pl.differentiation.extension}</M></p>
         </Section>
       )}
-      {pl.extended_activity && <Section title="Extended activity">{pl.extended_activity}</Section>}
-      {ListField({ k: "assessment", title: "Assessment" })}
+      {ListField({ k: "assessment", title: L.assessment })}
       {(pl.rubric || []).length > 0 && (
         <Section title="Assessment rubric (KICD)">
           <div className="overflow-x-auto">
@@ -231,19 +250,23 @@ function PlanView({ payload, setPayload, editing }) {
         </Section>
       )}
       {(pl.quick_check || []).length > 0 && (
-        <Section title="Quick check · from the StadiSpace question bank">
+        <Section title={L.quickCheck}>
           <ol className="space-y-2">
             {pl.quick_check.map((q, i) => (
               <li key={i}>
-                <p>{i + 1}. {q.question}</p>
-                {(q.options || []).length > 0 && <p className="text-xs text-gray-500">{q.options.map((o, j) => `${"ABCD"[j]}. ${o}`).join("   ")}</p>}
-                <p className="text-xs text-emerald-700">Answer: {q.answer}</p>
+                <p>{i + 1}. <M>{q.question}</M></p>
+                {(q.options || []).length > 0 && (
+                  <p className="text-xs text-gray-500 flex flex-wrap gap-x-4">
+                    {q.options.map((o, j) => <span key={j}>{"ABCD"[j]}. <M>{o}</M></span>)}
+                  </p>
+                )}
+                {q.answer && <p className="text-xs text-emerald-700">{L.answer}: <M>{q.answer}</M></p>}
               </li>
             ))}
           </ol>
         </Section>
       )}
-      <Section title="Reflection on the lesson">
+      <Section title={L.reflection}>
         <Area value={pl.reflection || ""} onChange={(v) => set({ reflection: v })} rows={3} />
       </Section>
     </div>
@@ -309,8 +332,8 @@ function RecordView({ payload, setPayload }) {
               {(w.rows || []).map((r, ri) => (
                 <div key={ri} className={`rounded-xl border p-3 ${r.carried_from ? "border-amber-200 bg-amber-50/40" : "border-gray-200"}`}>
                   <p className="text-xs text-gray-500">Lesson {r.lesson} · {r.strand}{r.carried_from ? ` · carried from week ${r.carried_from}` : ""}</p>
-                  <p className="text-sm font-semibold text-gray-900">{r.substrand}</p>
-                  {r.work && r.work !== r.substrand && <p className="text-xs text-gray-600 mt-0.5">{r.work}</p>}
+                  <p className="text-sm font-semibold text-gray-900"><M>{r.substrand}</M></p>
+                  {r.work && r.work !== r.substrand && <p className="text-xs text-gray-600 mt-0.5"><M>{r.work}</M></p>}
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {STATUSES.map(([v, l]) => (
                       <button key={v} onClick={() => update(wi, ri, { status: r.status === v ? "" : v })}
