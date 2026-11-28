@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { fetchWithAuth } from "@/lib/api";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -2470,7 +2470,7 @@ export default function AttemptResultsPage() {
                 You have used your 3 free quizzes
               </p>
               <p style={{ fontSize: 13, color: "#7FB0EA", lineHeight: 1.5 }}>
-                Subscribe for KES 500/month to keep going - unlimited quizzes,
+                Subscribe from KES 349/week to keep going - unlimited quizzes,
                 all learning areas, Grades 4-10.
               </p>
             </div>
@@ -2533,7 +2533,7 @@ export default function AttemptResultsPage() {
                     cursor: "pointer",
                   }}
                 >
-                  Unlock unlimited access - KES 500/mo
+                  Unlock unlimited access - from KES 349/week
                 </button>
                 <button
                   onClick={() => router.push(`/quizzes/${results.quiz?.id}`)}

@@ -449,8 +449,8 @@ export default function SettingsPage() {
                               </h3>
                               <p className="text-emerald-200 text-sm">
                                 {user.subscription_plan === "yearly"
-                                  ? "KES 5,000 / year"
-                                  : "KES 500 / month"}
+                                  ? "KES 2,199 / term"
+                                  : "KES 999 / month"}
                               </p>
                             </div>
                             <div
@@ -537,7 +537,7 @@ export default function SettingsPage() {
                                   "linear-gradient(135deg, #f59e0b, #ea580c)",
                               }}
                             >
-                              Subscribe - From KES 500/month
+                              Subscribe - From KES 349/week
                             </button>
                           </Link>
                         </div>
@@ -550,14 +550,14 @@ export default function SettingsPage() {
                             {[
                               {
                                 name: "Monthly",
-                                price: "KES 500",
+                                price: "KES 999",
                                 period: "/month",
                                 highlight: false,
                               },
                               {
-                                name: "Yearly",
-                                price: "KES 5,000",
-                                period: "/year",
+                                name: "Termly",
+                                price: "KES 2,199",
+                                period: "/term",
                                 note: "Save 17%",
                                 highlight: true,
                               },
