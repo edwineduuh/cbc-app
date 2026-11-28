@@ -1,7 +1,9 @@
 """
 questions/tutor.py
 AI Tutor - a pre-quiz "teacher" that teaches a Topic and answers a student's
-follow-up questions about it. Claude only (no Gemini).
+follow-up questions about it. Runs on the routes in questions/ai_routing.py
+(DeepSeek, OpenAI for PDFs and as the fallback; Claude only if asked for and
+an Anthropic key is set). No Gemini.
 
 Lessons are GROUNDED in the topic's own questions (their explanations and
 worked solutions) and CACHED on Topic.cached_ai_lesson, mirroring the existing
@@ -18,6 +20,8 @@ import re
 import anthropic
 from django.conf import settings
 
+from questions import ai_routing
+
 logger = logging.getLogger("generation")
 
 # Generation (lessons, flashcards) - max quality; cached, so the cost is
@@ -26,6 +30,9 @@ CLAUDE_MODEL = "claude-opus-4-8"
 # Chat follow-ups - live per message, so it must be accurate AND fast. Sonnet
 # is the balance: far stronger than Haiku (Kiswahili included), still quick.
 CLAUDE_CHAT_MODEL = "claude-sonnet-4-6"
+
+# Who reads an image or PDF the learner attached (not DeepSeek).
+ATTACHMENT_ROUTE = ai_routing.TERRA
 
 # How many of a topic's questions to feed in as source material.
 SOURCE_QUESTION_LIMIT = 40
@@ -75,22 +82,24 @@ def _call_claude(system: str, messages: list, max_tokens: int = 3000,
 
 def _write_content(system: str, prompt: str, max_tokens: int, task: str) -> str:
     """Write a lesson or deck on the tutor_lessons route (DeepSeek), falling
-    back to Claude if it fails or returns something that is not JSON."""
-    from questions import ai_routing
-    route = ai_routing.route_for("tutor_lessons") or ai_routing.CURRENT["tutor_lessons"]
-    if route.provider != "anthropic":
+    back once (OpenAI Terra) if it fails or returns something that is not JSON."""
+    route = ai_routing.usable(ai_routing.route_for("tutor_lessons") or ai_routing.CURRENT["tutor_lessons"])
+    fb = ai_routing.fallback_for("tutor_lessons", route)
+    for i, r in enumerate([route] + ([fb] if fb else [])):
         try:
-            from questions.generation import generate
-            raw = generate(prompt, system, max_tokens=max_tokens, want_json=True,
-                           provider=route.provider, model=route.model,
-                           thinking=route.thinking, task=task)
+            if r.provider == "anthropic":
+                raw = _call_claude(system, [{"role": "user", "content": prompt}],
+                                   max_tokens=max_tokens, model=r.model, task=task)
+            else:
+                from questions.generation import generate
+                raw = generate(prompt, system, max_tokens=max_tokens, want_json=True,
+                               provider=r.provider, model=r.model, thinking=r.thinking, task=task)
             _parse_json(raw)                 # unusable output -> fall back
             return raw
         except Exception as e:
-            logger.warning("tutor content on %s failed (%s); falling back to Claude", route, e)
-    fb = ai_routing.FALLBACK["tutor_lessons"] if route.provider != "anthropic" else route
-    return _call_claude(system, [{"role": "user", "content": prompt}],
-                        max_tokens=max_tokens, model=fb.model, task=task)
+            if i or not fb:
+                raise
+            logger.warning("tutor content on %s failed (%s); falling back to %s", r, e, fb)
 
 
 def _parse_json(raw_text: str) -> dict:
@@ -410,7 +419,8 @@ SUPPORTED_DOC_TYPES = {"application/pdf"}
 
 
 def _attachment_block(attachment: dict):
-    """Build a Claude content block from an uploaded image or PDF.
+    """Build a content block (Anthropic shape; _openai_messages converts it)
+    from an uploaded image or PDF.
     attachment: {"name", "media_type", "data" (base64)}. Returns None if invalid."""
     if not attachment:
         return None
@@ -483,21 +493,34 @@ def tutor_chat(topic, history: list, attachment: dict = None, max_tokens: int = 
             prev["content"][-1] = {**prev["content"][-1],
                                    "cache_control": {"type": "ephemeral"}}
 
-    from questions import ai_routing
-    route = ai_routing.route_for("tutor") or ai_routing.CURRENT["tutor"]
-    # DeepSeek reads images but not PDFs: a PDF attachment stays on Claude.
-    if route.provider == "deepseek" and not (block and block.get("type") == "document"):
-        try:
-            return _deepseek_chat(system, messages, max_tokens, route)
-        except Exception as e:
-            logger.warning("tutor %s failed (%s); falling back to Claude", route, e)
-    model = route.model if route.provider == "anthropic" else CLAUDE_CHAT_MODEL
-    return _call_claude(system, messages, max_tokens=max_tokens, model=model, task="tutor")
+    route = ai_routing.usable(ai_routing.route_for("tutor") or ai_routing.CURRENT["tutor"])
+    # Attachments (images and PDFs) are read by OpenAI, never DeepSeek.
+    if block and route.provider == "deepseek":
+        route = ATTACHMENT_ROUTE
+    fb = ai_routing.fallback_for("tutor", route)
+    if fb and block and fb.provider == "deepseek":
+        fb = None
+    try:
+        return _chat_on(route, system, messages, max_tokens)
+    except Exception as e:
+        if not fb:
+            raise
+        logger.warning("tutor %s failed (%s); falling back to %s", route, e, fb)
+    return _chat_on(fb, system, messages, max_tokens)
 
 
-def _deepseek_chat(system, messages, max_tokens, route):
-    """The tutor conversation on DeepSeek (OpenAI-style messages), logged."""
-    from questions.generation import THINKING_HEADROOM, _log_call, deepseek_client
+def _chat_on(route, system, messages, max_tokens):
+    if route.provider == "anthropic":
+        return _call_claude(system, messages, max_tokens=max_tokens, model=route.model, task="tutor")
+    if route.provider == "deepseek":
+        return _deepseek_chat(system, messages, max_tokens, route)
+    return _openai_chat(system, messages, max_tokens, route)
+
+
+def _openai_messages(system, messages):
+    """Anthropic-style tutor messages -> OpenAI chat messages (images and PDFs
+    as base64 content parts; cache markers dropped)."""
+    from questions.generation import openai_file_part
 
     def convert(content):
         if isinstance(content, str):
@@ -510,27 +533,50 @@ def _deepseek_chat(system, messages, max_tokens, route):
                 src = b["source"]
                 parts.append({"type": "image_url",
                               "image_url": {"url": f"data:{src['media_type']};base64,{src['data']}"}})
+            elif b.get("type") == "document":
+                parts.append(openai_file_part(b["source"]["data"], "attachment.pdf"))
         return parts
-    msgs = [{"role": "system", "content": system}] + [
+    return [{"role": "system", "content": system}] + [
         {"role": m["role"], "content": convert(m["content"])} for m in messages]
+
+
+def _deepseek_chat(system, messages, max_tokens, route):
+    """The tutor conversation on DeepSeek (OpenAI-style messages), logged."""
+    from questions.generation import THINKING_HEADROOM, deepseek_client
+    return _logged_chat(deepseek_client(), "deepseek", route, dict(
+        model=route.model, messages=_openai_messages(system, messages),
+        max_tokens=max_tokens + (THINKING_HEADROOM if route.thinking else 0),
+        extra_body={"thinking": {"type": "enabled" if route.thinking else "disabled"}}))
+
+
+def _openai_chat(system, messages, max_tokens, route):
+    """The tutor conversation on OpenAI (reads images and PDFs), logged."""
+    from openai import OpenAI
+    from questions.generation import openai_budget
+    client = OpenAI(api_key=settings.OPENAI_API_KEY, timeout=120.0, max_retries=1)
+    # Reasoning shares the budget, so leave room; low effort - a learner is waiting.
+    return _logged_chat(client, "openai", route, dict(
+        model=route.model, messages=_openai_messages(system, messages),
+        max_completion_tokens=openai_budget(max_tokens), reasoning_effort="low"))
+
+
+def _logged_chat(client, provider, route, kwargs):
+    from questions.generation import _log_call
     started = time.time()
     tin = tout = 0
     err = ""
     try:
-        r = deepseek_client().chat.completions.create(
-            model=route.model, messages=msgs,
-            max_tokens=max_tokens + (THINKING_HEADROOM if route.thinking else 0),
-            extra_body={"thinking": {"type": "enabled" if route.thinking else "disabled"}})
+        r = client.chat.completions.create(**kwargs)
         tin, tout = r.usage.prompt_tokens, r.usage.completion_tokens
         text = r.choices[0].message.content or ""
         if not text.strip():
-            raise RuntimeError("DeepSeek returned an empty reply")
+            raise RuntimeError(f"{provider} returned an empty reply")
         return text
     except Exception as e:
         err = f"{type(e).__name__}: {e}"[:400]
         raise
     finally:
-        _log_call(task="tutor", provider="deepseek", model=route.model, user=None, tokens_in=tin,
+        _log_call(task="tutor", provider=provider, model=route.model, user=None, tokens_in=tin,
                   tokens_out=tout, error=err, ms=int((time.time() - started) * 1000))
 
 

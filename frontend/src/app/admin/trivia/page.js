@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Search, Upload, X, Pencil, Trash2, Download, Loader2, Check, RefreshCw } from "lucide-react";
 import { fetchWithAuth } from "@/lib/api";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-0fd4.up.railway.app/api";
+const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 const C = {
   card: { background: "#14243A", border: "1px solid #1F3350" },
   field: { background: "#0F1F3D", color: "#F5F7FA", border: "1px solid #2B4058" },

@@ -8,7 +8,7 @@ import Logo from "@/components/brand/Logo";
 import { useAuth } from "@/contexts/AuthContext";
 import { getCurrentUser } from "@/lib/api";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-0fd4.up.railway.app/api";
+const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
 // What a signed-in but not-yet-active account sees. The backend refuses such an
 // account everywhere except its own profile, so this page is where it lands.

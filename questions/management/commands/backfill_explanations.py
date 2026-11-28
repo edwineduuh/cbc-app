@@ -5,8 +5,9 @@ Generates the MISSING explanations for passage/cloze comprehension questions
 (and their parts) - the ones authored with an empty `explanation` field, so a
 kid who gets them wrong currently sees only "the answer is C".
 
-Uses OPUS (claude-opus-4-8) - no Gemini. Kiswahili questions get a Kiswahili
-explanation, English ones an English explanation. Grounded in the passage and
+Uses OpenAI (the explanation model in ai_grading; was Claude Opus) - no Gemini.
+Kiswahili questions get a Kiswahili explanation, English ones an English
+explanation. Grounded in the passage and
 the correct answer, short and grade-appropriate. Only fills BLANK fields; never
 overwrites an explanation an admin already wrote.
 
@@ -18,9 +19,7 @@ Usage:
 from django.core.management.base import BaseCommand
 
 from questions.models import Question
-from questions.ai_grading import (
-    _call_claude, _is_kiswahili, CLAUDE_MODEL, KISWAHILI_MODEL,
-)
+from questions.ai_grading import _call_explainer, _is_kiswahili
 
 
 def _opts(obj):
@@ -51,12 +50,11 @@ Rules:
 - Explain the reason grounded in the passage/grammar - not just "because it is C".
 - Simple words a Grade {grade} pupil understands. No symbols or jargon.
 - Output ONLY the explanation text. No labels, no "Explanation:", no quotes."""
-    model = KISWAHILI_MODEL if sw else CLAUDE_MODEL
-    return _call_claude(prompt, max_tokens=300, model=model).strip()
+    return _call_explainer(prompt, 300, kiswahili=sw)
 
 
 class Command(BaseCommand):
-    help = "Backfill blank explanations on passage/cloze questions (and parts) using Opus."
+    help = "Backfill blank explanations on passage/cloze questions (and parts) using OpenAI."
 
     def add_arguments(self, parser):
         parser.add_argument("--grade", type=int)

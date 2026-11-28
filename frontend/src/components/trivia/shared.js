@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { fetchWithAuth } from "@/lib/api";
 
 export const API =
-  process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-0fd4.up.railway.app/api";
+  process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
 /** fetch + JSON, throwing the server's plain-English error. */
 export async function triviaApi(path, { method = "GET", body } = {}) {

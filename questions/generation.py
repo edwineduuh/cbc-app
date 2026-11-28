@@ -89,13 +89,22 @@ def cost_usd(model: str, tokens_in: int, tokens_out: int) -> float:
 # ── providers ─────────────────────────────────────────────────────────────
 # `images` is an optional list of PNG bytes (e.g. rendered PDF pages) sent
 # alongside the prompt. Every provider here can read images; calls that pass
-# none are byte-for-byte what they were before.
+# none are byte-for-byte what they were before. An entry may also be a whole
+# PDF (bytes starting %PDF): OpenAI, Anthropic and Gemini read those as a
+# document; DeepSeek cannot. A routed call that carries images or PDFs runs
+# on OpenAI rather than DeepSeek (generate below).
 def _b64(data: bytes) -> str:
     import base64
     return base64.b64encode(data).decode("ascii")
 
 
+def _is_pdf(data: bytes) -> bool:
+    return data[:4] == b"%PDF"
+
+
 def _image_mime(data: bytes) -> str:
+    if _is_pdf(data):
+        return "application/pdf"
     if data[:3] == b"\xff\xd8\xff":
         return "image/jpeg"
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
@@ -105,15 +114,22 @@ def _image_mime(data: bytes) -> str:
     return "image/png"
 
 
+def openai_file_part(data_b64: str, filename: str = "document.pdf") -> dict:
+    """A base64 PDF as an OpenAI chat content part."""
+    return {"type": "file", "file": {"filename": filename or "document.pdf",
+                                     "file_data": f"data:application/pdf;base64,{data_b64}"}}
+
+
 def _openai_content(prompt, images):
     if not images:
         return prompt
     return [{"type": "text", "text": prompt}] + [
+        openai_file_part(_b64(im)) if _is_pdf(im) else
         {"type": "image_url", "image_url": {"url": f"data:{_image_mime(im)};base64,{_b64(im)}"}}
         for im in images]
 
 
-def _call_openai(system, prompt, model, max_tokens, want_json, images=None):
+def _call_openai(system, prompt, model, max_tokens, want_json, images=None, reasoning_effort=None):
     from openai import OpenAI
 
     # The SDK's default is a 600 second timeout with retries on top, so a
@@ -127,8 +143,13 @@ def _call_openai(system, prompt, model, max_tokens, want_json, images=None):
             {"role": "system", "content": system},
             {"role": "user", "content": _openai_content(prompt, images)},
         ],
-        "max_completion_tokens": max_tokens,
+        # Terra is a reasoning model: reasoning is billed against this budget,
+        # and a small one (marking, explanations) can be used up entirely,
+        # leaving an empty answer. Leave it the same room as the others.
+        "max_completion_tokens": openai_budget(max_tokens),
     }
+    if reasoning_effort:
+        kwargs["reasoning_effort"] = reasoning_effort
     if want_json:
         kwargs["response_format"] = {"type": "json_object"}
     r = client.chat.completions.create(**kwargs)
@@ -154,8 +175,9 @@ def _call_anthropic(system, prompt, model, max_tokens, want_json, images=None, t
         "system": [{"type": "text", "text": system,
                     "cache_control": {"type": "ephemeral"}}],
         "messages": [{"role": "user", "content": prompt if not images else [
-            {"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                         "data": _b64(im)}} for im in images
+            {"type": "document" if _is_pdf(im) else "image",
+             "source": {"type": "base64", "media_type": _image_mime(im), "data": _b64(im)}}
+            for im in images
         ] + [{"type": "text", "text": prompt}]}],
     }
 
@@ -188,7 +210,7 @@ def _call_gemini(system, prompt, model, max_tokens, want_json, images=None):
         response_mime_type="application/json" if want_json else "text/plain",
     )
     contents = prompt if not images else [
-        types.Part.from_bytes(data=im, mime_type="image/png") for im in images] + [prompt]
+        types.Part.from_bytes(data=im, mime_type=_image_mime(im)) for im in images] + [prompt]
     r = client.models.generate_content(model=model, contents=contents, config=cfg)
     # Gemini returns an empty candidate when a safety filter trips. Treat that
     # as an error rather than silently producing nothing - the same failure
@@ -239,6 +261,11 @@ def deepseek_client():
 THINKING_HEADROOM = 8000
 
 
+def openai_budget(max_tokens: int) -> int:
+    """max_completion_tokens for an OpenAI reasoning model (unused budget is not billed)."""
+    return max_tokens + THINKING_HEADROOM
+
+
 def _call_deepseek(system, prompt, model, max_tokens, want_json, images=None, thinking=False):
     """DeepSeek speaks the OpenAI API. Thinking is chosen per service in
     questions/ai_routing.py (the benchmark found it helps question writing,
@@ -270,8 +297,14 @@ _PROVIDERS = {
 
 
 # ── public API ────────────────────────────────────────────────────────────
-def _attempt(prov, mdl, thinking, system, prompt, max_tokens, want_json, images, task, user):
+def _attempt(prov, mdl, thinking, system, prompt, max_tokens, want_json, images, task, user,
+             reasoning_effort=None):
     """One call to one provider, always logged."""
+    if prov == "anthropic" and not getattr(settings, "ANTHROPIC_API_KEY", ""):
+        # No Anthropic key (not paid for): run on OpenAI rather than fail.
+        from questions import ai_routing
+        prov, mdl, thinking = (ai_routing.NO_ANTHROPIC.provider, ai_routing.NO_ANTHROPIC.model,
+                               ai_routing.NO_ANTHROPIC.thinking)
     fn = _PROVIDERS.get(prov)
     if not fn:
         raise GenerationError(f"Unknown provider {prov!r}")
@@ -280,6 +313,8 @@ def _attempt(prov, mdl, thinking, system, prompt, max_tokens, want_json, images,
         kw["images"] = images
     if prov in ("deepseek", "anthropic"):
         kw["thinking"] = thinking
+    if prov == "openai" and reasoning_effort:
+        kw["reasoning_effort"] = reasoning_effort
     started = time.time()
     text, tin, tout, err = "", 0, 0, ""
     try:
@@ -300,36 +335,44 @@ def _attempt(prov, mdl, thinking, system, prompt, max_tokens, want_json, images,
 def generate(prompt: str, system: str = "", *, max_tokens: int = 4000,
              want_json: bool = False, model: str | None = None,
              provider: str | None = None, task: str = "generate",
-             user=None, images: list | None = None, thinking: bool = False) -> str:
+             user=None, images: list | None = None, thinking: bool = False,
+             reasoning_effort: str | None = None) -> str:
     """Generate text and return the raw string.
 
     The model comes from questions/ai_routing.py for the service this task
     belongs to; an explicit provider/model overrides that. A routed call that
     fails is retried once on the service's fallback (Terra). Every attempt is
     logged to ApiCall, so spend and failures are visible.
+
+    `reasoning_effort` (OpenAI only; None = the model's default) is for short,
+    waited-on calls such as marking.
     """
     from questions import ai_routing
 
     if provider or model:
         prov = (provider or _provider()).strip().lower()
         return _attempt(prov, _model(model), thinking, system, prompt, max_tokens,
-                        want_json, images, task, user)
+                        want_json, images, task, user, reasoning_effort)
 
     service = ai_routing.service_for_task(task)
     route = ai_routing.route_for(service) if service else None
     if route is None:
         return _attempt(_provider(), _model(), False, system, prompt, max_tokens,
-                        want_json, images, task, user)
+                        want_json, images, task, user, reasoning_effort)
+    if images and route.provider == "deepseek":
+        route = ai_routing.TERRA        # images and PDFs are read by OpenAI
     try:
         return _attempt(route.provider, route.model, route.thinking, system, prompt,
-                        max_tokens, want_json, images, task, user)
+                        max_tokens, want_json, images, task, user, reasoning_effort)
     except Exception as first:
         fb = ai_routing.fallback_for(service, route)
+        if images and fb and fb.provider == "deepseek":
+            fb = None
         if not fb:
             raise
         logger.warning("task=%s: %s failed (%s); falling back to %s", task, route, first, fb)
         return _attempt(fb.provider, fb.model, fb.thinking, system, prompt, max_tokens,
-                        want_json, images, task, user)
+                        want_json, images, task, user, reasoning_effort)
 
 
 def generate_json(prompt: str, system: str = "", **kw) -> dict | list:

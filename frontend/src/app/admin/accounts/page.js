@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Search, CheckCircle2, XCircle, Ban, RotateCcw } from "lucide-react";
 import { fetchWithAuth } from "@/lib/api";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-0fd4.up.railway.app/api";
+const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
 const ROLES = [
   { value: "", label: "Everyone" },

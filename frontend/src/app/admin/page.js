@@ -33,7 +33,7 @@ import Toast from "@/components/ui/Toast";
 import AdminPaymentsPanel from "@/components/AdminPaymentsPanel";
 import AdminGradingPanel from "@/components/AdminGradingPanel";
 import AdminNavigation from "@/components/AdminNavigation";
-const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-0fd4.up.railway.app/api";
+const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 // ─── Stat Card ────────────────────────────────────────────────────────────────
 function StatCard({ label, value, icon: Icon, gradient, delay = 0 }) {
   // Navy card; the accent colour lives only in the icon chip.

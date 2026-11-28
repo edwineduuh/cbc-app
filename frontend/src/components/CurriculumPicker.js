@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://cbc-backend-production-0fd4.up.railway.app/api";
+  "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
 /**
  * Grade and learning area, then tick boxes for strands and their sub-strands.

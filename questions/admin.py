@@ -326,16 +326,24 @@ class AIGradingSettingsAdmin(admin.ModelAdmin):
     @admin.display(description='Grading model health')
     def model_health(self, obj=None):
         """Surfaces the flag _call_claude sets when a model is retired/unavailable
-        and grading auto-falls-back - so a silent phase-out is actually visible."""
+        and grading auto-falls-back - so a silent phase-out is actually visible -
+        and the models that actually mark right now."""
+        try:
+            from .ai_grading import marking_models
+            m = marking_models()
+            using = f" (marking: {m['marking']}; Kiswahili: {m['marking_kiswahili']})"
+        except Exception:
+            using = ""
         try:
             dead = self._grades_cache().get('ai_grading:dead_model')
         except Exception:
             dead = None
         if dead:
             return (f"⚠ Model '{dead}' was UNAVAILABLE - grading auto-fell-back to keep "
-                    f"working. ACTION: update CLAUDE_MODEL in ai_grading.py, then run the "
+                    f"working{using}. ACTION: update the route in questions/ai_routing.py "
+                    f"(or CLAUDE_MODEL in ai_grading.py), then run the "
                     f"'Clear the grading-model alert' action below.")
-        return "✓ All grading models healthy"
+        return f"✓ All grading models healthy{using}"
 
     @admin.action(description="Clear the grading-model alert (after updating the model)")
     def clear_model_alert(self, request, queryset):

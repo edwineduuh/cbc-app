@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Plus, Search, Upload, X, Archive, Send, Pencil, Trash2, ListChecks } from "lucide-react";
 import { fetchWithAuth } from "@/lib/api";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-0fd4.up.railway.app/api";
+const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 const GRADES = [4, 5, 6, 7, 8, 9, 10, 11, 12];
 const KIND_LABEL = { pdf: "PDF", book: "Book", video: "Video" };
 const STATUS_STYLE = {

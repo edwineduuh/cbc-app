@@ -8,7 +8,7 @@ import { Loader2 } from "lucide-react";
 
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://cbc-backend-production-0fd4.up.railway.app/api";
+  "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
 const GRADES = [4, 5, 6, 7, 8, 9, 10, 11, 12];
 

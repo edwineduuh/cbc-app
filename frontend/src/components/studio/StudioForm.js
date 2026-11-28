@@ -8,7 +8,7 @@ import { fetchWithAuth } from "@/lib/api";
 
 export const API =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://cbc-backend-production-0fd4.up.railway.app/api";
+  "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
 export const inputCls =
   "w-full rounded-xl border border-gray-200 bg-white px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500";

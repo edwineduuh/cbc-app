@@ -19,6 +19,17 @@ from questions.permissions import IsTeacherUser, IsAdminOrTeacher, IsAdminUser
 # Create your views here.
 User = get_user_model()
 
+
+def _users_by_email(email):
+    """Accounts whose email matches case-insensitively, best first: exact
+    case, then active, then most recently logged in."""
+    from django.db.models import Case, F, IntegerField, Value, When
+    return (User.objects.filter(email__iexact=(email or '').strip())
+            .annotate(_exact=Case(When(email=(email or '').strip(), then=Value(1)),
+                                  default=Value(0), output_field=IntegerField()))
+            .order_by('-_exact', '-is_active', F('last_login').desc(nulls_last=True), '-pk'))
+
+
 class RegisterView(generics.CreateAPIView):
     """
     API ENDPOINT FOR USER REGISTRATION
@@ -94,18 +105,18 @@ class LoginView(generics.GenericAPIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         # Accept email or username - look up by email if it contains @
+        identifier = str(identifier).strip()
         if '@' in identifier:
-            try:
-                user_obj = User.objects.get(email__iexact=identifier)
-                username = user_obj.username
-            except User.DoesNotExist:
-                return Response({
-                    'error': 'Invalid credentials'
-                }, status=status.HTTP_401_UNAUTHORIZED)
+            # Emails are unique only case-sensitively, so "Jane@x" and "jane@x"
+            # can both exist: try each (best candidate first); the password
+            # decides which account this is.
+            user = None
+            for username in _users_by_email(identifier).values_list('username', flat=True)[:5]:
+                user = authenticate(username=username, password=password)
+                if user is not None:
+                    break
         else:
-            username = identifier
-
-        user = authenticate(username=username, password=password)
+            user = authenticate(username=identifier, password=password)
 
         if user is None:
             return Response({
@@ -363,12 +374,13 @@ from django.conf import settings
 @permission_classes([AllowAny])
 @throttle_classes([AuthRateThrottle])
 def forgot_password(request):
-    email = request.data.get('email')
+    email = str(request.data.get('email') or '').strip()
     if not email:
         return Response({'error': 'Email required'}, status=400)
 
-    try:
-        user = User.objects.get(email=email)
+    user = _users_by_email(email).first()
+    if user is not None:  # Don't reveal whether the email exists
+        email = user.email
         token = default_token_generator.make_token(user)
         uid = urlsafe_base64_encode(force_bytes(user.pk))
 
@@ -379,7 +391,8 @@ def forgot_password(request):
         logger = logging.getLogger(__name__)
         resend_key_set = bool(os.getenv('RESEND_KEY', ''))
         frontend_url_set = os.getenv('FRONTEND_URL', '')
-        logger.warning(f"[forgot_password] RESEND_KEY set={resend_key_set} | FRONTEND_URL='{frontend_url_set}' | reset_url='{reset_url}'")
+        # Never log reset_url: it carries a live reset token.
+        logger.warning(f"[forgot_password] RESEND_KEY set={resend_key_set} | FRONTEND_URL='{frontend_url_set}'")
         try:
             send_mail(
                 subject='Reset your StadiSpace password',
@@ -392,8 +405,6 @@ def forgot_password(request):
         except Exception as mail_err:
             logger.error(f"[forgot_password] Email FAILED for {email}: {type(mail_err).__name__}: {mail_err}")
             # Still return success - don't expose server config errors to the user
-    except User.DoesNotExist:
-        pass  # Don't reveal if email exists
 
     return Response({'message': 'If this email exists, a reset link has been sent.'})
 

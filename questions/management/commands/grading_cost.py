@@ -6,23 +6,13 @@ Measure what grading a real quiz actually costs, in tokens and KES.
     python manage.py grading_cost --quizzes-per-month 20 --kes-per-usd 130
 
 Grades every question in the quiz through the REAL grading path (cache
-bypassed so each one hits the API), captures token usage per call, prices it
-per the model actually used, and projects a monthly per-student cost to
-compare against the subscription price. MCQs cost nothing (graded
-deterministically) - that shows up as zero.
+bypassed so each one hits the API) on whichever provider the marking routes
+use (questions/ai_routing.py), then reads back the usage every AI call logs
+to ApiCall - tokens and cost at that model's price - and projects a monthly
+per-student cost to compare against the subscription price. MCQs cost
+nothing (graded deterministically) - that shows up as zero.
 """
-import json
-
 from django.core.management.base import BaseCommand
-
-# USD per token (input, output). Cache: writes bill 1.25x input, reads 0.10x.
-_PRICES = {
-    "claude-sonnet-4-6": (3 / 1e6, 15 / 1e6),
-    "claude-opus-4-8":   (5 / 1e6, 25 / 1e6),
-    "claude-opus-4-7":   (5 / 1e6, 25 / 1e6),
-    "claude-haiku-4-5":  (1 / 1e6, 5 / 1e6),
-    "claude-fable-5":    (10 / 1e6, 50 / 1e6),
-}
 
 
 class _NoCache:
@@ -44,7 +34,7 @@ class Command(BaseCommand):
                             help="Monthly subscription price to compare against.")
 
     def handle(self, *args, **opts):
-        from questions.models import Quiz
+        from questions.models import ApiCall, Quiz
         from questions import ai_grading as g
 
         quiz = (Quiz.objects.filter(pk=opts["quiz_id"]).first() if opts["quiz_id"]
@@ -54,27 +44,12 @@ class Command(BaseCommand):
             return
 
         questions = list(quiz.questions.all())
-        self.stdout.write(f"Quiz {quiz.id}: {quiz.title!r} - {len(questions)} questions\n")
+        self.stdout.write(f"Quiz {quiz.id}: {quiz.title!r} - {len(questions)} questions")
+        self.stdout.write(f"Marking on {g.marking_models()}\n")
 
-        # Capture usage of every underlying API call.
-        calls = []
-        real_get = g._get_claude
-        def patched_get():
-            client = real_get()
-            real_create = client.messages.create
-            def wrapped(**p):
-                r = real_create(**p)
-                u = r.usage
-                calls.append({
-                    "model": p.get("model"),
-                    "in": u.input_tokens, "out": u.output_tokens,
-                    "cw": getattr(u, "cache_creation_input_tokens", 0),
-                    "cr": getattr(u, "cache_read_input_tokens", 0),
-                })
-                return r
-            client.messages.create = wrapped
-            return client
-        g._get_claude = patched_get
+        # Every AI call (OpenAI, DeepSeek or Claude) is logged to ApiCall.
+        last = ApiCall.objects.order_by("-id").values_list("id", flat=True).first() or 0
+        real_cache = g.grade_cache
         g.grade_cache = _NoCache()  # bypass cache -> real cost each time
 
         def sample_answer(q):
@@ -83,30 +58,28 @@ class Command(BaseCommand):
             return q.correct_answer or "sample answer"
 
         graded = 0
-        for q in questions:
-            try:
-                g.grade_answer(q, sample_answer(q))
-                graded += 1
-            except Exception as e:
-                self.stderr.write(f"  Q{q.id}: grading failed ({type(e).__name__}: {e})")
+        try:
+            for q in questions:
+                try:
+                    g.grade_answer(q, sample_answer(q))
+                    graded += 1
+                except Exception as e:
+                    self.stderr.write(f"  Q{q.id}: grading failed ({type(e).__name__}: {e})")
+        finally:
+            g.grade_cache = real_cache  # restore
 
-        g._get_claude = real_get  # restore
+        calls = list(ApiCall.objects.filter(id__gt=last, error=""))
+        total_usd = sum(float(c.cost_usd or 0) for c in calls)
+        tin = sum(c.tokens_in or 0 for c in calls)
+        tout = sum(c.tokens_out or 0 for c in calls)
+        by_model = sorted({f"{c.provider}:{c.model}" for c in calls})
 
-        # Price it up.
         kes = opts["kes_per_usd"]
-        total_usd = 0.0
-        tot = {"in": 0, "out": 0, "cw": 0, "cr": 0}
-        for c in calls:
-            pin, pout = _PRICES.get(c["model"], _PRICES["claude-sonnet-4-6"])
-            total_usd += c["in"] * pin + c["cw"] * pin * 1.25 + c["cr"] * pin * 0.10 + c["out"] * pout
-            for k in tot:
-                tot[k] += c[k]
-
         quiz_kes = total_usd * kes
         self.stdout.write("\n--- COST OF ONE FULL QUIZ ---")
         self.stdout.write(f"API calls made        : {len(calls)} (MCQs make none - they're free)")
-        self.stdout.write(f"Tokens  full-in={tot['in']}  cache-write={tot['cw']}  "
-                          f"cache-read={tot['cr']}  out={tot['out']}")
+        self.stdout.write(f"Models used           : {', '.join(by_model) or '-'}")
+        self.stdout.write(f"Tokens  in={tin}  out={tout}")
         self.stdout.write(f"Cost per quiz         : ${total_usd:.4f}  (~KES {quiz_kes:.2f})")
 
         per_month = opts["quizzes_per_month"]

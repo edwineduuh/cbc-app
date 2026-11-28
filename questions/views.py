@@ -1599,7 +1599,8 @@ _GRADING_PRICES = {  # USD per token (input, output); cache write 1.25x in, read
 @permission_classes([IsAdminUser])
 def admin_grading_health(request):
     """Grading model-health status for the custom admin dashboard."""
-    from .ai_grading import CLAUDE_MODEL, KISWAHILI_MODEL, grade_cache, _prematch_mode
+    from .ai_grading import grade_cache, marking_models, _prematch_mode
+    models = marking_models()
     dead = None
     agree = disagree = 0
     try:
@@ -1611,8 +1612,8 @@ def admin_grading_health(request):
     return Response({
         'healthy':        not dead,
         'dead_model':     dead,
-        'grading_model':  CLAUDE_MODEL,
-        'kiswahili_model': KISWAHILI_MODEL,
+        'grading_model':  models['marking'],
+        'kiswahili_model': models['marking_kiswahili'],
         'prematch_mode':     _prematch_mode(),
         'prematch_agree':    agree,
         'prematch_disagree': disagree,
@@ -1643,9 +1644,11 @@ def admin_grading_health_clear(request):
 @api_view(['POST'])
 @permission_classes([IsAdminUser])
 def admin_grading_cost(request):
-    """Estimate grading cost using Anthropic's FREE token-counting endpoint -
-    spends NO credits, and still works at a zero balance (offline fallback)."""
+    """Estimate grading cost for the marking route actually in use, at its
+    provider's price. Spends NO credits: Anthropic's free token-counting
+    endpoint when Claude marks, otherwise a character-count estimate."""
     from . import ai_grading as g
+    from .generation import PRICES
 
     quiz_id     = request.data.get('quiz_id')
     sample_size = int(request.data.get('sample_size', 6) or 6)
@@ -1663,12 +1666,14 @@ def admin_grading_cost(request):
     ai_qs  = [q for q in all_qs if q.question_type != 'mcq']  # MCQs graded free
     sample = ai_qs[:max(1, sample_size)]
 
-    model = g.CLAUDE_MODEL
-    pin, pout = _GRADING_PRICES.get(model, _GRADING_PRICES['claude-sonnet-4-6'])
+    route = g._marking_route('marking')
+    model = route.model
+    pin, pout = PRICES.get(model) or _GRADING_PRICES.get(model) or PRICES['gpt-6.1-terra']
 
     def input_tokens_for(q):
-        """Free: count the real grading prompt's tokens. Falls back to a local
-        char-based estimate if the count call is unavailable."""
+        """Free: count the real grading prompt's tokens (Anthropic's counter
+        when Claude marks, else ~4 characters a token). Falls back to a rough
+        estimate if the prompt cannot be built."""
         try:
             sw = g._is_kiswahili(q)
         except Exception:
@@ -1676,9 +1681,14 @@ def admin_grading_cost(request):
         try:
             prompt = g._build_marking_prompt(q, (q.correct_answer or 'sample answer'), sw, False)
             prompt = prompt.replace(g._CACHE_BREAK, '')
-            resp = g._get_claude().messages.count_tokens(
-                model=model, messages=[{'role': 'user', 'content': prompt}])
-            return int(resp.input_tokens)
+            if route.provider == 'anthropic':
+                try:
+                    resp = g._get_claude().messages.count_tokens(
+                        model=model, messages=[{'role': 'user', 'content': prompt}])
+                    return int(resp.input_tokens)
+                except Exception:
+                    pass
+            return max(1, len(prompt) // 4)
         except Exception:
             base = 1300  # the static instruction preamble (~1.24k tokens)
             txt = (getattr(q, 'question_text', '') or '') + str(getattr(q, 'correct_answer', '') or '')
@@ -1701,7 +1711,7 @@ def admin_grading_cost(request):
     return Response({
         'quiz_id': quiz.id, 'quiz_title': quiz.title,
         'total_questions': len(all_qs), 'ai_graded_questions': len(ai_qs),
-        'sample_size': counted, 'model': model, 'free_estimate': True,
+        'sample_size': counted, 'model': str(route), 'free_estimate': True,
         'avg_input_tokens': round(avg_in), 'assumed_output_tokens': ASSUMED_OUTPUT,
         'est_cost_per_quiz_kes': round(est_quiz_kes, 2),
         'quizzes_per_month': per_month,
@@ -1837,7 +1847,7 @@ def generate_quiz_questions(request):
     Generate quiz questions with AI for Kahoot-style classrooms
     Body: { grade, subject, topic, count }
     """
-    from .ai_service import _get_gemini, GEMINI_MODEL, parse_ai_json
+    from .ai_service import _call_ai, parse_ai_json
     
     grade = request.data.get('grade', 'Grade 7')
     subject = request.data.get('subject', 'Mathematics')
@@ -1865,12 +1875,7 @@ Return ONLY valid JSON:
 Make questions appropriate for {grade} level."""
 
     try:
-        response = _get_gemini().models.generate_content(
-            model=GEMINI_MODEL,
-            contents=prompt,
-        )
-        
-        result = parse_ai_json(response.text)
+        result = parse_ai_json(_call_ai("", prompt, max_tokens=4096, task="ai_service-quiz"))
         return Response(result)
         
     except Exception as e:

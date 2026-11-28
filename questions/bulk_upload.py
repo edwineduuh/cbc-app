@@ -4,25 +4,39 @@ Automatically extracts images from PDFs/Word docs and links them to questions
 
 SETUP:
 pip install PyPDF2 python-docx Pillow PyMuPDF --break-system-packages
-(No tesseract needed - Claude Vision is used as fallback)
+(No tesseract needed - OpenAI vision is used as fallback)
 """
 
 import re
 import json
-import base64
-import anthropic
-from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
 from .models import Question, QuestionPart, Topic, Subject
 
-CLAUDE_MODEL = "claude-sonnet-4-20250514"
+# Reading scans and parsing questions (was Claude Sonnet 4; Anthropic is no
+# longer paid for). OpenAI Terra reads images and whole PDFs.
+AI_PROVIDER = "openai"
+AI_MODEL = "gpt-6.1-terra"
+
+# Image types the vision model takes as they are; others are converted to PNG.
+_VISION_IMAGE_TYPES = ("png", "jpg", "jpeg", "webp", "gif")
+
+
+def _vision_bytes(file_bytes, ext):
+    """A PDF or a readable image as-is; BMP/TIFF and the like as PNG."""
+    if ext == "pdf" or ext in _VISION_IMAGE_TYPES:
+        return file_bytes
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.open(io.BytesIO(file_bytes)).convert("RGB").save(out, format="PNG")
+    return out.getvalue()
 
 
 class BulkExamUploader:
     """
     Extracts questions AND images from uploaded files.
-    Uses Claude Vision as fallback when PDF/image extraction fails.
+    Uses OpenAI vision as fallback when PDF/image extraction fails.
     """
     
     def __init__(self):
@@ -85,7 +99,7 @@ class BulkExamUploader:
             return None
     
     def _extract_from_pdf(self, file):
-        """Extract text AND images from PDF using PyMuPDF, fallback to Claude Vision"""
+        """Extract text AND images from PDF using PyMuPDF, fallback to OpenAI vision"""
         try:
             import fitz  # PyMuPDF
             
@@ -120,7 +134,7 @@ class BulkExamUploader:
             clean_text = text.replace('CamScanner', '').replace('[PAGE', '').replace('[IMAGE_', '').strip()
             
             if len(clean_text) < 50:
-                print("PDF has no text, trying Claude Vision...")
+                print("PDF has no text, trying OpenAI vision...")
                 file.seek(0)
                 return self._extract_with_gemini_vision(file)
             
@@ -162,7 +176,7 @@ class BulkExamUploader:
             return None
     
     def _extract_from_image(self, file):
-        """Extract text from image using Claude Vision."""
+        """Extract text from image using OpenAI vision."""
         try:
             text = self._extract_with_gemini_vision(file)
             if text:
@@ -175,84 +189,30 @@ class BulkExamUploader:
     
     def _extract_with_gemini_vision(self, file):
         """
-        Use Claude Vision to extract text from any image or PDF.
-        (Switched from Gemini Vision due to google-genai API breakage.)
+        Use OpenAI vision to extract text from any image or PDF (scans
+        included). Was Claude Vision; before that Gemini Vision.
         """
         try:
-            print("Extracting text via Claude Vision...")
-            
-            file_bytes = file.read()
-            b64_data = base64.standard_b64encode(file_bytes).decode("utf-8")
-            
+            print("Extracting text via OpenAI vision...")
+            from .generation import generate
+
             ext = file.name.split('.')[-1].lower()
-            media_type_map = {
-                'pdf':  'application/pdf',
-                'png':  'image/png',
-                'jpg':  'image/jpeg',
-                'jpeg': 'image/jpeg',
-                'bmp':  'image/png',
-                'tiff': 'image/png',
-            }
-            media_type = media_type_map.get(ext, 'image/png')
-
-            client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
-
-            # Build content parts
-            if ext == 'pdf':
-                content = [
-                    {
-                        "type": "document",
-                        "source": {
-                            "type": "base64",
-                            "media_type": "application/pdf",
-                            "data": b64_data,
-                        },
-                    },
-                    {
-                        "type": "text",
-                        "text": (
-                            "Extract ALL text from this exam paper exactly as it appears. "
-                            "Preserve question numbers, options (A, B, C, D), and all content. "
-                            "If there are diagrams or images, write [IMAGE] where they appear."
-                        ),
-                    },
-                ]
-            else:
-                content = [
-                    {
-                        "type": "image",
-                        "source": {
-                            "type": "base64",
-                            "media_type": media_type,
-                            "data": b64_data,
-                        },
-                    },
-                    {
-                        "type": "text",
-                        "text": (
-                            "Extract ALL text from this exam paper exactly as it appears. "
-                            "Preserve question numbers, options (A, B, C, D), and all content. "
-                            "If there are diagrams or images, write [IMAGE] where they appear."
-                        ),
-                    },
-                ]
-
-            response = client.messages.create(
-                model=CLAUDE_MODEL,
-                max_tokens=4096,
-                messages=[{"role": "user", "content": content}],
-            )
-            
-            extracted = response.content[0].text
-            print(f"Claude Vision extracted {len(extracted)} characters")
+            data = _vision_bytes(file.read(), ext)
+            extracted = generate(
+                "Extract ALL text from this exam paper exactly as it appears. "
+                "Preserve question numbers, options (A, B, C, D), and all content. "
+                "If there are diagrams or images, write [IMAGE] where they appear.",
+                max_tokens=4096, provider=AI_PROVIDER, model=AI_MODEL,
+                task="bulk_upload_read", images=[data])
+            print(f"OpenAI vision extracted {len(extracted)} characters")
             return extracted
-        
+
         except Exception as e:
-            print(f"Claude Vision extraction error: {e}")
+            print(f"OpenAI vision extraction error: {e}")
             return None
     
     def _parse_questions_with_ai(self, text, subject_id, grade):
-        """Use Gemini API to parse questions from raw text"""
+        """Use OpenAI (AI_MODEL) to parse questions from raw text"""
         
         try:
             subject = Subject.objects.get(id=subject_id)
@@ -381,18 +341,10 @@ REMEMBER:
 """
         
         try:
-            client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+            from .generation import generate
 
-            content = [{"type": "text", "text": prompt}]
-
-            response = client.messages.create(
-                model=CLAUDE_MODEL,
-                max_tokens=8192,
-                temperature=0,
-                messages=[{"role": "user", "content": content}],
-            )
-
-            raw_text = response.content[0].text
+            raw_text = generate(prompt, max_tokens=8192, want_json=True, provider=AI_PROVIDER,
+                                model=AI_MODEL, task="bulk_upload_parse")
             print(f"=== AI Response (first 500 chars): {raw_text[:500]}")
 
             cleaned = re.sub(r'```json\s*', '', raw_text)

@@ -23,7 +23,7 @@ import {
 
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://cbc-backend-production-0fd4.up.railway.app/api";
+  "https://cbc-backend-production-c82c8087.up.railway.app/api";
 const ALLOWED_ROLES = ["teacher", "admin", "superadmin", "school_admin"];
 
 function makeDefaultPart(index) {

@@ -15,7 +15,7 @@ import {
   Calendar, BarChart2, ShieldCheck,
 } from "lucide-react";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-0fd4.up.railway.app/api";
+const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 const ALLOWED_ROLES = ["teacher", "admin", "superadmin", "school_admin"];
 
 export default function AdminAnalyticsPage() {

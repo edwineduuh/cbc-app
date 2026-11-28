@@ -70,7 +70,7 @@ class PhraseKeysUseCappedAI(SimpleTestCase):
             time.sleep(3)
             return "MARKS: 2"
         with mock.patch.object(ai_grading, "_call_ai_now", slow), \
-             mock.patch.object(ai_grading, "_call_claude", slow), \
+             mock.patch.object(ai_grading, "_call_marker", slow), \
              mock.patch.object(ai_grading, "AI_HARD_LIMIT", 1), \
              mock.patch.object(ai_grading, "TABLE_AI_DEADLINE_SECONDS", 0.5):
             t = time.time()

@@ -14,8 +14,14 @@ Services: scheme, lesson_plan, assessment (writing, checking, replacing),
 pdf (reading and curriculum mapping), marking, marking_kiswahili, tutor (the
 chat), tutor_lessons (tutor lessons and flash cards).
 
-A route that fails falls back once (generation to Terra, marking and tutor to
-Claude) so a provider outage never blocks a teacher or a learner.
+A route that fails falls back once (to OpenAI Terra; a route already on
+Terra falls back to DeepSeek) so a provider outage never blocks a teacher or
+a learner.
+
+Anthropic is optional (Nov 28 2026: no longer paid for). With no
+ANTHROPIC_API_KEY, any route that names anthropic - a default, a fallback or
+an AI_ROUTE_* override - runs on OpenAI Terra instead, so nothing dies
+silently. Set the key and routes that ask for Claude use it again.
 """
 from __future__ import annotations
 
@@ -45,17 +51,20 @@ def parse(spec: str | None) -> Route | None:
     return Route(parts[0].lower(), parts[1], len(parts) > 2 and parts[2].lower() in ("think", "thinking"))
 
 
+TERRA = Route("openai", "gpt-6.1-terra")
+# What a route naming anthropic runs on when there is no Anthropic key.
+NO_ANTHROPIC = TERRA
+
 # Today's production behaviour. None = the generation default (GEN_PROVIDER / GEN_MODEL).
 CURRENT = {
     "scheme": None,
     "lesson_plan": None,
-    # Papers are the product: Claude Opus 5.5 at high effort (Nov 24 2026),
-    # after side-by-side papers from the default model read as stitched-
-    # together and ignored the teacher's instructions.
-    "assessment": Route("anthropic", "claude-opus-5-5", thinking=True),
+    # Papers are the product. They were on Claude Opus 5.5 (Nov 24 2026);
+    # Anthropic is no longer paid for (Nov 28 2026), so OpenAI Terra writes them.
+    "assessment": TERRA,
     "pdf": None,
-    "marking": Route("anthropic", "claude-sonnet-4-6"),
-    "marking_kiswahili": Route("anthropic", "claude-opus-4-8"),
+    "marking": Route("anthropic", "claude-sonnet-4-6"),   # Terra when there is no Anthropic key
+    "marking_kiswahili": TERRA,
     # The tutor runs on DeepSeek (Nov 22 2026), Claude as the fallback. Chat
     # without thinking - a learner is waiting on every reply; lessons and
     # flash cards with thinking - they are written in the background, once.
@@ -67,40 +76,52 @@ CURRENT = {
 DEEPSEEK = {
     "scheme": Route("deepseek", "deepseek-flash"),
     "lesson_plan": Route("deepseek", "deepseek-flash"),
-    "assessment": Route("anthropic", "claude-opus-5-5", thinking=True),   # quality first
+    "assessment": TERRA,              # quality first (was Claude Opus 5.5)
     "pdf": Route("deepseek", "deepseek-flash", thinking=True),
     "marking": Route("deepseek", "deepseek-flash", thinking=True),
-    "marking_kiswahili": Route("anthropic", "claude-opus-4-8"),   # Claude Opus stays: 30/30
+    "marking_kiswahili": TERRA,       # was Claude Opus; DeepSeek is not trusted with Kiswahili
     "tutor": Route("deepseek", "deepseek-flash"),
     "tutor_lessons": Route("deepseek", "deepseek-flash", thinking=True),
 }
 TUTOR_PILOT = Route("deepseek", "deepseek-flash", thinking=True)
 
 FALLBACK = {
-    "scheme": Route("openai", "gpt-6.1-terra"),
-    "lesson_plan": Route("openai", "gpt-6.1-terra"),
-    "assessment": Route("openai", "gpt-6.1-terra"),
-    "pdf": Route("openai", "gpt-6.1-terra"),
-    "marking": Route("anthropic", "claude-sonnet-4-6"),
-    "marking_kiswahili": Route("anthropic", "claude-sonnet-4-6"),
-    "tutor": Route("anthropic", "claude-sonnet-4-6"),
-    "tutor_lessons": Route("anthropic", "claude-opus-4-8"),
+    "scheme": TERRA,
+    "lesson_plan": TERRA,
+    "assessment": Route("deepseek", "deepseek-flash", thinking=True),
+    "pdf": TERRA,
+    "marking": TERRA,
+    "marking_kiswahili": Route("deepseek", "deepseek-flash", thinking=True),
+    "tutor": TERRA,
+    "tutor_lessons": TERRA,
 }
+# The fallback for a route that is already on OpenAI.
+OFF_OPENAI = Route("deepseek", "deepseek-flash")
+
+
+def usable(route: Route | None) -> Route | None:
+    """The route itself, unless it needs Anthropic and there is no key."""
+    if route and route.provider == "anthropic" and not getattr(settings, "ANTHROPIC_API_KEY", ""):
+        return NO_ANTHROPIC
+    return route
 
 
 def route_for(service: str) -> Route | None:
     """The route for a service right now (None = generation default)."""
     override = parse((getattr(settings, "AI_ROUTE_OVERRIDES", {}) or {}).get(service))
     if override:
-        return override
+        return usable(override)
     if service == "tutor" and getattr(settings, "AI_TUTOR_PILOT", False):
         return TUTOR_PILOT
     profile = (getattr(settings, "AI_PROFILE", "") or "").strip().lower()
-    return (DEEPSEEK if profile == "deepseek" else CURRENT).get(service)
+    return usable((DEEPSEEK if profile == "deepseek" else CURRENT).get(service))
 
 
 def fallback_for(service: str, used: Route | None) -> Route | None:
-    fb = FALLBACK.get(service)
+    """A different, working route to retry on (None if there is none)."""
+    fb = usable(FALLBACK.get(service))
+    if used and fb == used and used.provider == "openai":
+        fb = OFF_OPENAI
     return fb if fb and fb != used else None
 
 

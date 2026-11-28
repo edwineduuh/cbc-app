@@ -13,6 +13,7 @@ from allauth.socialaccount.models import SocialAccount, SocialApp
 from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
 from allauth.socialaccount.providers.microsoft.views import MicrosoftGraphOAuth2Adapter
 from django.contrib.auth.tokens import default_token_generator
+from django.core import mail
 from django.core.cache import cache
 from django.test import override_settings
 from django.utils.encoding import force_bytes
@@ -149,11 +150,67 @@ class Login(Base):
         u.set_status("suspended", by=self.admin)
         self.assertEqual(c.get("/api/attempts/").status_code, 403)
 
+    def test_email_login_ignores_case_and_spaces(self):
+        User.objects.create_user("mixed", "Mary.W@Example.invalid", PW)
+        r = self.login("  mary.w@example.INVALID ")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["user"]["username"], "mixed")
+
+    def test_emails_differing_only_in_case_do_not_crash_login(self):
+        # Old data has both "Jane@..." and "jane@..." (the column is unique
+        # only case-sensitively); the password picks the right account.
+        a = User.objects.create_user("upper", "Jane@Example.invalid", PW)
+        b = User.objects.create_user("lower", "jane@example.invalid", "other-" + PW)
+        r = self.login("JANE@example.invalid")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["user"]["id"], a.id)
+        r = APIClient().post("/api/auth/login/", {"email": "jane@EXAMPLE.invalid",
+                                                  "password": "other-" + PW}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["user"]["id"], b.id)
+        r = APIClient().post("/api/auth/login/", {"email": "jane@example.invalid",
+                                                  "password": "wrong"}, format="json")
+        self.assertEqual(r.status_code, 401)
+
+    def test_username_login_still_works(self):
+        User.objects.create_user("plainname", "p@example.invalid", PW)
+        r = APIClient().post("/api/auth/login/", {"username": "plainname", "password": PW}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+
     def test_login_is_throttled(self):
         User.objects.create_user("t", "t@example.invalid", PW)
         codes = [APIClient().post("/api/auth/login/", {"email": "t@example.invalid", "password": "nope"},
                                   format="json").status_code for _ in range(12)]
         self.assertIn(429, codes)
+
+
+# ── Forgot password ──────────────────────────────────────────────────────
+class ForgotPassword(Base):
+    GENERIC = "If this email exists, a reset link has been sent."
+
+    def ask(self, email):
+        return APIClient().post("/api/auth/forgot-password/", {"email": email}, format="json")
+
+    def test_reset_link_reaches_mixed_case_email(self):
+        u = User.objects.create_user("mixed", "Mary.W@Example.invalid", PW)
+        self.assertTrue(u.email.startswith("Mary.W@"))
+        r = self.ask(" mary.w@example.invalid ")
+        self.assertEqual((r.status_code, r.json()["message"]), (200, self.GENERIC))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [u.email])
+        self.assertIn("/reset-password?uid=", mail.outbox[0].body)
+
+    def test_duplicate_emails_do_not_crash_and_pick_exact_match(self):
+        User.objects.create_user("upper", "Jane@Example.invalid", PW)
+        User.objects.create_user("lower", "jane@example.invalid", PW)
+        r = self.ask("jane@example.invalid")
+        self.assertEqual((r.status_code, r.json()["message"]), (200, self.GENERIC))
+        self.assertEqual([m.to for m in mail.outbox], [["jane@example.invalid"]])
+
+    def test_unknown_email_gets_the_same_answer(self):
+        r = self.ask("nobody@example.invalid")
+        self.assertEqual((r.status_code, r.json()["message"]), (200, self.GENERIC))
+        self.assertEqual(len(mail.outbox), 0)
 
 
 # ── Facilitator approval in admin ────────────────────────────────────────

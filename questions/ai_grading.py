@@ -49,13 +49,14 @@ def _get_claude():
 # (see _MODEL_FALLBACKS) so grading NEVER silently breaks. Change this one line
 # to move grading between models.
 CLAUDE_MODEL          = "claude-sonnet-4-6"
-# Kiswahili grades on Opus (the strongest model) - AI is unreliable there.
+# The Claude model Kiswahili graded on until Nov 28 2026. Kiswahili now marks on
+# its own route (OpenAI Terra, see questions/ai_routing.py).
 KISWAHILI_MODEL       = "claude-opus-4-8"
-# Explanation cleanup (rephrasing teacher text for students). Kept on Opus by
-# choice - everything the student sees runs on the top model. (This is a small,
-# cached cost; the real savings come from prompt caching + the persistent grade
-# cache, which are quality-neutral.)
-EXPLANATION_MODEL     = "claude-opus-4-8"
+# Explanation cleanup (rephrasing teacher text for students). Was Claude Opus;
+# Anthropic is no longer paid for (Nov 28 2026), so it runs on OpenAI Terra.
+# (A small, cached cost.) Kiswahili explanations use the Kiswahili marking route.
+EXPLANATION_PROVIDER  = "openai"
+EXPLANATION_MODEL     = "gpt-6.1-terra"
 GEMINI_MODEL          = "gemini-2.5-flash"        # legacy, no longer used for grading
 GEMINI_FALLBACK_MODEL = "gemini-2.5-pro"          # legacy, no longer used for grading
 # Opus 4.7/4.8 reject sampling params (temperature) - omit them for these models.
@@ -633,24 +634,39 @@ class MarkingTimeout(Exception):
 
 
 # A marking call must never come back "busy". The main marker gets a head
-# start; if it hasn't answered by then, a second marker (Claude) starts in
-# parallel and the first good answer wins. Only if BOTH fail, or nothing
-# answers within AI_HARD_LIMIT, does the call give up.
+# start; if it hasn't answered by then, a second marker (the routing fallback)
+# starts in parallel and the first good answer wins. Only if BOTH fail, or
+# nothing answers within AI_HARD_LIMIT, does the call give up.
 AI_DEADLINE_SHORT = 8       # head start for short replies (verdicts, explanations)
 AI_DEADLINE_LONG = 15       # head start for long ones (worked solutions, essays)
 AI_HARD_LIMIT = 100         # absolute cap, well inside gunicorn's 300s
 
 
-def _backup_marker(kiswahili: bool):
-    """The model raced against a slow main marker. Always a Claude model, and
-    a different one from the main route where possible."""
+def _marking_service(kiswahili: bool) -> str:
+    return "marking_kiswahili" if kiswahili else "marking"
+
+
+def _marking_route(service: str):
+    """The route marking runs on right now (never Anthropic without a key)."""
     from questions import ai_routing
-    service = "marking_kiswahili" if kiswahili else "marking"
-    main = ai_routing.route_for(service) or ai_routing.CURRENT[service]
+    return ai_routing.usable(ai_routing.route_for(service) or ai_routing.CURRENT[service])
+
+
+def marking_models() -> dict:
+    """What marks right now, for the admin health views."""
+    return {"marking": str(_marking_route("marking")),
+            "marking_kiswahili": str(_marking_route("marking_kiswahili"))}
+
+
+def _backup_marker(kiswahili: bool):
+    """The route raced against a slow main marker: the routing fallback (a
+    different provider), or a sibling Claude model when Claude is marking."""
+    from questions import ai_routing
+    service = _marking_service(kiswahili)
+    main = _marking_route(service)
     if main.provider == "anthropic":
-        return _MODEL_FALLBACKS.get(main.model, CLAUDE_MODEL), service
-    fb = ai_routing.fallback_for(service, main)
-    return (fb.model if fb and fb.provider == "anthropic" else CLAUDE_MODEL), service
+        return ai_routing.Route("anthropic", _MODEL_FALLBACKS.get(main.model, CLAUDE_MODEL)), service
+    return ai_routing.fallback_for(service, main) or main, service
 
 
 def _call_ai(
@@ -704,9 +720,10 @@ def _call_ai(
         return box["out"]
 
     # Slow (or failed) - bring in the backup and take whichever answers first.
-    backup_model, service = _backup_marker(kiswahili)
-    print(f"⏱ marking slow after {time.monotonic() - started:.0f}s - racing backup {backup_model}")
-    start(lambda: _call_claude(prompt, working_image, max_tokens, model=backup_model, task=service), "backup")
+    backup, service = _backup_marker(kiswahili)
+    backup = _route_for_image(backup, working_image)
+    print(f"⏱ marking slow after {time.monotonic() - started:.0f}s - racing backup {backup}")
+    start(lambda: _call_marker(prompt, working_image, max_tokens, backup, service), "backup")
     while time.monotonic() - started < AI_HARD_LIMIT:
         done.wait(0.5)                  # short polls: no missed wake-ups
         if "out" in box:
@@ -724,27 +741,48 @@ def _call_ai_now(
     kiswahili: bool = False,
 ) -> str:
     """
-    Grade with Claude only - NO Gemini. Kiswahili routes to Opus (the strongest
-    model); everything else uses the default grading model.
+    Mark on the service's route (questions/ai_routing.py) - Kiswahili on its
+    own route - and retry once on the routing fallback. NO Gemini.
     Returns the raw text response.
     """
+    service = _marking_service(kiswahili)
+    return _call_with_fallback(prompt, working_image, max_tokens, _marking_route(service), service)
+
+
+def _call_with_fallback(prompt, working_image, max_tokens, route, service, task=None):
+    """One route, then (never leave a learner without a mark) its fallback."""
     from questions import ai_routing
-
-    service = "marking_kiswahili" if kiswahili else "marking"
-    route = ai_routing.route_for(service) or ai_routing.CURRENT[service]
-    if route.provider == "anthropic":
-        return _call_claude(prompt, working_image, max_tokens, model=route.model, task=service)
+    route = _route_for_image(route, working_image)
     try:
-        return _call_deepseek_marking(prompt, working_image, max_tokens, route, service)
+        return _call_marker(prompt, working_image, max_tokens, route, task or service)
     except Exception as e:
-        # Never leave a learner without a mark: fall back to Claude.
-        fb = ai_routing.fallback_for(service, route) or ai_routing.CURRENT[service]
-        print(f"⚠ {route} marking failed ({e}); falling back to {fb}")
-        return _call_claude(prompt, working_image, max_tokens, model=fb.model, task=service)
+        fb = _route_for_image(ai_routing.fallback_for(service, route), working_image)
+        if not fb or fb == route:
+            raise
+        print(f"⚠ {route} {task or service} failed ({e}); falling back to {fb}")
+        return _call_marker(prompt, working_image, max_tokens, fb, task or service)
 
 
-def _call_deepseek_marking(prompt, working_image, max_tokens, route, service):
-    """Mark with DeepSeek through the shared generation layer (logged)."""
+def _call_marker(prompt, working_image, max_tokens, route, task):
+    """Call one route: Claude when it asks for Claude and a key is set,
+    otherwise OpenAI / DeepSeek through the shared generation layer."""
+    from questions import ai_routing
+    route = _route_for_image(ai_routing.usable(route), working_image)
+    if route.provider == "anthropic":
+        return _call_claude(prompt, working_image, max_tokens, model=route.model, task=task)
+    return _call_generation_marking(prompt, working_image, max_tokens, route, task)
+
+
+def _route_for_image(route, working_image):
+    """A photo of working is read by OpenAI, never DeepSeek."""
+    from questions import ai_routing
+    if working_image and route and route.provider == "deepseek":
+        return ai_routing.TERRA
+    return route
+
+
+def _call_generation_marking(prompt, working_image, max_tokens, route, service):
+    """Mark with OpenAI or DeepSeek through the shared generation layer (logged)."""
     import base64
     from questions.generation import generate
 
@@ -753,10 +791,11 @@ def _call_deepseek_marking(prompt, working_image, max_tokens, route, service):
     if working_image:
         images = [base64.b64decode(_extract_base64_payload(working_image))]
         text += "\n\nThe student has shared a photo of their working above."
+    # Low reasoning effort on OpenAI: a learner is waiting on every mark.
     out = generate(text, "", max_tokens=max_tokens, provider=route.provider, model=route.model,
-                   thinking=route.thinking, task=service, images=images)
+                   thinking=route.thinking, task=service, images=images, reasoning_effort="low")
     if not out.strip():
-        raise Exception("DeepSeek returned empty response")
+        raise Exception(f"{route} returned empty response")
     return out
 
 
@@ -1813,8 +1852,17 @@ RULES:
 
 TEACHER'S EXPLANATION:
 {admin_expl}"""
-    model = KISWAHILI_MODEL if sw else EXPLANATION_MODEL
-    return _call_claude(prompt, max_tokens=500, model=model).strip()
+    return _call_explainer(prompt, 500, kiswahili=sw)
+
+
+def _call_explainer(prompt: str, max_tokens: int, kiswahili: bool = False) -> str:
+    """Write text a learner reads: OpenAI (Kiswahili on the Kiswahili marking
+    route), retried once on the routing fallback. Raises if nothing answered."""
+    from questions import ai_routing
+    service = _marking_service(kiswahili)
+    route = (_marking_route(service) if kiswahili
+             else ai_routing.Route(EXPLANATION_PROVIDER, EXPLANATION_MODEL))
+    return _call_with_fallback(prompt, None, max_tokens, route, service, task="explanation").strip()
 
 
 def _present_explanation(question, admin_expl: str, sw: bool) -> str:
@@ -1829,10 +1877,12 @@ def _present_explanation(question, admin_expl: str, sw: bool) -> str:
 
     grade = getattr(getattr(question, "topic", None), "grade", "") or ""
     try:
-        shown = _ai_rephrase_explanation(admin_expl, sw, grade)
+        shown = _clean_explanation_text(_ai_rephrase_explanation(admin_expl, sw, grade))
     except Exception:
         shown = ""
-    shown = _clean_explanation_text(shown) or _clean_explanation_text(admin_expl)
+    if not shown:
+        # The AI failed: show the teacher's text, but cache nothing - retry next time.
+        return _clean_explanation_text(admin_expl)
 
     payload = {"expl_src": admin_expl, "shown": shown}
     try:
@@ -1914,7 +1964,7 @@ QUESTION: {question_text}
 
 TEACHER'S INTERNAL NOTES:
 {raw}"""
-    return _call_claude(prompt, max_tokens=350, model=EXPLANATION_MODEL).strip()
+    return _call_explainer(prompt, 350)
 
 
 def _studentize_explanation(question, admin_expl: str, sw: bool) -> str:
@@ -1942,10 +1992,13 @@ def _studentize_explanation(question, admin_expl: str, sw: bool) -> str:
     grade = getattr(getattr(question, "topic", None), "grade", "") or ""
     q_text = getattr(question, "question_text", "") or ""
     try:
-        shown = _ai_studentize(admin_expl, grade, q_text)
+        shown = _clean_explanation_text(_ai_studentize(admin_expl, grade, q_text))
     except Exception:
         shown = ""
-    shown = _clean_explanation_text(shown)
+    if not shown:
+        # The AI failed or answered nothing: show nothing now, but cache
+        # nothing either, so the next learner's attempt tries again.
+        return ""
     if _looks_like_scheme_machinery(shown):   # AI still leaked → drop entirely
         shown = ""
 
@@ -1995,7 +2048,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
     Generated once per question and option, then cached on the question, so
     the cost is per question (at most four calls), not per learner. Kiswahili
     with no teacher explanation gets none: the AI must not invent grammar.
-    Runs on the marking route (DeepSeek; Kiswahili on Claude Opus)."""
+    Runs on the marking route (DeepSeek; Kiswahili on OpenAI Terra)."""
     import hashlib
 
     teacher = _strip_html(str(getattr(question, "explanation", "") or "")).strip()
@@ -2520,7 +2573,7 @@ def _grade_with_ai(
                 logging.getLogger("django").error(
                     f"AI GRADING ALERT: {fails} consecutive failures. "
                     f"Last error on Q{getattr(question, 'id', '?')}: {type(e).__name__}: {e}. "
-                    f"Check CLAUDE_MODEL ({CLAUDE_MODEL}) and Gemini quota."
+                    f"Check the marking routes ({marking_models()}) and provider credit."
                 )
         except Exception:
             pass

@@ -7,7 +7,7 @@ import { StrandPicker } from "./kicd";
 
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
-  "https://cbc-backend-production-0fd4.up.railway.app/api";
+  "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
 const inputCls =
   "w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";

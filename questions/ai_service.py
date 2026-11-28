@@ -1,32 +1,20 @@
 """
 ai_service.py
 Non-grading AI tasks (lesson plans, open-answer marking, student reports).
-Uses Claude (Anthropic) - Gemini has been removed.
+Uses OpenAI (was Claude; Anthropic is no longer paid for) - Gemini has been
+removed. Calls go through questions.generation, so they are logged.
 """
 import json
 import re
-import anthropic
-from django.conf import settings
 
-CLAUDE_MODEL = "claude-sonnet-4-20250514"
-
-_client = None
-
-def _get_client():
-    global _client
-    if _client is None:
-        _client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
-    return _client
+AI_PROVIDER = "openai"
+AI_MODEL = "gpt-6.1-terra"
 
 
-def _call_claude(system: str, user: str, max_tokens: int = 4096) -> str:
-    response = _get_client().messages.create(
-        model=CLAUDE_MODEL,
-        max_tokens=max_tokens,
-        system=system,
-        messages=[{"role": "user", "content": user}],
-    )
-    return response.content[0].text
+def _call_ai(system: str, user: str, max_tokens: int = 4096, task: str = "ai_service") -> str:
+    from .generation import generate
+    return generate(user, system, max_tokens=max_tokens, provider=AI_PROVIDER, model=AI_MODEL,
+                    task=task)
 
 
 def parse_ai_json(raw_text: str) -> dict:
@@ -143,7 +131,7 @@ Return ONLY a JSON object with EXACTLY these keys:
   }}
 }}"""
 
-    raw = _call_claude(LESSON_SYSTEM, prompt, max_tokens=4096)
+    raw = _call_ai(LESSON_SYSTEM, prompt, max_tokens=4096, task="ai_service-lesson")
     return parse_ai_json(raw)
 
 
@@ -175,7 +163,7 @@ Evaluate the answer and return JSON:
   "model_answer": "<ideal answer a top student would give>"
 }}"""
 
-    raw = _call_claude(MARKING_SYSTEM, prompt, max_tokens=512)
+    raw = _call_ai(MARKING_SYSTEM, prompt, max_tokens=512, task="ai_service-marking")
     return parse_ai_json(raw)
 
 
@@ -209,5 +197,5 @@ Return JSON:
   "recommendation": "<one specific, actionable recommendation for the teacher or parent>"
 }}"""
 
-    raw = _call_claude(REPORT_SYSTEM, prompt, max_tokens=512)
+    raw = _call_ai(REPORT_SYSTEM, prompt, max_tokens=512, task="ai_service-report")
     return parse_ai_json(raw)
