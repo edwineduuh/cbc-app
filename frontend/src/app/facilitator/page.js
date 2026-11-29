@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchWithAuth } from "@/lib/api";
 import {
-  ClipboardCheck, CalendarDays, FileText, NotebookPen, Library, BookOpen,
+  ClipboardCheck, CalendarDays, FileText, NotebookPen, Library, BookOpen, FlaskConical,
 } from "lucide-react";
 
 const API =
@@ -35,6 +35,13 @@ const TOOLS = [
     icon: NotebookPen,
     title: "Records of Work",
     blurb: "Log the lessons you taught each week, from your scheme or from scratch.",
+  },
+  {
+    href: "/facilitator/practicals",
+    icon: FlaskConical,
+    title: "Practicals",
+    blurb: "Dry practicals for class and lab practicals with a full preparation sheet.",
+    soon: "Brewing in the lab",
   },
   {
     href: "/facilitator/library",
@@ -81,8 +88,8 @@ export default function FacilitatorHome() {
                   <Icon className={`w-4 h-4 ${soon ? "text-gray-400" : "text-emerald-700"}`} />
                 </div>
                 {soon && (
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-200 text-gray-600">
-                    Coming soon
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium whitespace-nowrap">
+                    {soon === true ? "Coming soon" : soon}
                   </span>
                 )}
               </div>
