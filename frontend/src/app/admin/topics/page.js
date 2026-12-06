@@ -74,7 +74,7 @@ export default function TopicsPage() {
       .then(r => r.json())
       .then(d => setSubjects(Array.isArray(d) ? d : d.results || []))
       .catch(console.error);
-  }, [authLoading, user]); // eslint-disable-line
+  }, [authLoading, user]);
 
   const loadTopics = async () => {
     setLoading(true);
@@ -377,11 +377,11 @@ export default function TopicsPage() {
       )}
 
       {/* Main page */}
-      <div className="min-h-screen bg-gray-50 p-8">
-        <div className="flex items-center justify-between mb-8">
+      <div className="min-h-screen bg-gray-50 p-4 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
           <div>
-            <h1 className="text-3xl font-bold flex items-center gap-3">
-              <Layers className="w-8 h-8 text-emerald-600" />
+            <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-3">
+              <Layers className="w-7 h-7 sm:w-8 sm:h-8 text-emerald-600" />
               Topics &amp; Sub-strands
             </h1>
             <p className="text-gray-600 mt-1">Curriculum topics and their sub-strands by subject and grade</p>
@@ -432,7 +432,7 @@ export default function TopicsPage() {
               return (
                 <div key={topic.id} className="bg-white rounded-xl border hover:border-emerald-200 transition-colors">
                   {/* Topic row */}
-                  <div className="flex items-center gap-3 p-4">
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 p-3 sm:p-4 [&_span.rounded-full]:whitespace-nowrap">
                     <button
                       onClick={() => toggleExpand(topic.id)}
                       className="p-1 text-gray-400 hover:text-emerald-600 rounded transition-colors"
@@ -474,7 +474,7 @@ export default function TopicsPage() {
                       </div>
                       {topic.description && <p className="text-xs text-gray-500 mt-0.5 line-clamp-1">{topic.description}</p>}
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
                       <button
                         onClick={() => { toggleExpand(topic.id); openCreateSub(topic); }}
                         className="flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"

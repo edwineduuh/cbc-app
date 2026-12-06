@@ -26,7 +26,7 @@ const QUICK_MESSAGES = [
   {
     emoji: "💬",
     label: "General Enquiry",
-    msg: "Hi! I have a question about CBE Kenya Learning Platform.",
+    msg: "Hi! I have a question about StadiSpace.",
   },
 ];
 
@@ -124,7 +124,7 @@ export default function WhatsAppButton() {
 
               <button
                 onClick={() =>
-                  openChat("Hi! I need help with CBE Kenya Learning Platform.")
+                  openChat("Hi! I need help with StadiSpace.")
                 }
                 className="w-full py-3 rounded-xl font-bold text-sm text-white flex items-center justify-center gap-2 transition-all hover:opacity-90"
                 style={{

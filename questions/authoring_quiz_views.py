@@ -1,11 +1,8 @@
-from rest_framework import generics, status
+from rest_framework import generics
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-from django.db import transaction
-from .models import Quiz, Subject, Topic, Question, ClassQuizAssignment  # ← ADD ClassQuizAssignment
-from users.models import Classroom  # ← ADD THIS LINE
-from .serializers import AdminQuizDetailSerializer, QuizDetailSerializer, QuizListSerializer, QuizCreateUpdateSerializer
-from .permissions import IsContentStaff, IsTeacherUser
+from .models import Quiz  # ← ADD ClassQuizAssignment
+from .serializers import AdminQuizDetailSerializer, QuizListSerializer, QuizCreateUpdateSerializer
+from .permissions import IsContentStaff
 
 class QuizListCreateView(generics.ListCreateAPIView):
     """

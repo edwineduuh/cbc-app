@@ -20,7 +20,7 @@ function VerifyEmailPage() {
 
     if (!uid || !token) {
       setStatus("error");
-      setMessage("Invalid verification link.");
+      setMessage("This link is incomplete. Open the newest email from us and tap the button in it.");
       return;
     }
 
@@ -47,12 +47,12 @@ function VerifyEmailPage() {
           }, 2500);
         } else {
           setStatus("error");
-          setMessage(data.error || "Verification failed.");
+          setMessage(data.error || "This link has expired or was already used. Sign in and send yourself a new one.");
         }
       })
       .catch(() => {
         setStatus("error");
-        setMessage("Something went wrong. Please try again.");
+        setMessage("Couldn't reach StadiSpace. Check your connection and open the link again.");
       });
   }, []);
 
@@ -62,10 +62,9 @@ function VerifyEmailPage() {
         .font-display { font-family: var(--font-display); }
         * { font-family: var(--font-sans); }
       `}</style>
-      <div
-        className="min-h-screen flex items-center justify-center px-4"
-        style={{ background: "linear-gradient(160deg, #ffffff 0%, #f0f4f8 60%, #e8f4f8 100%)" }}
-      >
+      {/* No page background of its own: the app's dark theme shows through.
+          A white gradient here left the white headings invisible. */}
+      <div className="min-h-screen flex items-center justify-center px-4">
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
@@ -97,7 +96,7 @@ function VerifyEmailPage() {
               <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-6">
                 <XCircle className="w-9 h-9 text-red-500" />
               </div>
-              <h1 className="font-display text-3xl text-gray-900 mb-2">Link invalid</h1>
+              <h1 className="font-display text-3xl text-gray-900 mb-2">This link didn&apos;t work</h1>
               <p className="text-gray-500 text-sm mb-6">{message}</p>
               <Link href="/dashboard">
                 <button

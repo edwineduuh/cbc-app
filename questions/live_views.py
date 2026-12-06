@@ -19,7 +19,7 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from .models import (
-    LiveBooking, LiveAvailability, live_availability_for,
+    LiveBooking, live_availability_for,
     LIVE_WINDOW_LABEL, LIVE_WINDOW_HOUR, LIVE_SESSION_PRICE,
 )
 from .intasend_api import IntaSendAPI

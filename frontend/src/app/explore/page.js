@@ -10,7 +10,8 @@ const API =
   process.env.NEXT_PUBLIC_API_URL ||
   "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
-const GRADES = [4, 5, 6, 7, 8, 9, 10, 11, 12];
+// Grades with KICD designs and quizzes. Add 11 and 12 when their content lands.
+const GRADES = [4, 5, 6, 7, 8, 9, 10];
 
 const MOTIVATIONAL_LINES = [
   "Every strand you complete brings you one step closer to mastery.",
@@ -76,7 +77,7 @@ function ExploreContent() {
     router.push(`/explore/quizzes?${q.toString()}`);
   };
 
-  const firstName = user?.first_name || user?.username || "there";
+  const firstName = user?.first_name || user?.username || "";
 
   return (
     <div style={{ minHeight: "100vh", background: "var(--bg)", fontFamily: "var(--font-sans)", paddingBottom: 60, paddingTop: 24 }}>
@@ -108,7 +109,7 @@ function ExploreContent() {
             {userGrade ? `Grade ${userGrade} · CBE` : "CBE Learning"}
           </p>
           <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 8px", lineHeight: 1.2 }}>
-            Welcome back, {firstName}.
+            {firstName ? `Welcome back, ${firstName}.` : "Practise any learning area, free."}
           </h1>
           <p style={{ fontSize: 14, color: "rgba(255,255,255,0.78)", lineHeight: 1.6, maxWidth: 480, margin: 0 }}>
             {motivationalLine}

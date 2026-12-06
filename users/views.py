@@ -1,4 +1,3 @@
-from django.shortcuts import render
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -8,15 +7,11 @@ from .serializers import RegisterSerializer, UserSerializer, LoginSerializer
 from .throttles import AuthRateThrottle, LoginRateThrottle
 from rest_framework.decorators import throttle_classes
 from django.contrib.auth import get_user_model
-from django.db import transaction
-from .models import Classroom, ClassroomInvitation, User
-from .serializers import (
-    ClassroomSerializer, ClassroomCreateSerializer, ClassroomDetailSerializer,
-    JoinClassroomSerializer, UpdateClassroomSerializer, RegenerateJoinCodeSerializer,
-    UserSerializer
-)
-from questions.permissions import IsTeacherUser, IsAdminOrTeacher, IsAdminUser
-# Create your views here.
+from questions.permissions import IsAdminUser
+import logging
+
+_log = logging.getLogger(__name__)
+
 User = get_user_model()
 
 
@@ -197,12 +192,9 @@ OAuth login endpoints
 
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
-from rest_framework.response import Response
-from rest_framework import status
 from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
 from allauth.socialaccount.providers.microsoft.views import MicrosoftGraphOAuth2Adapter
 from dj_rest_auth.registration.views import SocialLoginView
-from rest_framework_simplejwt.tokens import RefreshToken
 
 
 def _social_login_response(view, response):
@@ -286,9 +278,7 @@ class MicrosoftLogin(SocialLoginView):
 
 # This import used to be indented inside MicrosoftLogin, which replaced the
 # class's permission_classes with the decorator and broke Microsoft sign-in.
-from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
 
 @api_view(['PATCH'])
 @permission_classes([IsAuthenticated])
@@ -337,7 +327,6 @@ def update_profile(request):
 
 from rest_framework.decorators import api_view
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -422,7 +411,6 @@ def email_diagnostic(request):
     if not test_email:
         return Response({'error': 'Provide email field'}, status=400)
 
-    import logging
     diag = {
         'RESEND_KEY_set': bool(os.getenv('RESEND_KEY', '')),
         'FRONTEND_URL': os.getenv('FRONTEND_URL', '(not set)'),
@@ -623,7 +611,7 @@ def send_parent_report(request):
             )
             sent_email = True
         except Exception as e:
-            print(f"Email failed: {e}")
+            _log.warning(f"Email failed: {e}")
 
     if user.parent_phone:
         sms_text = (
@@ -643,3 +631,21 @@ def send_parent_report(request):
             'streak': streak,
         }
     })
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def delete_account(request):
+    """POST {"confirm": "DELETE"} - the signed-in person erases their own account.
+
+    See users/deletion.py for what is removed and what is kept (payment
+    records, with phone numbers blanked). Staff accounts can't delete
+    themselves, so an admin can never lock the platform out by accident.
+    """
+    from .deletion import CannotDelete, delete_account as erase
+    if (request.data.get('confirm') or '').strip() != 'DELETE':
+        return Response({'error': 'Type DELETE to confirm.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        erase(request.user)
+    except CannotDelete as e:
+        return Response({'error': str(e)}, status=status.HTTP_403_FORBIDDEN)
+    return Response({'deleted': True})

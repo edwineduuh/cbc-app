@@ -25,6 +25,7 @@ import "katex/dist/katex.min.css";
 import { renderMathHtml, tidyFeedback, answerHtml } from "@/lib/math";
 import AnswerOption, { optionTex, correctLetterOf } from "@/components/quiz/AnswerOption";
 import { statusOf, partResultsOf, PartFeedbackDropdown, tipLabel, stripTipPrefix, isLongKey, keyHtml } from "@/components/quiz/WorkedFeedback";
+import { notify } from "@/lib/notify";
 
 
 /* Serve Cloudinary images straight from its CDN with auto format/quality and a
@@ -2299,7 +2300,7 @@ export default function QuizTakePage({ params }) {
       try {
         data = await response.json();
       } catch (jsonErr) {
-        throw new Error("Server returned invalid response (not JSON)");
+        throw new Error("We couldn't reach StadiSpace. Check your connection and submit again - your answers are saved.");
       }
 
       if (response.status === 402) {
@@ -2311,13 +2312,13 @@ export default function QuizTakePage({ params }) {
           router.push("/subscribe");
         } else {
           setSubmitting(false); // no redirect - let them retry
-          alert(data?.error || "Submission failed. Please try again.");
+          notify(data?.error || "That didn't go through. Your answers are saved - please submit again.", "error", 6000);
         }
         return;
       }
       if (!response.ok) {
         setSubmitting(false); // retryable error
-        alert(data?.error || "Submission failed. Please try again.");
+        notify(data?.error || "That didn't go through. Your answers are saved - please submit again.", "error", 6000);
         return;
       }
       if (data.show_signup_prompt) {
@@ -2348,11 +2349,9 @@ export default function QuizTakePage({ params }) {
       setSubmitting(false); // real error - allow another attempt
       console.error("Submit error:", error);
       if (error.name === "AbortError") {
-        alert(
-          "Marking is taking longer than expected. Please try submitting again.",
-        );
+        notify("Marking is taking longer than usual. Your answers are saved - please submit again.", "error", 6000);
       } else {
-        alert(error.message || "Failed to submit quiz. Check your connection.");
+        notify(navigator.onLine === false ? "You're offline. Your answers are saved - submit again once you're connected." : (error.message || "That didn't go through. Your answers are saved - please submit again."), "error", 6000);
       }
     }
   };

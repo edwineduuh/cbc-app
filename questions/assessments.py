@@ -20,9 +20,7 @@ against the scheme, never against its own knowledge.
 from __future__ import annotations
 
 import difflib
-import json
 import logging
-import random
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor

@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import ExamBuilder from "@/components/ExamBuilder";
 import { useRouter } from "next/navigation";
+import { notify } from "@/lib/notify";
 
 const ALLOWED_ROLES = ["teacher", "admin", "superadmin", "school_admin"];
 
@@ -27,13 +28,13 @@ export default function CreateExamPage() {
     }
   }, [user, authLoading, router]);
 
-  const handleSave = (examData) => {
-    alert("Exam created! ID: " + examData.id);
+  const handleSave = () => {
+    notify("Exam created.", "success");
     router.push("/admin/exams");
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <div className="min-h-screen bg-gray-50 p-4 sm:p-6">
       <div className="max-w-7xl mx-auto">
         <h1 className="text-3xl font-bold mb-6">Create New Exam</h1>
         <ExamBuilder onSave={handleSave} />

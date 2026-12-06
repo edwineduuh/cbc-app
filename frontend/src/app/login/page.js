@@ -121,7 +121,9 @@ function LoginForm() {
           <Link href="/register" className="font-semibold" style={{ color: "#20B8A6" }}>Create your free account</Link>
         </p>
         <p className="text-center text-xs mt-3" style={{ color: "#7F93AB" }}>
-          By continuing, you agree to StadiSpace's Terms and Privacy Policy.
+          By continuing, you agree to StadiSpace&apos;s{" "}
+          <Link href="/terms" className="underline">Terms</Link> and{" "}
+          <Link href="/privacy" className="underline">Privacy Policy</Link>.
         </p>
       </div>
     </div>

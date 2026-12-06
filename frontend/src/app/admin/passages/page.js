@@ -79,7 +79,7 @@ export default function PassagesPage() {
         setPassages(Array.isArray(d) ? d : d.results || []);
       }
     }).catch(console.error).finally(() => setLoading(false));
-  }, [authLoading, user]); // eslint-disable-line
+  }, [authLoading, user]);
 
   const loadPassages = async () => {
     const params = new URLSearchParams();
@@ -268,12 +268,12 @@ export default function PassagesPage() {
       )}
 
       {/* Main page */}
-      <div className="min-h-screen bg-gray-50 p-8">
+      <div className="min-h-screen bg-gray-50 p-4 sm:p-8">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6 sm:mb-8">
           <div>
-            <h1 className="text-3xl font-bold flex items-center gap-3">
-              <BookOpen className="w-8 h-8 text-emerald-600" />
+            <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-3">
+              <BookOpen className="w-7 h-7 sm:w-8 sm:h-8 text-emerald-600" />
               Passages
             </h1>
             <p className="text-gray-600 mt-1">Reading passages linked to comprehension questions</p>

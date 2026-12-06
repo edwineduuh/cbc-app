@@ -208,8 +208,10 @@ export default function SettingsPage() {
     user.username?.[0] ||
     "U"
   ).toUpperCase();
-  const isSubscribed = user.is_subscribed;
-  const subExpiry = user.subscription_end_date;
+  // From /credits/status/, merged into the user at sign-in.
+  const isSubscribed = Boolean(user.has_subscription ?? user.is_subscribed);
+  const subExpiry = user.subscription_expires || user.subscription_end_date;
+  const planName = user.subscription_plan ? `${user.subscription_plan} plan` : "Premium";
 
   return (
     <div
@@ -240,7 +242,7 @@ export default function SettingsPage() {
             className="text-lg font-bold text-gray-900"
             style={{ fontFamily: "var(--font-display)" }}
           >
-            Settings
+            My profile
           </h1>
         </div>
       </div>
@@ -274,7 +276,7 @@ export default function SettingsPage() {
                   </div>
                 ) : (
                   <div className="mt-2 px-2.5 py-1 rounded-full bg-gray-100 border border-gray-200">
-                    <span className="text-xs text-gray-500">Free Trial</span>
+                    <span className="text-xs text-gray-500">Free plan</span>
                   </div>
                 )}
               </div>
@@ -404,7 +406,7 @@ export default function SettingsPage() {
                     <div className="rounded-2xl p-4 flex items-start gap-3 bg-blue-50 border border-blue-200">
                       <AlertCircle className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
                       <p className="text-sm text-gray-600 leading-relaxed">
-                        To update your name, email or grade, head to Settings.
+                        To change your name, email or grade, go to{" "}<Link href="/settings" className="font-semibold text-teal-700 underline">Settings</Link>.
                       </p>
                     </div>
                   </Section>
@@ -422,7 +424,7 @@ export default function SettingsPage() {
                 >
                   <Section
                     title="Subscription"
-                    description="Manage your CBE Kenya plan"
+                    description="Manage your StadiSpace plan"
                   >
                     {isSubscribed ? (
                       <>
@@ -443,15 +445,13 @@ export default function SettingsPage() {
                                 </span>
                               </div>
                               <h3 className="text-2xl font-bold text-gray-900 mb-1">
-                                {user.subscription_plan === "yearly"
-                                  ? "Yearly Plan"
-                                  : "Monthly Plan"}
+                                {planName}
                               </h3>
-                              <p className="text-emerald-200 text-sm">
-                                {user.subscription_plan === "yearly"
-                                  ? "KES 2,199 / term"
-                                  : "KES 999 / month"}
-                              </p>
+                              {typeof user.days_remaining === "number" && (
+                                <p className="text-emerald-200 text-sm">
+                                  {user.days_remaining} day{user.days_remaining === 1 ? "" : "s"} left
+                                </p>
+                              )}
                             </div>
                             <div
                               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full"
@@ -470,7 +470,7 @@ export default function SettingsPage() {
                             <div className="relative mt-4 pt-4 border-t border-emerald-200 flex items-center gap-2">
                               <Calendar className="w-4 h-4 text-emerald-300" />
                               <span className="text-sm text-emerald-200">
-                                Renews on{" "}
+                                Ends on{" "}
                                 {new Date(subExpiry).toLocaleDateString(
                                   "en-KE",
                                   {
@@ -490,12 +490,11 @@ export default function SettingsPage() {
                           </p>
                           <div className="space-y-3">
                             {[
-                              "Unlimited practice questions",
-                              "Instant marking & detailed feedback",
-                              "Full progress analytics",
-                              "All learning areas - Grades 4-10",
-                              "Exam simulation sets",
-                              "Priority support",
+                              "Unlimited quizzes, every learning area",
+                              "Instant marking with clear explanations",
+                              "Premium revision notes, books and videos",
+                              "AI Tutor and Flash Cards",
+                              "Progress tracking and parent reports",
                             ].map((f) => (
                               <div key={f} className="flex items-center gap-3">
                                 <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 bg-emerald-100">
@@ -518,16 +517,16 @@ export default function SettingsPage() {
                             </div>
                             <div>
                               <h3 className="font-bold text-gray-900">
-                                Free Trial
+                                Free plan
                               </h3>
                               <p className="text-xs text-gray-500 mt-0.5">
-                                Limited access to quizzes
+                                One free quiz every day
                               </p>
                             </div>
                           </div>
                           <p className="text-sm text-gray-500 mb-5 leading-relaxed">
-                            Subscribe to unlock unlimited quizzes, instant marking,
-                            and full analytics.
+                            Subscribe for unlimited quizzes, the Premium library,
+                            and the AI Tutor and Flash Cards.
                           </p>
                           <Link href="/subscribe">
                             <button
@@ -546,19 +545,26 @@ export default function SettingsPage() {
                           <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mb-4">
                             Plans
                           </p>
-                          <div className="grid grid-cols-2 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                             {[
+                              {
+                                name: "Weekly",
+                                price: "KES 349",
+                                period: "/week",
+                                highlight: false,
+                              },
                               {
                                 name: "Monthly",
                                 price: "KES 999",
                                 period: "/month",
+                                note: "Save 33%",
                                 highlight: false,
                               },
                               {
                                 name: "Termly",
                                 price: "KES 2,199",
                                 period: "/term",
-                                note: "Save 17%",
+                                note: "Save 27% vs monthly",
                                 highlight: true,
                               },
                             ].map((plan) => (
@@ -659,11 +665,7 @@ export default function SettingsPage() {
                           ],
                           [
                             "Subscription",
-                            isSubscribed
-                              ? user.subscription_plan === "yearly"
-                                ? "Yearly"
-                                : "Monthly"
-                              : "Free Trial",
+                            isSubscribed ? planName : "Free plan",
                           ],
                         ].map(([label, value]) => (
                           <div
@@ -738,7 +740,7 @@ export default function SettingsPage() {
                         </div>
                       </div>
                       <a
-                        href={`https://wa.me/254717946924?text=${encodeURIComponent("Hi! I need help with my CBE Kenya account.")}`}
+                        href={`https://wa.me/254717946924?text=${encodeURIComponent("Hi! I need help with my StadiSpace account.")}`}
                         target="_blank"
                         rel="noopener noreferrer"
                       >

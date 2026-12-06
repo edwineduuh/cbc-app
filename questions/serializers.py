@@ -555,7 +555,7 @@ class QuizCreateUpdateSerializer(serializers.ModelSerializer):
         return data
 
     def create(self, validated_data):
-        question_ids = validated_data.pop('question_ids', None)
+        validated_data.pop('question_ids', None)
         questions = validated_data.pop('questions', [])
         
         quiz = Quiz.objects.create(**validated_data)
@@ -566,7 +566,7 @@ class QuizCreateUpdateSerializer(serializers.ModelSerializer):
         return quiz
 
     def update(self, instance, validated_data):
-        question_ids = validated_data.pop('question_ids', None)
+        validated_data.pop('question_ids', None)
         questions = validated_data.pop('questions', None)
         
         for attr, value in validated_data.items():

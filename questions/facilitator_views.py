@@ -17,12 +17,10 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
 from .permissions import IsFacilitator
 from rest_framework.response import Response
 
 from .assessments import generate_assessment
-from .generation import GenerationError
 from .models import GeneratedOutput, Subject, Substrand, Topic
 
 logger = logging.getLogger("generation")
@@ -224,8 +222,6 @@ def curriculum_tree(request):
     grade = request.query_params.get("grade")
     subject_id = request.query_params.get("subject")
     topic_id = request.query_params.get("topic")
-
-    grounded = Q(substrands__learning_outcomes__isnull=False)
 
     if topic_id:
         subs = (Substrand.objects

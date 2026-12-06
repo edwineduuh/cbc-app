@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { fetchWithAuth } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -101,11 +102,11 @@ export default function SettingsPage() {
             <div className="bg-white dark:bg-slate-800 rounded-2xl p-4 border border-gray-100 dark:border-slate-700 shadow-sm mb-4 text-center">
               <div className="relative inline-block mb-3">
                 <div className="w-16 h-16 rounded-2xl bg-teal-500 flex items-center justify-center text-white font-bold text-2xl mx-auto">
-                  {user.username?.charAt(0).toUpperCase()}
+                  {(user.first_name || user.username)?.charAt(0).toUpperCase()}
                 </div>
               </div>
               <p className="font-bold text-gray-900 dark:text-white text-sm">
-                {user.username}
+                {[user.first_name, user.last_name].filter(Boolean).join(" ") || user.username}
               </p>
               <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
                 {user.email}
@@ -173,6 +174,7 @@ export default function SettingsPage() {
                 )}
                 {activeSection === "danger" && (
                   <DangerSection
+                    user={user}
                     logout={logout}
                     router={router}
                     showToast={showToast}
@@ -295,7 +297,7 @@ function ProfileSection({ user, showToast }) {
             className="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-700 rounded-xl text-sm focus:border-teal-500 dark:focus:border-teal-400 focus:outline-none bg-gray-50 dark:bg-slate-700 dark:text-white focus:bg-white dark:focus:bg-slate-600 transition-all"
           >
             <option value="">Select grade</option>
-            {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((g) => (
+            {[4, 5, 6, 7, 8, 9, 10].map((g) => (
               <option key={g} value={g}>
                 Grade {g}
               </option>
@@ -604,9 +606,37 @@ function SecuritySection({ user }) {
 }
 
 // ─── Danger Zone ──────────────────────────────────────────────
-function DangerSection({ logout, router, showToast }) {
+function DangerSection({ user, logout, router, showToast }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteText, setDeleteText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const isStaff = Boolean(user?.is_staff || user?.is_superuser || ["admin", "superadmin"].includes(user?.role));
+  const daysLeft = (user?.has_subscription ?? user?.is_subscribed) ? Number(user?.days_remaining) || 0 : 0;
+
+  const deleteAccount = async () => {
+    setDeleting(true);
+    try {
+      const res = await fetchWithAuth(`${API}/auth/delete-account/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: deleteText.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || "Your account couldn't be deleted. Please try again.", "error");
+        setDeleting(false);
+        return;
+      }
+      // The account no longer exists: clear this device and leave.
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("refreshToken");
+      localStorage.removeItem("user");
+      window.location.href = "/?deleted=1";
+    } catch {
+      showToast("Couldn't reach StadiSpace. Check your connection and try again.", "error");
+      setDeleting(false);
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -662,7 +692,11 @@ function DangerSection({ logout, router, showToast }) {
             </div>
           </div>
 
-          {!confirmDelete ? (
+          {isStaff ? (
+            <p className="text-xs text-red-700">
+              Administrator accounts can&apos;t delete themselves. Ask another administrator to remove this account.
+            </p>
+          ) : !confirmDelete ? (
             <button
               onClick={() => setConfirmDelete(true)}
               className="w-full py-2.5 rounded-xl text-sm font-bold text-red-600 border-2 border-red-200 hover:bg-red-100 transition-all"
@@ -671,12 +705,24 @@ function DangerSection({ logout, router, showToast }) {
             </button>
           ) : (
             <div className="space-y-3">
+              <ul className="text-xs text-red-700 list-disc pl-4 space-y-1">
+                <li>Your name, email, parent details, quiz results, Trivia progress and saved documents are erased.</li>
+                <li>You can&apos;t undo this. To use StadiSpace again you&apos;d sign up afresh.</li>
+                {daysLeft > 0 && (
+                  <li className="font-semibold">
+                    Your plan still has {daysLeft} {daysLeft === 1 ? "day" : "days"} left. They end now and aren&apos;t refunded.
+                  </li>
+                )}
+                <li>Payment records are kept for tax purposes, without your phone number.</li>
+              </ul>
               <p className="text-xs text-red-700 font-medium">
                 Type <strong>DELETE</strong> to confirm:
               </p>
               <input
                 value={deleteText}
                 onChange={(e) => setDeleteText(e.target.value)}
+                autoCapitalize="characters"
+                autoComplete="off"
                 placeholder="Type DELETE"
                 className="w-full px-4 py-2.5 border-2 border-red-200 rounded-xl text-sm focus:border-red-500 focus:outline-none bg-white"
               />
@@ -691,16 +737,11 @@ function DangerSection({ logout, router, showToast }) {
                   Cancel
                 </button>
                 <button
-                  disabled={deleteText !== "DELETE"}
-                  onClick={() =>
-                    showToast(
-                      "Account deletion requires contacting support",
-                      "error",
-                    )
-                  }
+                  disabled={deleteText.trim() !== "DELETE" || deleting}
+                  onClick={deleteAccount}
                   className="flex-1 py-2.5 rounded-xl text-sm font-bold text-white bg-red-600 disabled:opacity-40 hover:bg-red-700 transition-all"
                 >
-                  Confirm Delete
+                  {deleting ? "Deleting…" : "Delete forever"}
                 </button>
               </div>
             </div>

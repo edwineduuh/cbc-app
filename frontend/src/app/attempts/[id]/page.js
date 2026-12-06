@@ -23,6 +23,7 @@ import "katex/dist/katex.min.css";
 import { renderMathHtml, tidyFeedback, answerHtml } from "@/lib/math";
 import { PartFeedbackDropdown, partResultsOf, tipLabel, stripTipPrefix } from "@/components/quiz/WorkedFeedback";
 import FinancialStatementInput from "@/components/FinancialStatementInput";
+import { notify } from "@/lib/notify";
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
   "https://cbc-backend-production-0fd4.up.railway.app/api";
@@ -1032,7 +1033,7 @@ export default function AttemptResultsPage() {
       pdf.save(`stadispace-result-${Math.round(results?.score ?? 0)}pct.pdf`);
     } catch (e) {
       console.error(e);
-      alert("Unable to generate the PDF. Please try again.");
+      notify("We couldn't make the PDF. Please try again.", "error");
     }
     setDownloading(false);
   };
@@ -1049,7 +1050,7 @@ export default function AttemptResultsPage() {
       }
     } else {
       await navigator.clipboard.writeText(`${text}\n${url}`);
-      alert("Result link copied to clipboard!");
+      notify("Link copied - paste it anywhere to share.", "success");
     }
   };
 
@@ -1128,17 +1129,14 @@ export default function AttemptResultsPage() {
     return (
       <div style={{ minHeight: "100vh", background: "var(--bg-secondary)", display: "flex", alignItems: "center", justifyContent: "center" }}>
         <div style={{ textAlign: "center", padding: "0 24px", maxWidth: 340 }}>
-          <div style={{ fontSize: 36, marginBottom: 12 }}></div>
           <p style={{ color: "#F07178", fontWeight: 700, fontSize: 16, marginBottom: 8 }}>
-            Grading failed
+            We couldn&apos;t mark this quiz
           </p>
           <p style={{ color: "var(--text)", fontSize: 13, marginBottom: 20, lineHeight: 1.6 }}>
-            Something went wrong while marking your quiz. Your credits have not been deducted. Please try the quiz again.
+            Something went wrong while marking. It hasn&apos;t used up any of your free quizzes. Please try it again.
           </p>
-          <Link href="/browse">
-            <button style={{ background: "#0E7490", color: "#fff", border: "none", borderRadius: 8, padding: "10px 20px", fontSize: 14, fontWeight: 600, cursor: "pointer", width: "100%" }}>
-              Go to Browse
-            </button>
+          <Link href="/explore" style={{ display: "block", background: "#0E7490", color: "#fff", borderRadius: 8, padding: "10px 20px", fontSize: 14, fontWeight: 600, textDecoration: "none" }}>
+            Back to quizzes
           </Link>
         </div>
       </div>
@@ -1670,7 +1668,7 @@ export default function AttemptResultsPage() {
                             flexShrink: 0,
                           }}
                         >
-                          {item.marks_awarded} / {item.max_marks} marks
+                          {item.marks_awarded} / {item.max_marks} mark{Number(item.max_marks) === 1 ? "" : "s"}
                         </span>
                       </div>
                       <p
@@ -2313,6 +2311,12 @@ export default function AttemptResultsPage() {
                                 })()
                               : "";
                             const showTip = tip && !(item.feedback || "").includes(tip.slice(0, 80));
+                            // "The answer needed: B" only repeats the correct-answer line.
+                            const text = mcqCorrect
+                              ? body.replace(/^\s*(The answer needed|Jibu lililohitajika):[^\n]*\n?/i, "").trim()
+                              : body.trim();
+                            // Nothing to say (e.g. no explanation was written): no empty card.
+                            if (!text && !showTip && !mcqCorrect) return null;
                             return (
                               <div
                                 style={{
@@ -2330,16 +2334,18 @@ export default function AttemptResultsPage() {
                                     <span dangerouslySetInnerHTML={{ __html: renderMath(mcqCorrect) }} />
                                   </p>
                                 )}
+                                {text && (
                                 <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em",
                                             textTransform: "uppercase", color: accent, marginBottom: 6 }}>
                                   {correct ? "Feedback" : "Explanation"}
                                 </p>
-                                {body && (
+                                )}
+                                {text && (
                                   <div
                                     style={{ fontSize: 14.5, color: "var(--text)", lineHeight: 1.7 }}
                                     dangerouslySetInnerHTML={{
                                       __html: renderMath(
-                                        body
+                                        text
                                           .replace(/\(([a-z])\)\s*/g, "<br/><strong>Part ($1):</strong> ")
                                           .replace(/^<br\/>/, "")
                                           .replace(/\\n|\n/g, "<br/>"),
@@ -2467,11 +2473,11 @@ export default function AttemptResultsPage() {
                   marginBottom: 4,
                 }}
               >
-                You have used your 3 free quizzes
+                You&apos;ve used today&apos;s free quiz
               </p>
               <p style={{ fontSize: 13, color: "#7FB0EA", lineHeight: 1.5 }}>
-                Subscribe from KES 349/week to keep going - unlimited quizzes,
-                all learning areas, Grades 4-10.
+                Come back tomorrow for another free quiz, or subscribe from KES 349/week
+                for unlimited quizzes in every learning area.
               </p>
             </div>
           )}
@@ -2556,33 +2562,6 @@ export default function AttemptResultsPage() {
             )}
           </div>
         </div>
-        {!isPremium && credits === 0 && (
-          <div
-            style={{
-              marginTop: 16,
-              padding: "16px 20px",
-              borderRadius: 16,
-              background: "rgba(232,182,91,0.10)",
-              border: "2px solid #fde68a",
-              textAlign: "center",
-            }}
-          >
-            <p
-              style={{
-                fontSize: 14,
-                fontWeight: 700,
-                color: "#F2C978",
-                marginBottom: 4,
-              }}
-            >
-              You have used all your free quizzes!
-            </p>
-            <p style={{ fontSize: 13, color: "#F2C978" }}>
-              Subscribe now to unlock unlimited access and continue your
-              learning journey.
-            </p>
-          </div>
-        )}
       </div>
     </div>
   );

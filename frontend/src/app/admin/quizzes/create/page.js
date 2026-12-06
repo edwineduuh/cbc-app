@@ -380,7 +380,7 @@ export default function CreateQuizPage() {
               {/* ── STEP 1 ── */}
               <div className="bg-white rounded-2xl shadow-sm border border-gray-100 divide-y divide-gray-100">
                 {/* Section: Basic Info */}
-                <div className="p-7">
+                <div className="p-5 sm:p-7">
                   <h2 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
                     <span className="w-7 h-7 bg-indigo-100 text-indigo-700 rounded-lg flex items-center justify-center text-sm font-bold">
                       1
@@ -452,14 +452,14 @@ export default function CreateQuizPage() {
                 </div>
 
                 {/* Section: Quiz Type */}
-                <div className="p-7">
+                <div className="p-5 sm:p-7">
                   <h2 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
                     <span className="w-7 h-7 bg-indigo-100 text-indigo-700 rounded-lg flex items-center justify-center text-sm font-bold">
                       2
                     </span>
                     Quiz Type
                   </h2>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                     {[
                       {
                         value: "topical",
@@ -474,7 +474,7 @@ export default function CreateQuizPage() {
                     ].map((opt) => (
                       <label
                         key={opt.value}
-                        className={`flex gap-4 p-5 rounded-xl border-2 cursor-pointer transition-all ${quizType === opt.value ? "border-indigo-500 bg-indigo-50" : "border-gray-200 hover:border-indigo-300"}`}
+                        className={`flex gap-3 sm:gap-4 p-4 sm:p-5 rounded-xl border-2 cursor-pointer transition-all ${quizType === opt.value ? "border-indigo-500 bg-indigo-50" : "border-gray-200 hover:border-indigo-300"}`}
                       >
                         <input
                           type="radio"
@@ -498,7 +498,7 @@ export default function CreateQuizPage() {
                 </div>
 
                 {/* Section: Settings */}
-                <div className="p-7">
+                <div className="p-5 sm:p-7">
                   <h2 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
                     <span className="w-7 h-7 bg-indigo-100 text-indigo-700 rounded-lg flex items-center justify-center text-sm font-bold">
                       3
@@ -530,7 +530,7 @@ export default function CreateQuizPage() {
                 </div>
 
                 {/* Section: Availability */}
-                <div className="p-7">
+                <div className="p-5 sm:p-7">
                   <h2 className="text-lg font-bold text-gray-900 mb-5 flex items-center gap-2">
                     <span className="w-7 h-7 bg-indigo-100 text-indigo-700 rounded-lg flex items-center justify-center text-sm font-bold">
                       4
@@ -903,7 +903,7 @@ export default function CreateQuizPage() {
                                 e.stopPropagation();
                                 toggleQ(id);
                               }}
-                              className="opacity-0 group-hover:opacity-100 p-0.5 text-red-400 hover:text-red-600 transition"
+                              className="md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 p-0.5 text-red-400 hover:text-red-600 transition"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>

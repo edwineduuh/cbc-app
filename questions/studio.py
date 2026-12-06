@@ -24,7 +24,7 @@ from django.core.cache import caches
 from django.db.models import Count
 
 from .generation import generate_json
-from .models import Question, Substrand, Topic
+from .models import Question, Substrand
 
 logger = logging.getLogger("generation")
 
@@ -499,6 +499,7 @@ KICD key inquiry questions:
 KICD core competencies: {'; '.join(_clean_list(s.core_competencies)[:4]) or '(not listed)'}
 KICD values: {'; '.join(_clean_list(s.values)[:4]) or '(not listed)'}
 KICD pertinent and contemporary issues: {'; '.join(_clean_list(s.pertinent_issues)[:4]) or '(not listed)'}
+KICD links to other learning areas: {'; '.join(_clean_list(s.links_to_other_areas)[:3]) or '(not listed)'}
 KICD suggested resources: {'; '.join(_clean_list(s.resources)[:6]) or '(not listed)'}
 {f'The teacher says: {focus}' if focus else ''}
 

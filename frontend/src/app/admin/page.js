@@ -649,7 +649,7 @@ function QuestionModal({ open, onClose, onSave, subjects, topics, editData }) {
                         delete_image: true,
                       }));
                     }}
-                    className="absolute top-1 right-1 bg-red-500 text-white p-1 rounded opacity-0 group-hover:opacity-100 transition"
+                    className="absolute top-1 right-1 bg-red-500 text-white p-1 rounded md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1502,7 +1502,7 @@ export default function AdminPage() {
                         <DifficultyBadge difficulty={q.difficulty} />
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex items-center justify-end gap-1 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
                           <button
                             onClick={() => setEditQuestion(q)}
                             className="w-8 h-8 flex items-center justify-center text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"

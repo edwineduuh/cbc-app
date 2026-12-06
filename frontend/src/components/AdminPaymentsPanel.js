@@ -231,13 +231,13 @@ export default function AdminPaymentsPanel() {
       </div>
 
       {/* Filter Tabs + Refresh */}
-      <div className="flex items-center justify-between">
-        <div className="flex gap-2 bg-gray-100 p-1 rounded-xl">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div className="flex gap-1 sm:gap-2 bg-gray-100 p-1 rounded-xl">
           {["pending", "verified", "rejected"].map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold capitalize transition-all ${
+              className={`px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold capitalize transition-all ${
                 filter === f
                   ? "bg-white shadow text-gray-900"
                   : "text-gray-500 hover:text-gray-700"
@@ -415,7 +415,7 @@ export default function AdminPaymentsPanel() {
                 Reject Payment?
               </h3>
               <p className="text-gray-500 text-sm mb-4">
-                Rejecting <strong>{rejectModal.username}</strong>'s payment of
+                Rejecting <strong>{rejectModal.username}</strong>&apos;s payment of
                 KES {rejectModal.amount_paid} (code:{" "}
                 <code className="font-mono">{rejectModal.mpesa_code}</code>).
               </p>

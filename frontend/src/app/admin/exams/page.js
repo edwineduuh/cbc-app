@@ -95,7 +95,7 @@ export default function AdminExamsPage() {
                     <p className="text-gray-600 text-sm mb-3">
                       {exam.description}
                     </p>
-                    <div className="flex items-center gap-4 text-sm text-gray-500">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500 [&>span]:whitespace-nowrap">
                       <span>Grade {exam.grade}</span>
                       <span>•</span>
                       <span>{exam.subject_name}</span>

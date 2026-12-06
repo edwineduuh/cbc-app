@@ -474,9 +474,9 @@ export default function MotivationalAdminPage() {
                       !item.is_active ? "opacity-50" : ""
                     }`}
                   >
-                    <div className="flex items-start gap-4">
+                    <div className="flex flex-wrap sm:flex-nowrap items-start gap-3 sm:gap-4">
                       {/* Type emoji */}
-                      <div className="w-12 h-12 rounded-xl bg-white/80 flex items-center justify-center text-2xl shrink-0 shadow-sm">
+                      <div className="hidden sm:flex w-12 h-12 rounded-xl bg-white/80 items-center justify-center text-2xl shrink-0 shadow-sm">
                         {typeInfo?.emoji || "\u2728"}
                       </div>
 
@@ -494,7 +494,7 @@ export default function MotivationalAdminPage() {
                             {catInfo?.label || item.category}
                           </span>
                           <span className="text-[10px] text-gray-400">
-                            Grades {item.grade_min}\u2013{item.grade_max}
+                            Grades {item.grade_min}{"\u2013"}{item.grade_max}
                           </span>
                           {!item.is_active && (
                             <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-600">
@@ -515,13 +515,14 @@ export default function MotivationalAdminPage() {
 
                         {item.author && (
                           <p className="text-xs text-gray-500 mt-2 font-medium">
-                            \u2014 {item.author}
+                            {"\u2014"} {item.author}
                           </p>
                         )}
                       </div>
 
                       {/* Actions */}
-                      <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                      {/* Always shown on phones (no hover there); on hover on desktop. */}
+                      <div className="flex items-center justify-end gap-1 shrink-0 w-full sm:w-auto sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
                         <button
                           onClick={() => toggleActive(item)}
                           title={
@@ -539,12 +540,16 @@ export default function MotivationalAdminPage() {
                         </button>
                         <button
                           onClick={() => openEdit(item)}
+                          title="Edit"
+                          aria-label="Edit"
                           className="p-2 rounded-lg hover:bg-white/60 transition-colors"
                         >
                           <Edit3 className="w-4 h-4 text-blue-600" />
                         </button>
                         <button
                           onClick={() => setDeleteTarget(item)}
+                          title="Delete"
+                          aria-label="Delete"
                           className="p-2 rounded-lg hover:bg-white/60 transition-colors"
                         >
                           <Trash2 className="w-4 h-4 text-red-500" />

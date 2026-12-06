@@ -29,8 +29,9 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
-from django.db import transaction
 from django.utils.text import slugify
+
+from questions.kicd_sections import split_sections
 
 PARSED_DIR = Path(settings.BASE_DIR) / "kicd_parsed"
 
@@ -334,10 +335,13 @@ class Command(BaseCommand):
                 obj.learning_outcomes = s.get("learning_outcomes") or []
                 obj.learning_experiences = s.get("learning_experiences") or []
                 obj.inquiry_questions = s.get("inquiry_questions") or []
-                obj.core_competencies = s.get("core_competencies") or []
-                obj.values = s.get("values") or []
-                obj.pertinent_issues = s.get("pertinent_issues") or []
-                obj.links_to_other_areas = s.get("links_to_other_areas") or []
+                # The parser often glued later sections onto earlier lists.
+                sections = split_sections(s.get("core_competencies"), s.get("values"),
+                                          s.get("pertinent_issues"), s.get("links_to_other_areas"))
+                obj.core_competencies = sections["core_competencies"]
+                obj.values = sections["values"]
+                obj.pertinent_issues = sections["pertinent_issues"]
+                obj.links_to_other_areas = sections["links_to_other_areas"]
                 obj.suggested_duration = s.get("suggested_duration", "") or ""
                 obj.resources = s.get("resources") or []
                 obj.kicd_source = s.get("kicd_source", "") or ""

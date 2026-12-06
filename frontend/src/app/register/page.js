@@ -113,7 +113,7 @@ function RegisterPage() {
   const labelCls = "block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5";
 
   const perks = [
-    "3 free quizzes - no card needed",
+    "A free quiz every day - no card needed",
     "All CBE learning areas, Grades 4-10",
     "Instant marking with detailed feedback",
     "Pay via M-Pesa when ready",
@@ -189,7 +189,7 @@ function RegisterPage() {
                   <div>
                     <p className="font-bold text-teal-800 text-sm">You&apos;re enjoying StadiSpace!</p>
                     <p className="text-teal-700 text-xs mt-0.5">
-                      Create a free account to unlock 3 free quizzes - no payment needed.
+                      Create a free account for a free quiz every day - no payment needed.
                     </p>
                   </div>
                 </div>
@@ -319,7 +319,7 @@ function RegisterPage() {
                       className={inputCls("grade")}
                     >
                       <option value="">Select your grade</option>
-                      {[4, 5, 6, 7, 8, 9, 10, 11, 12].map((g) => (
+                      {[4, 5, 6, 7, 8, 9, 10].map((g) => (
                         <option key={g} value={g}>Grade {g}</option>
                       ))}
                     </select>
@@ -351,7 +351,7 @@ function RegisterPage() {
                         }}
                         placeholder="712345678"
                         maxLength={9}
-                        className={`flex-1 ${inputCls("parent_phone")}`}
+                        className={`flex-1 min-w-0 ${inputCls("parent_phone")}`}
                       />
                     </div>
                     {errors.parent_phone && (
@@ -364,7 +364,7 @@ function RegisterPage() {
                   )}
 
                   {/* Passwords */}
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className={labelCls}>Password *</label>
                       <div className="relative">
@@ -390,7 +390,7 @@ function RegisterPage() {
                       )}
                     </div>
                     <div>
-                      <label className={labelCls}>Confirm *</label>
+                      <label className={labelCls}>Confirm password *</label>
                       <div className="relative">
                         <input
                           name="password2"
@@ -428,7 +428,7 @@ function RegisterPage() {
                       </>
                     ) : (
                       <>
-                        Start Free Trial
+                        Create free account
                         <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                       </>
                     )}
@@ -439,15 +439,15 @@ function RegisterPage() {
               <div className="mt-5 flex items-center justify-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-5 py-3">
                 <span className="text-amber-500">✦</span>
                 <p className="text-xs font-medium text-amber-800">
-                  3 free quizzes · Full feedback · No credit card · M-Pesa accepted
+                  A free quiz every day · Full feedback · No card · M-Pesa accepted
                 </p>
               </div>
 
               <p className="text-center text-xs text-gray-400 mt-4">
                 By signing up you agree to our{" "}
-                <a href="#" className="text-teal-700 hover:underline">Terms</a>{" "}
-                &{" "}
-                <a href="#" className="text-teal-700 hover:underline">Privacy Policy</a>
+                <Link href="/terms" className="text-teal-700 hover:underline">Terms</Link>{" "}
+                &amp;{" "}
+                <Link href="/privacy" className="text-teal-700 hover:underline">Privacy Policy</Link>
               </p>
             </motion.div>
           </div>

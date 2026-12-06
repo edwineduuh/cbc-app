@@ -12,6 +12,9 @@ import json
 from django.core.files.base import ContentFile
 from django.db import transaction
 from .models import Question, QuestionPart, Topic, Subject
+import logging
+
+_log = logging.getLogger(__name__)
 
 # Reading scans and parsing questions (was Claude Sonnet 4; Anthropic is no
 # longer paid for). OpenAI Terra reads images and whole PDFs.
@@ -48,8 +51,8 @@ class BulkExamUploader:
         self.extracted_images = []
         
         text = self._extract_text_from_file(file)
-        print(f"=== EXTRACTED TEXT (first 500 chars): {text[:500] if text else 'EMPTY'}")
-        print(f"=== EXTRACTED {len(self.extracted_images)} IMAGES")
+        _log.debug(f"=== EXTRACTED TEXT (first 500 chars): {text[:500] if text else 'EMPTY'}")
+        _log.debug(f"=== EXTRACTED {len(self.extracted_images)} IMAGES")
         
         if not text:
             return {
@@ -127,21 +130,21 @@ class BulkExamUploader:
                         })
                         text += f"\n[IMAGE_{len(self.extracted_images)-1}]\n"
                     except Exception as e:
-                        print(f"Failed to extract image {img_index} from page {page_num}: {e}")
+                        _log.warning(f"Failed to extract image {img_index} from page {page_num}: {e}")
             
             doc.close()
             
             clean_text = text.replace('CamScanner', '').replace('[PAGE', '').replace('[IMAGE_', '').strip()
             
             if len(clean_text) < 50:
-                print("PDF has no text, trying OpenAI vision...")
+                _log.info("PDF has no text, trying OpenAI vision...")
                 file.seek(0)
                 return self._extract_with_gemini_vision(file)
             
             return text
         
         except Exception as e:
-            print(f"PDF extraction error: {e}")
+            _log.warning(f"PDF extraction error: {e}")
             file.seek(0)
             return self._extract_with_gemini_vision(file)
     
@@ -167,12 +170,12 @@ class BulkExamUploader:
                         })
                         text += f"\n[IMAGE_{len(self.extracted_images)-1}]\n"
                     except Exception as e:
-                        print(f"Failed to extract image from Word: {e}")
+                        _log.warning(f"Failed to extract image from Word: {e}")
 
             return text
         
         except Exception as e:
-            print(f"Word extraction error: {e}")
+            _log.warning(f"Word extraction error: {e}")
             return None
     
     def _extract_from_image(self, file):
@@ -183,7 +186,7 @@ class BulkExamUploader:
                 text += "\n[IMAGE_0]\n"
             return text
         except Exception as e:
-            print(f"Image extraction error: {e}")
+            _log.warning(f"Image extraction error: {e}")
             file.seek(0)
             return self._extract_with_gemini_vision(file)
     
@@ -193,7 +196,7 @@ class BulkExamUploader:
         included). Was Claude Vision; before that Gemini Vision.
         """
         try:
-            print("Extracting text via OpenAI vision...")
+            _log.info("Extracting text via OpenAI vision...")
             from .generation import generate
 
             ext = file.name.split('.')[-1].lower()
@@ -204,11 +207,11 @@ class BulkExamUploader:
                 "If there are diagrams or images, write [IMAGE] where they appear.",
                 max_tokens=4096, provider=AI_PROVIDER, model=AI_MODEL,
                 task="bulk_upload_read", images=[data])
-            print(f"OpenAI vision extracted {len(extracted)} characters")
+            _log.info(f"OpenAI vision extracted {len(extracted)} characters")
             return extracted
 
         except Exception as e:
-            print(f"OpenAI vision extraction error: {e}")
+            _log.warning(f"OpenAI vision extraction error: {e}")
             return None
     
     def _parse_questions_with_ai(self, text, subject_id, grade):
@@ -345,14 +348,14 @@ REMEMBER:
 
             raw_text = generate(prompt, max_tokens=8192, want_json=True, provider=AI_PROVIDER,
                                 model=AI_MODEL, task="bulk_upload_parse")
-            print(f"=== AI Response (first 500 chars): {raw_text[:500]}")
+            _log.debug(f"=== AI Response (first 500 chars): {raw_text[:500]}")
 
             cleaned = re.sub(r'```json\s*', '', raw_text)
             cleaned = re.sub(r'```\s*', '', cleaned)
 
             start = cleaned.find('{')
             if start == -1:
-                print("No JSON found in response")
+                _log.info("No JSON found in response")
                 return []
 
             brace_count = 0
@@ -370,14 +373,14 @@ REMEMBER:
             result = json.loads(json_str)
             questions = result.get('questions', [])
 
-            print(f"=== Parsed {len(questions)} questions")
+            _log.debug(f"=== Parsed {len(questions)} questions")
             return questions
         
         except json.JSONDecodeError as e:
-            print(f"JSON error: {e}")
+            _log.warning(f"JSON error: {e}")
             return []
         except Exception as e:
-            print(f"AI error: {e}")
+            _log.warning(f"AI error: {e}")
             import traceback
             traceback.print_exc()
             return []
@@ -446,13 +449,13 @@ REMEMBER:
                         ContentFile(img_data['bytes']),
                         save=True
                     )
-                    print(f"Attached image to question {question.id}")
+                    _log.info(f"Attached image to question {question.id}")
 
                 created_questions.append(question)
-                print(f"Created Q{question.id}: {question.question_text[:60]}")
+                _log.info(f"Created Q{question.id}: {question.question_text[:60]}")
             
             except Exception as e:
-                print(f"Failed to create question: {e}")
+                _log.warning(f"Failed to create question: {e}")
                 errors.append({
                     'question_number': q_data.get('question_number'),
                     'question_text': q_data.get('question_text', '')[:100],

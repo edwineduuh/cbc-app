@@ -7,6 +7,9 @@ Reduces 20-30 second submission time to 5-10 seconds
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from .ai_grading import grade_answer
 import time
+import logging
+
+_log = logging.getLogger(__name__)
 
 
 def _grade_one(question, student_answer, working_image):
@@ -29,7 +32,7 @@ def _grade_one(question, student_answer, working_image):
 
 def grade_quiz_parallel(questions, answers, max_workers=5, working_images=None):
     working_images = working_images or {}
-    print(f"🖼 Working images received: {list(working_images.keys())}")
+    _log.debug(f"🖼 Working images received: {list(working_images.keys())}")
     """
     Grade all questions in PARALLEL instead of one-by-one
 
@@ -70,7 +73,7 @@ def grade_quiz_parallel(questions, answers, max_workers=5, working_images=None):
                 results[index] = result
             except Exception as e:
                 question = grading_tasks[index][0]
-                print(f"❌ Grading failed for Q{question.id}: {e}")
+                _log.warning(f"❌ Grading failed for Q{question.id}: {e}")
                 results[index] = {
                     'marks_awarded': 0,
                     'max_marks': question.max_marks,
@@ -81,7 +84,7 @@ def grade_quiz_parallel(questions, answers, max_workers=5, working_images=None):
                 }
 
     elapsed = time.time() - start_time
-    print(f"✅ Graded {len(questions)} questions in {elapsed:.2f}s (parallel)")
+    _log.info(f"✅ Graded {len(questions)} questions in {elapsed:.2f}s (parallel)")
 
     return results
 
@@ -97,7 +100,7 @@ def grade_quiz_sequential(questions, answers, working_images=None):
         results.append(result)
 
     elapsed = time.time() - start_time
-    print(f"⚠️  Graded {len(questions)} questions in {elapsed:.2f}s (sequential - SLOW)")
+    _log.warning(f"⚠️  Graded {len(questions)} questions in {elapsed:.2f}s (sequential - SLOW)")
 
     return results
 
@@ -107,5 +110,5 @@ def grade_quiz_fast(questions, answers, working_images=None):
     try:
         return grade_quiz_parallel(questions, answers, working_images=working_images)
     except Exception as e:
-        print(f"⚠️  Parallel grading failed: {e}. Falling back to sequential.")
+        _log.warning(f"⚠️  Parallel grading failed: {e}. Falling back to sequential.")
         return grade_quiz_sequential(questions, answers, working_images=working_images)

@@ -21,6 +21,9 @@ from google import genai as genai_client
 from google.genai import types
 from sympy import N, simplify, sympify
 from sympy.parsing.latex import parse_latex
+import logging
+
+_log = logging.getLogger(__name__)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -722,7 +725,7 @@ def _call_ai(
     # Slow (or failed) - bring in the backup and take whichever answers first.
     backup, service = _backup_marker(kiswahili)
     backup = _route_for_image(backup, working_image)
-    print(f"⏱ marking slow after {time.monotonic() - started:.0f}s - racing backup {backup}")
+    _log.info(f"⏱ marking slow after {time.monotonic() - started:.0f}s - racing backup {backup}")
     start(lambda: _call_marker(prompt, working_image, max_tokens, backup, service), "backup")
     while time.monotonic() - started < AI_HARD_LIMIT:
         done.wait(0.5)                  # short polls: no missed wake-ups
@@ -759,7 +762,7 @@ def _call_with_fallback(prompt, working_image, max_tokens, route, service, task=
         fb = _route_for_image(ai_routing.fallback_for(service, route), working_image)
         if not fb or fb == route:
             raise
-        print(f"⚠ {route} {task or service} failed ({e}); falling back to {fb}")
+        _log.warning(f"⚠ {route} {task or service} failed ({e}); falling back to {fb}")
         return _call_marker(prompt, working_image, max_tokens, fb, task or service)
 
 
@@ -890,7 +893,7 @@ def _call_claude(
                 return text
             except anthropic.RateLimitError:
                 wait = 2 ** attempt
-                print(f"⚠ Claude rate limited - retrying in {wait}s (attempt {attempt + 1}/{MAX_RETRIES})")
+                _log.warning(f"⚠ Claude rate limited - retrying in {wait}s (attempt {attempt + 1}/{MAX_RETRIES})")
                 time.sleep(wait)
             except Exception as e:
                 last_exc = e
@@ -906,7 +909,7 @@ def _call_claude(
         if model_dead:
             fallback = _MODEL_FALLBACKS.get(params["model"])
             if fallback and fallback not in attempted:
-                print(
+                _log.warning(
                     f"🔴🔴 MODEL '{params['model']}' IS UNAVAILABLE (retired/renamed?). "
                     f"Auto-falling back to '{fallback}'. ACTION NEEDED: update CLAUDE_MODEL "
                     f"in ai_grading.py. Detail: {last_exc}"
@@ -963,35 +966,35 @@ def _call_gemini_inner(
                         for i, c in enumerate(candidates):
                             finish_reason = getattr(c, 'finish_reason', 'UNKNOWN')
                             safety_ratings = getattr(c, 'safety_ratings', None) or []
-                            print(f"🔍 Candidate {i}: finish_reason={finish_reason}")
+                            _log.debug(f"🔍 Candidate {i}: finish_reason={finish_reason}")
                             for sr in safety_ratings:
-                                print(f"   Safety: {sr.category} = {sr.probability}")
+                                _log.debug(f"   Safety: {sr.category} = {sr.probability}")
                     else:
-                        print(f"🔍 response.candidates = {candidates}")
-                        print(f"🔍 prompt_feedback = {getattr(response, 'prompt_feedback', 'N/A')}")
+                        _log.debug(f"🔍 response.candidates = {candidates}")
+                        _log.debug(f"🔍 prompt_feedback = {getattr(response, 'prompt_feedback', 'N/A')}")
                     raise Exception("Gemini returned empty response (safety filter or no candidates)")
                 if model != GEMINI_MODEL:
-                    print(f"✅ Fallback to {model} succeeded on attempt {attempt + 1}")
+                    _log.info(f"✅ Fallback to {model} succeeded on attempt {attempt + 1}")
                 return response.text
 
             except Exception as e:
-                print(f"\n{'='*80}")
-                print(f"🔴 GEMINI API ERROR (Model: {model}, Attempt {attempt + 1}/{MAX_RETRIES})")
-                print(f"Error Type: {type(e).__name__}")
-                print(f"Error Message: {str(e)}")
-                print(f"{'='*80}\n")
+                _log.debug(f"\n{'='*80}")
+                _log.warning(f"🔴 GEMINI API ERROR (Model: {model}, Attempt {attempt + 1}/{MAX_RETRIES})")
+                _log.debug(f"Error Type: {type(e).__name__}")
+                _log.debug(f"Error Message: {str(e)}")
+                _log.debug(f"{'='*80}\n")
 
                 error_str = str(e).lower()
                 if "429" in error_str or "resource" in error_str or "quota" in error_str or "503" in error_str:
                     wait = 2 ** attempt
-                    print(f"⚠ Rate limited - retrying in {wait}s (attempt {attempt + 1}/{MAX_RETRIES})")
+                    _log.warning(f"⚠ Rate limited - retrying in {wait}s (attempt {attempt + 1}/{MAX_RETRIES})")
                     time.sleep(wait)
                     continue
 
                 if attempt == MAX_RETRIES - 1:
                     break  # try fallback model
                 time.sleep(2 ** attempt)
-        print(f"⚠ {model} exhausted all retries - trying fallback...")
+        _log.warning(f"⚠ {model} exhausted all retries - trying fallback...")
 
     raise Exception("Gemini API failed on both primary and fallback models.")
 
@@ -1436,7 +1439,7 @@ Ikiwa picha ya kazi inaboreshed:
   5. MSOMEKE jibu kamili - kama inafanana, TUPA ALAMA ZOTE.
 """
         else:
-            prompt += f"""
+            prompt += """
 
 🖼 METHOD MARKS (Student provided working image):
 To earn method marks from the photo:
@@ -1749,7 +1752,7 @@ def _grade_fill_blank(question, student_answer: str) -> dict:
             if is_correct and student_norm not in accepted:
                 spelling_note = raw_correct.split("|")[0].split(";")[0].strip()
         except Exception as e:
-            print(f"⚠ AI fill-blank fallback failed: {e}")
+            _log.warning(f"⚠ AI fill-blank fallback failed: {e}")
             return _unmarked_result(question.max_marks, sw)
 
     if is_correct:
@@ -2098,7 +2101,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
         data = _parse_json_response(_call_ai(prompt, None, 500, kiswahili=sw))
         text = str((data or {}).get("explanation") or "").strip()
     except Exception as e:
-        print(f"⚠ choice explanation failed for Q{getattr(question, 'id', '?')}: {e}")
+        _log.warning(f"⚠ choice explanation failed for Q{getattr(question, 'id', '?')}: {e}")
         return ""
     if not text:
         return ""
@@ -2110,7 +2113,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
             Question.objects.filter(pk=question.pk).update(cached_ai_explanation=cache)
             question.cached_ai_explanation = cache
     except Exception as cache_err:
-        print(f"⚠ explanation cache save failed: {cache_err}")
+        _log.warning(f"⚠ explanation cache save failed: {cache_err}")
     return text
 
 
@@ -2270,7 +2273,7 @@ def _grade_math(question, student_answer: str, working_image: str | None = None)
             if ans and str(ans).strip():
                 all_correct.append(str(ans).strip())
 
-    print(f"🔍 _grade_math - student='{student_str}' image={'YES' if working_image else 'NO'}")
+    _log.debug(f"🔍 _grade_math - student='{student_str}' image={'YES' if working_image else 'NO'}")
 
     if not student_str:
         if working_image:
@@ -2562,7 +2565,7 @@ def _grade_with_ai(
         }, question, student_raw, sw)
 
     except Exception as e:
-        print(f"AI Grading Error (Q{getattr(question, 'id', '?')}): {e}")
+        _log.warning(f"AI Grading Error (Q{getattr(question, 'id', '?')}): {e}")
         # Track consecutive failures in cache - alert if grading is systemically broken
         _fail_key = "ai_grading:consecutive_failures"
         try:
@@ -2889,7 +2892,7 @@ MISSED: [comma-separated list of what was wrong/missing with the correct answer,
         # Cells that match the key are never marked down by the AI.
         marks_awarded = max(quick["result"]["marks_awarded"], min(marks_awarded, max_marks), 0)
         is_correct = marks_awarded == max_marks
-        print(f"✅ Holistic table grade: {marks_awarded}/{max_marks}")
+        _log.info(f"✅ Holistic table grade: {marks_awarded}/{max_marks}")
         return {
             "marks_awarded": marks_awarded,
             "max_marks": max_marks,
@@ -2907,7 +2910,7 @@ MISSED: [comma-separated list of what was wrong/missing with the correct answer,
     except Exception as e:
         # Too slow or failed: the key-matched marks stand, but the reworded
         # cells weren't judged - flagged so it isn't cached as final.
-        print(f"⚠ Holistic table grading failed: {e} - using the key match")
+        _log.warning(f"⚠ Holistic table grading failed: {e} - using the key match")
         result = dict(quick["result"])
         result["unmarked"] = True
         return result
@@ -3397,7 +3400,6 @@ def _scheme_prematch(question, student_answer):
     if awarded < max_marks:
         return None
 
-    sw = _is_kiswahili(question)  # always False here, but keep symmetry
     return {
         "marks_awarded":        int(round(min(awarded, max_marks))),
         "max_marks":            max_marks,
@@ -3554,7 +3556,7 @@ def _ensure_lost_marks_reason(result: dict, q, student_answer, sw: bool) -> dict
             verdict = "Jibu si sahihi." if sw else "Not quite."
         result["feedback"] = f"{verdict}\n{reason}"
     except Exception as e:
-        print(f"⚠ lost-marks reason skipped: {e}")
+        _log.warning(f"⚠ lost-marks reason skipped: {e}")
     return result
 
 
@@ -3652,7 +3654,7 @@ def _grade_multipart(question, student_answer, working_image=None) -> dict:
                 part_id, label, result, raw_answer = future.result()
                 results[part_id] = (label, result, raw_answer)
             except Exception as e:
-                print(f"⚠ Part ({part.part_label}) grading failed: {e}")
+                _log.warning(f"⚠ Part ({part.part_label}) grading failed: {e}")
                 results[part.id] = (
                     part.part_label,
                     _empty_result(part.max_marks, _near_miss(sw), _near_miss(sw)),
@@ -3782,7 +3784,7 @@ def _explain_cached(question, cached, student_answer, parts):
         elif isinstance(student_answer, str):
             _ensure_lost_marks_reason(cached, question, student_answer, sw)
     except Exception as e:
-        print(f"⚠ cached reason skipped: {e}")
+        _log.warning(f"⚠ cached reason skipped: {e}")
     return cached
 
 
@@ -3826,7 +3828,7 @@ def grade_answer(
         except Exception:
             cached = None  # e.g. cache table not yet created - grade normally
         if cached:
-            print(f"✅ Cache hit for Q{question.id}")
+            _log.info(f"✅ Cache hit for Q{question.id}")
             return _explain_cached(question, cached, student_answer, parts)
 
     if parts:

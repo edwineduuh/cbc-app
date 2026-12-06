@@ -6,31 +6,26 @@ from rest_framework.views import APIView
 from django.utils import timezone
 from .models import (
     Subject, Topic, Substrand, Question, Quiz, Attempt, Subscription,
-    GeneratedOutput, LiveSession, LiveQuestion, StudentSession, StudentAnswer,
-    SubscriptionPlan, PaymentRequest, ClassQuizAssignment, QuestionPart
+    LiveSession, SubscriptionPlan, PaymentRequest, QuestionPart
 )
-from users.models import Classroom as UsersClassroom
 from django.contrib.auth import get_user_model
 from .serializers import (
-    SubjectSerializer, TopicSerializer, SubstrandSerializer, QuestionSerializer,
-    QuestionDetailSerializer,
+    SubjectSerializer, TopicSerializer, SubstrandSerializer, QuestionDetailSerializer,
     QuizListSerializer, QuizDetailSerializer, SubmitQuizSerializer,
     AttemptSerializer, AttemptDetailSerializer, SubscriptionPlanSerializer, PaymentRequestSerializer,
-    ClassroomSerializer, LiveQuestionSerializer,
-    StudentSessionSerializer, StudentAnswerSerializer, LeaderboardSerializer,
 )
 from .permissions import (
-    IsAdminUser, IsTeacherUser, IsAdminOrTeacher, IsContentStaff,
+    IsAdminUser, IsContentStaff,
     IsCurriculumManager, is_platform_admin,
 )
-from .ai_service import generate_lesson_plan, mark_open_answer, generate_student_report
-import csv
-import io
 import json
 import os
 import string
 import random
 from django.db import transaction
+import logging
+
+_log = logging.getLogger(__name__)
 
 User = get_user_model()
 
@@ -285,7 +280,6 @@ class AdminStatsView(APIView):
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        from django.db.models import Count, Avg
 
         stats = {
             'total_questions': Question.objects.all().count(),
@@ -548,7 +542,6 @@ class QuestionGroupStatsView(APIView):
 
     def get(self, request):
         from datetime import timedelta
-        from django.db.models import Count
 
         grouped = (
             Question.objects
@@ -674,7 +667,7 @@ class StudentAnalyticsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        from django.db.models import Avg, Max, Sum, F, ExpressionWrapper, DurationField
+        from django.db.models import Max, F, ExpressionWrapper, DurationField
         from django.db.models.functions import TruncDate
         from datetime import timedelta
         from django.utils import timezone
@@ -783,20 +776,11 @@ class StudentAnalyticsView(APIView):
     
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
-from rest_framework import status
 from .ai_grading import grade_answer
-import json
 
-from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated, AllowAny
-from rest_framework.response import Response
-from rest_framework import status
-from django.utils import timezone
-from .models import Quiz, Question, Attempt, GuestUsage
-from .ai_grading import grade_answer
+from .models import Quiz, Question, GuestUsage
 from .parallel_grading import grade_quiz_fast
-from django.db import transaction
 import uuid
 
 
@@ -1078,7 +1062,6 @@ def grade_one(request):
     hits (no double AI cost). Returns the same per-question feedback shape the
     results page renders.
     """
-    from .ai_grading import grade_answer
 
     question_id = request.data.get('question_id')
     answer = request.data.get('answer', '')
@@ -1754,7 +1737,7 @@ class AdminVerifyPaymentView(APIView):
                 days=payment.plan.duration_days,
     )
         except Exception as e:
-            print(f"SMS error: {e}")
+            _log.warning(f"SMS error: {e}")
         return Response({
             'message': 'Payment verified. Subscription activated.',
             'subscription_expires': subscription.end_date,
@@ -1772,17 +1755,11 @@ class AdminRejectPaymentView(APIView):
             return Response({'error': 'Payment not found'}, status=404)
         payment.reject(admin_user=request.user, reason=reason)
         return Response({'message': 'Payment rejected.'})
-import random
-import string
-from datetime import datetime
 
-from django.utils import timezone
 from django.db.models import Avg, Count, Sum
-from django.shortcuts import get_object_or_404
 
-from rest_framework import status, generics, permissions
+from rest_framework import generics
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 
 
@@ -1888,7 +1865,7 @@ Make questions appropriate for {grade} level."""
 
 import logging
 from django.views.decorators.csrf import csrf_exempt
-from .intasend_api import IntaSendAPI
+from .intasend_api import INTERMEDIATE_STATES, IntaSendAPI, lookup_invoice as intasend_lookup_invoice
 
 mpesa_logger = logging.getLogger('mpesa')
 
@@ -2025,8 +2002,7 @@ def mpesa_callback(request):
             return Response({'message': 'ok'})
 
         # PENDING/PROCESSING are intermediate states - log and wait for final state
-        intermediate_states = {'PENDING', 'PROCESSING', 'INITIATED', 'RETRY'}
-        if state in intermediate_states:
+        if state in INTERMEDIATE_STATES:
             mpesa_logger.info("IntaSend intermediate state=%s for invoice=%s - waiting", state, invoice_id)
             return Response({'message': 'ok'})
 
@@ -2038,7 +2014,7 @@ def mpesa_callback(request):
             state, api_amount, api_ref = verified
             amount_paid = api_amount if api_amount is not None else amount_paid
             payment_reference = api_ref or payment_reference
-            if state in intermediate_states or not state:
+            if state in INTERMEDIATE_STATES or not state:
                 mpesa_logger.info("IntaSend API says invoice=%s state=%s - waiting", invoice_id, state)
                 return Response({'message': 'ok'})
         elif not (challenge and request.data.get('challenge') == challenge):
@@ -2062,9 +2038,13 @@ def mpesa_callback(request):
                     .get(checkout_request_id=invoice_id)
                 )
             except PaymentRequest.DoesNotExist:
-                # Not a subscription payment - maybe a live-lesson booking.
+                # Not a subscription payment - a live-lesson booking or a
+                # single document bought from the library.
                 from .live_views import confirm_booking_from_callback
                 if confirm_booking_from_callback(invoice_id, state, payment_reference):
+                    return Response({'message': 'ok'})
+                from library.purchases import settle_from_callback
+                if settle_from_callback(invoice_id, state, amount_paid, payment_reference):
                     return Response({'message': 'ok'})
                 mpesa_logger.warning("No PaymentRequest for invoice_id=%s", invoice_id)
                 return Response({'message': 'ok'})
@@ -2189,38 +2169,8 @@ def mpesa_callback(request):
 
 
 def _intasend_lookup_invoice(invoice_id):
-    """Ask IntaSend for an invoice's real state.
-
-    Returns (STATE, amount, reference), or None when it cannot be checked -
-    no INTASEND_API_TOKEN, a network error, or a non-200 answer. Same request
-    the status poll in check_payment_status makes.
-    """
-    api_token = os.getenv('INTASEND_API_TOKEN', '')
-    if not api_token or not invoice_id:
-        return None
-    import requests as req_lib
-    inv_id = str(invoice_id)
-    if not inv_id.startswith('INV_'):
-        inv_id = f'INV_{inv_id}'
-    try:
-        resp = req_lib.get(
-            f'https://api.intasend.com/api/v1/payment/collection/{inv_id}/',
-            headers={'Authorization': f'Token {api_token}'},
-            timeout=10,
-        )
-        if resp.status_code != 200:
-            mpesa_logger.warning("IntaSend lookup invoice=%s http=%s", invoice_id, resp.status_code)
-            return None
-        data = resp.json()
-    except Exception as e:
-        mpesa_logger.warning("IntaSend lookup failed for invoice=%s: %s", invoice_id, e)
-        return None
-    invoice = data.get('invoice') or data
-    state = (invoice.get('state') or data.get('state') or '').upper().strip()
-    amount = invoice.get('value') or data.get('value')
-    ref = (invoice.get('mpesa_reference') or invoice.get('payment_reference')
-           or data.get('mpesa_reference') or '')
-    return state, amount, ref
+    """Kept for callers and tests that patch it; see intasend_api.lookup_invoice."""
+    return intasend_lookup_invoice(invoice_id)
 
 
 def _activate_payment(payment_request, amount_paid=None, payment_reference='INTASEND_POLLED'):
@@ -2280,53 +2230,22 @@ def check_payment_status(request, payment_request_id):
     # If still pending, ask IntaSend directly for the current invoice state
     if payment_request.status == 'pending' and payment_request.checkout_request_id:
         try:
-            import requests as req_lib
-            api_token = os.getenv('INTASEND_API_TOKEN', '')
-            mpesa_logger.info(
-                "IntaSend poll attempt: invoice=%s token_set=%s",
-                payment_request.checkout_request_id, bool(api_token),
-            )
-            if api_token:
-                inv_id = payment_request.checkout_request_id
-                if not inv_id.startswith('INV_'):
-                    inv_id = f'INV_{inv_id}'
-                poll_url = f'https://api.intasend.com/api/v1/payment/collection/{inv_id}/'
-                resp = req_lib.get(
-                    poll_url,
-                    headers={'Authorization': f'Token {api_token}'},
-                    timeout=10,
-                )
-                mpesa_logger.info(
-                    "IntaSend poll response: invoice=%s http=%s body=%s",
-                    payment_request.checkout_request_id, resp.status_code, resp.text[:300],
-                )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    # IntaSend may return flat or nested
-                    invoice = data.get('invoice') or data
-                    state = (invoice.get('state') or data.get('state') or '').upper().strip()
-                    mpesa_logger.info(
-                        "IntaSend poll parsed: invoice=%s state=%s",
-                        payment_request.checkout_request_id, state,
-                    )
-                    if state in ('COMPLETE', 'CLEARING'):
-                        amount = invoice.get('value') or data.get('value')
-                        ref = (
-                            invoice.get('mpesa_reference')
-                            or invoice.get('payment_reference')
-                            or data.get('mpesa_reference')
-                            or ''
+            found = _intasend_lookup_invoice(payment_request.checkout_request_id)
+            if found:
+                state, amount, ref = found
+                mpesa_logger.info("IntaSend poll: invoice=%s state=%s",
+                                  payment_request.checkout_request_id, state)
+                if state in ('COMPLETE', 'CLEARING'):
+                    with transaction.atomic():
+                        payment_request = PaymentRequest.objects.select_for_update().get(
+                            id=payment_request_id
                         )
-                        with transaction.atomic():
-                            payment_request = PaymentRequest.objects.select_for_update().get(
-                                id=payment_request_id
-                            )
-                            if payment_request.status == 'pending':
-                                _activate_payment(payment_request, amount_paid=amount, payment_reference=ref)
-                    elif state in ('FAILED', 'CANCELLED', 'TIMEOUT'):
-                        payment_request.status = 'rejected'
-                        payment_request.rejection_reason = f'IntaSend poll state={state}'
-                        payment_request.save()
+                        if payment_request.status == 'pending':
+                            _activate_payment(payment_request, amount_paid=amount, payment_reference=ref)
+                elif state in ('FAILED', 'CANCELLED', 'TIMEOUT'):
+                    payment_request.status = 'rejected'
+                    payment_request.rejection_reason = f'IntaSend poll state={state}'
+                    payment_request.save()
         except Exception as e:
             mpesa_logger.warning("IntaSend poll error for invoice=%s: %s", payment_request.checkout_request_id, e)
 

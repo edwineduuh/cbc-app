@@ -9,7 +9,9 @@ const API =
   process.env.NEXT_PUBLIC_API_URL ||
   "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
-const GRADES = [4, 5, 6, 7, 8, 9, 10, 11, 12];
+// Learners only see grades with content; admins can prepare 11 and 12 ahead.
+const LEARNER_GRADES = [4, 5, 6, 7, 8, 9, 10];
+const ALL_GRADES = [4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 // Full literal class strings so Tailwind's JIT picks them up (no interpolation).
 const THEMES = {
@@ -35,6 +37,7 @@ export default function SubstrandPicker({ onStart, accent = "indigo", startLabel
   const t = THEMES[accent] || THEMES.indigo;
 
   const { user } = useAuth();
+  const GRADES = user?.is_staff || ["admin", "superadmin"].includes(user?.role) ? ALL_GRADES : LEARNER_GRADES;
   // Start on the learner's own grade.
   const [grade, setGrade] = useState(() => (user?.grade ? String(user.grade) : ""));
   const [subjects, setSubjects] = useState([]);
@@ -161,6 +164,12 @@ export default function SubstrandPicker({ onStart, accent = "indigo", startLabel
         </select>
       </div>
 
+      {grade && !subject && (
+        <p className="text-sm text-gray-500 dark:text-gray-400">
+          Choose a learning area to see its strands.
+        </p>
+      )}
+
       {/* Strand (single) */}
       {grade && subject && (
         <div>
@@ -169,6 +178,10 @@ export default function SubstrandPicker({ onStart, accent = "indigo", startLabel
             <div className="flex items-center gap-2 text-gray-500">
               <Loader2 className="h-4 w-4 animate-spin" /> Loading strands…
             </div>
+          ) : topics.length === 0 ? (
+            <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-700 dark:bg-amber-900/20">
+              No strands for this learning area in Grade {grade} yet. Try another learning area.
+            </p>
           ) : (
             <select
               value={topicId}

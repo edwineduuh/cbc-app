@@ -6,10 +6,8 @@ trusted on their word. If one of these fails, something has re-opened it.
 
 Run:  python manage.py test questions
 """
-from datetime import timedelta
 from unittest import mock
 
-from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 from rest_framework_simplejwt.tokens import AccessToken

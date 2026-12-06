@@ -2,12 +2,12 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Avg, Sum, Q, Max
-from django.db.models.functions import ExtractHour, TruncDate, TruncMonth
+from django.db.models.functions import ExtractHour, TruncDate
 from django.utils import timezone
 from datetime import timedelta, datetime
 import calendar
 
-from .models import Attempt, Quiz, Subscription, PaymentRequest
+from .models import Attempt, Subscription, PaymentRequest
 from .permissions import IsAdminUser
 
 User = get_user_model()
@@ -278,12 +278,12 @@ class AdminEngagementView(APIView):
 
         # DAU - last 14 days (fill zeros for missing days)
         raw_dau = {
-            str(row['date']): row['count']
+            # last_activity_date is already a date: group on it directly.
+            str(row['last_activity_date']): row['count']
             for row in students
             .filter(last_activity_date__gte=two_weeks_ago.date())
             .values('last_activity_date')
-            .annotate(date=TruncDate('last_activity_date'), count=Count('id'))
-            .values('date', 'count')
+            .annotate(count=Count('id'))
         }
         dau = []
         for i in range(13, -1, -1):

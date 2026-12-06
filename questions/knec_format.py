@@ -184,10 +184,10 @@ def paper_shape(grade, count: int) -> str:
 
     if len(b["sections"]) == 1:
         return (
-            f"PAPER SHAPE: at this grade the national paper (KPSEA) is a "
-            f"single section of multiple-choice questions, each worth 1 mark. "
-            f"Unless the teacher asked otherwise, make every question "
-            f"multiple-choice and worth 1 mark.")
+            "PAPER SHAPE: at this grade the national paper (KPSEA) is a "
+            "single section of multiple-choice questions, each worth 1 mark. "
+            "Unless the teacher asked otherwise, make every question "
+            "multiple-choice and worth 1 mark.")
 
     # Keep the national 20:80 mark split whatever the question count.
     n_mcq = max(1, round(count * 0.5))

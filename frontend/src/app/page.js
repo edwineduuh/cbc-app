@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import Logo from "@/components/brand/Logo";
+import { notify } from "@/lib/notify";
 import {
   BookOpen,
   Trophy,
@@ -104,6 +105,11 @@ export default function LandingPage() {
   useEffect(() => {
     const token = localStorage.getItem("accessToken");
     if (token) router.replace("/dashboard");
+    // Arrived here straight after deleting an account in Settings.
+    if (new URLSearchParams(window.location.search).get("deleted") === "1") {
+      notify("Your account has been deleted. Thank you for learning with StadiSpace.", "success", 6000);
+      window.history.replaceState(null, "", "/");
+    }
   }, []);
 
   const features = [
@@ -432,7 +438,7 @@ export default function LandingPage() {
                   maxWidth: 520,
                 }}
               >
-                Curriculum practice for Grades 4 to 11, set by Kenyan teachers,
+                Curriculum practice for Grades 4 to 10, set by Kenyan teachers,
                 with instant marking and clear explanations. Plus revision resources
                 and StadiSpace Trivia - quick, fun rounds to challenge your brain.
               </motion.p>
@@ -819,7 +825,7 @@ export default function LandingPage() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
           {[
             { value: "Grade 4-10", label: "Fully Covered" },
-            { value: "500+", label: "Expert Questions" },
+            { value: "1,000+", label: "Expert Questions" },
             { value: "Instant", label: "Feedback, Every Time" },
             { value: "24/7", label: "Always Available" },
           ].map((s, i) => (
@@ -1378,10 +1384,10 @@ export default function LandingPage() {
                   }}
                 >
                   {[
-                    "Unlimited quiz attempts",
-                    "Instant marking with detailed feedback",
-                    "All learning areas & grades",
-                    "Performance tracking",
+                    "Unlimited quizzes, every learning area",
+                    "Instant marking with clear explanations",
+                    "Premium revision notes, books and videos",
+                    "Progress tracking and parent reports",
                   ].map((item) => (
                     <li
                       key={item}
@@ -1502,7 +1508,7 @@ export default function LandingPage() {
                       fontWeight: 700,
                       padding: "2px 8px",
                       borderRadius: 100,
-                    }}>↑ Save 28%</span>
+                    }}>↑ Save 33%</span>
                   </div>
                 </div>
                 <ul
@@ -1516,10 +1522,8 @@ export default function LandingPage() {
                 >
                   {[
                     "Everything in Weekly",
-                    "Save 28% vs weekly plan",
-                    "Download PDF reports",
-                    "Priority support",
-                    "Progress analytics dashboard",
+                    "Save 33% vs paying weekly",
+                    "A full month of practice",
                   ].map((item) => (
                     <li
                       key={item}
@@ -1627,7 +1631,7 @@ export default function LandingPage() {
                         lineHeight: 1,
                       }}
                     >
-                      2199
+                      2,199
                     </span>
                   </div>
                   <p style={{ color: "var(--text-muted)", fontSize: 12, marginBottom: 6 }}>per term · 90 days</p>
@@ -1653,11 +1657,9 @@ export default function LandingPage() {
                   }}
                 >
                   {[
-                    "Everything in Monthly",
-                    "Save 27% vs monthly plan",
-                    "Covers entire school term",
-                    "Just KES 24/day",
-                    "Parent progress reports",
+                    "Everything in Weekly",
+                    "Save 27% vs paying monthly",
+                    "Covers a whole school term",
                   ].map((item) => (
                     <li
                       key={item}
@@ -1887,19 +1889,18 @@ export default function LandingPage() {
                 ],
               },
               {
-                title: "Company",
+                title: "Contact",
                 links: [
-                  ["#", "About Us"],
-                  ["#", "Blog"],
-                  ["#", "Contact"],
+                  ["tel:+254704699683", "Call 0704 699683"],
+                  ["/login", "Sign in"],
                 ],
               },
               {
                 title: "Legal",
                 links: [
-                  ["#", "Privacy Policy"],
-                  ["#", "Terms of Service"],
-                  ["#", "Refund Policy"],
+                  ["/terms", "Terms of use"],
+                  ["/privacy", "Privacy policy"],
+                  ["/refunds", "Payments & refunds"],
                 ],
               },
             ].map((col) => (
@@ -1936,7 +1937,7 @@ export default function LandingPage() {
           </div>
           <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4">
             <p style={{ color: "var(--text)", fontSize: 12 }}>
-              © 2025 StadiSpace. All rights reserved.
+              © {new Date().getFullYear()} StadiSpace. All rights reserved.
             </p>
             <p style={{ color: "var(--text)", fontSize: 12 }}>
               Made with purpose for Kenyan students 🇰🇪

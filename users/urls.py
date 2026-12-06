@@ -8,14 +8,11 @@ from rest_framework_simplejwt.views import TokenRefreshView
 #     path('me/', UserDetailView.as_view(), name='user-detail'),
 #     path('token/refresh/', TokenRefreshView.as_view(), name='token-refresh'),
 
-from django.urls import path
 from .views import (
-    RegisterView, LoginView, UserDetailView,
     GoogleLogin, MicrosoftLogin, update_profile, credits_status, forgot_password, reset_password,
     streak_status, send_parent_report, email_diagnostic, change_password,
-    verify_email, resend_verification,
+    verify_email, resend_verification, delete_account,
 )
-from rest_framework_simplejwt.views import TokenRefreshView
 from . import admin_accounts
 
 urlpatterns = [
@@ -41,6 +38,7 @@ urlpatterns = [
     path('parent-report/', send_parent_report, name='parent-report'),
 
     path('change-password/', change_password, name='change-password'),
+    path('delete-account/', delete_account, name='delete-account'),
     path('verify-email/', verify_email, name='verify-email'),
     path('resend-verification/', resend_verification, name='resend-verification'),
     path('forgot-password/', forgot_password, name='forgot-password'),

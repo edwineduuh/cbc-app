@@ -7,6 +7,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   BookOpen,
+  FileText,
   Trophy,
   Flame,
   ChevronRight,
@@ -548,8 +549,8 @@ export default function DashboardPage() {
 
         {/* Explore row - study utilities (3-up, no orphan) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Browse Quizzes Card */}
-          <Link href="/explore">
+          {/* Library Card */}
+          <Link href="/library">
             <motion.div
               whileHover={{ scale: 1.02 }}
               className="bg-slate-700 rounded-2xl p-6 text-white cursor-pointer shadow-lg hover:shadow-xl transition-all relative overflow-hidden group"
@@ -558,14 +559,13 @@ export default function DashboardPage() {
               <div className="relative">
                 <div className="flex items-center justify-between mb-4">
                   <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center">
-                    <BookOpen className="w-6 h-6" />
+                    <FileText className="w-6 h-6" />
                   </div>
                   <ChevronRight className="w-5 h-5 opacity-50 group-hover:opacity-100 transition-opacity" />
                 </div>
-                <h3 className="text-xl font-bold mb-2">Browse Quizzes</h3>
+                <h3 className="text-xl font-bold mb-2">Revision Library</h3>
                 <p className="text-teal-100 text-sm">
-                  Access CBE quizzes organized by education level, grade, and
-                  learning area
+                  Revision notes, practice papers, books and videos for your grade
                 </p>
               </div>
             </motion.div>
@@ -635,7 +635,7 @@ export default function DashboardPage() {
                 </div>
                 <h3 className="text-xl font-bold mb-2">Book a Live Lesson</h3>
                 <p className="text-indigo-100 text-sm">
-                  1-on-1 Zoom tuition with a real teacher - pick a time that suits you
+                  Live group lessons on Zoom with a real teacher - pick a time that suits you
                 </p>
               </div>
             </motion.div>
@@ -752,11 +752,11 @@ function StreakCard({ current, longest }) {
       <p className="text-gray-500 text-xs font-medium mb-1">Current Streak</p>
       <p className="text-3xl font-bold text-gray-900">
         {current}
-        <span className="text-lg text-gray-500"> days</span>
+        <span className="text-lg text-gray-500"> {current === 1 ? "day" : "days"}</span>
       </p>
       <p className="text-xs text-orange-600 font-medium mt-1">{streakMsg}</p>
       {longest > 0 && (
-        <p className="text-xs text-gray-400 mt-0.5">Best: {longest} days</p>
+        <p className="text-xs text-gray-400 mt-0.5">Best: {longest} {longest === 1 ? "day" : "days"}</p>
       )}
     </motion.div>
   );

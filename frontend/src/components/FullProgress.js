@@ -26,6 +26,7 @@ import {
   ArrowRight,
   Calendar,
 } from "lucide-react";
+import { notify } from "@/lib/notify";
 
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -737,7 +738,7 @@ export default function FullProgress() {
       } catch {}
     } else {
       await navigator.clipboard.writeText(text);
-      alert("Progress report copied to clipboard!");
+      notify("Progress report copied - paste it anywhere to share.", "success");
     }
   };
 

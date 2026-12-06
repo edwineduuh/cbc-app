@@ -111,11 +111,13 @@ class User(AbstractUser):
     STATUS_PENDING = 'pending'
     STATUS_SUSPENDED = 'suspended'
     STATUS_REJECTED = 'rejected'
+    STATUS_DELETED = 'deleted'      # owner deleted the account; see users/deletion.py
     STATUS_CHOICES = [
         (STATUS_ACTIVE, _('Active')),
         (STATUS_PENDING, _('Pending')),
         (STATUS_SUSPENDED, _('Suspended')),
         (STATUS_REJECTED, _('Rejected')),
+        (STATUS_DELETED, _('Deleted')),
     ]
     status = models.CharField(
         max_length=12, choices=STATUS_CHOICES, default=STATUS_ACTIVE,

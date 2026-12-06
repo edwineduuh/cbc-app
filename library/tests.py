@@ -161,7 +161,7 @@ class LibraryAccess(APITestCase):
         self.assertEqual(r.json()["page_count"], 1)
         bad = c.post(f"/api/admin/library/{rid}/publish/")
         self.assertEqual(bad.status_code, 400)
-        self.assertIn("Free or Premium", bad.json()["error"])
+        self.assertIn("Free, Premium or Paid", bad.json()["error"])
         c.patch(f"/api/admin/library/{rid}/", {"access": "premium"}, format="json")
         self.assertEqual(c.post(f"/api/admin/library/{rid}/publish/").status_code, 200)
         self.assertEqual(Resource.objects.get(pk=rid).audit.count(), 3)
@@ -215,3 +215,121 @@ class CloudinaryRead(APITestCase):
         signed.assert_called_once_with("media/library/docs/paper.pdf", "", resource_type="raw", type="upload")
         get.assert_called_once()
         field.open.assert_not_called()
+
+
+@override_settings(MEDIA_ROOT=MEDIA, DEFAULT_FILE_STORAGE="django.core.files.storage.FileSystemStorage")
+class PaidDocuments(APITestCase):
+    """A Paid document: bought once with M-Pesa, kept for good; a subscription
+    doesn't include it."""
+
+    def setUp(self):
+        p = mock.patch("library.extraction.start_extraction")
+        p.start()
+        self.addCleanup(p.stop)
+        self.student = User.objects.create_user("s", "s@x.invalid", "pw-123456", role="student")
+        self.subscriber = User.objects.create_user("sub", "sub@x.invalid", "pw-123456", role="student")
+        plan = SubscriptionPlan.objects.create(name="Monthly", slug="m", price_kes=999, duration_days=30)
+        Subscription.objects.create(user=self.subscriber, plan=plan, start_date=timezone.now(),
+                                    end_date=timezone.now() + timedelta(days=30))
+        self.fac = User.objects.create_user("fac", "fac@x.invalid", "pw-123456", role="teacher")
+        self.doc = self._paid("revision_notes")
+        self.worksheet = self._paid("worksheets")
+
+    def _paid(self, category, price=80):
+        r = Resource(kind="pdf", category=category, title=f"{category} paid",
+                     access="paid", price_kes=price)
+        r.file.save("x.pdf", SimpleUploadedFile("x.pdf", make_pdf()), save=False)
+        r.mark_published()
+        r.save()
+        return r
+
+    def _buy(self, user, r, portal="student", invoice="INV9"):
+        url = (f"/api/library/{r.id}/buy/" if portal == "student"
+               else f"/api/facilitator/revision-notes/{r.id}/buy/")
+        with mock.patch("library.purchases.IntaSendAPI.stk_push",
+                        return_value={"success": True, "invoice_id": invoice}) as push:
+            res = client_for(user).post(url, {"phone": "0712345678"}, format="json")
+        return res, push
+
+    def _poll(self, user, pid, found):
+        with mock.patch("library.purchases.lookup_invoice", return_value=found):
+            return client_for(user).get(f"/api/library/purchases/{pid}/")
+
+    def _open(self, user, r, portal="student"):
+        base = "/api/library" if portal == "student" else "/api/facilitator/revision-notes"
+        return client_for(user).get(f"{base}/{r.id}/open/")
+
+    def test_paid_needs_a_price_to_publish(self):
+        r = Resource(kind="pdf", category="worksheets", title="no price", access="paid")
+        r.file.save("x.pdf", SimpleUploadedFile("x.pdf", make_pdf()), save=False)
+        self.assertTrue(any("price" in p.lower() for p in r.publish_problems()))
+
+    def test_listed_locked_with_price_even_for_subscribers(self):
+        for user in (self.student, self.subscriber):
+            rows = {r["id"]: r for r in client_for(user).get("/api/library/").json()["results"]}
+            row = rows[self.doc.id]
+            self.assertEqual((row["lock"], row["price_kes"], row["owned"]), ("purchase", 80, False))
+            res = self._open(user, self.doc)
+            self.assertEqual(res.status_code, 402)
+            self.assertEqual(res.json()["code"], "purchase_required")
+
+    def test_buy_poll_paid_then_opens_for_good(self):
+        res, push = self._buy(self.student, self.doc)
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(push.call_args.kwargs["amount"], 80)
+        pid = res.json()["id"]
+        self.assertEqual(self._poll(self.student, pid, ("PENDING", None, "")).json()["status"], "pending")
+        self.assertEqual(self._poll(self.student, pid, ("COMPLETE", "80.00", "QX1")).json()["status"], "paid")
+        self.assertEqual(self._open(self.student, self.doc).status_code, 200)
+        row = {r["id"]: r for r in client_for(self.student).get("/api/library/").json()["results"]}[self.doc.id]
+        self.assertTrue(row["owned"])
+        self.assertEqual(row["lock"], "")
+        again, _ = self._buy(self.student, self.doc)
+        self.assertEqual(again.status_code, 409)
+
+    def test_underpaid_or_failed_does_not_unlock(self):
+        pid = self._buy(self.student, self.doc)[0].json()["id"]
+        body = self._poll(self.student, pid, ("COMPLETE", "10", "QX2")).json()
+        self.assertEqual(body["status"], "failed")
+        self.assertEqual(self._open(self.student, self.doc).status_code, 402)
+        pid = self._buy(self.student, self.doc, invoice="INV10")[0].json()["id"]
+        self.assertEqual(self._poll(self.student, pid, ("FAILED", None, "")).json()["status"], "failed")
+        self.assertEqual(self._open(self.student, self.doc).status_code, 402)
+
+    def test_second_tap_reuses_the_pending_prompt(self):
+        first, _ = self._buy(self.student, self.doc)
+        second, push = self._buy(self.student, self.doc, invoice="INV-other")
+        self.assertEqual(second.json()["id"], first.json()["id"])
+        push.assert_not_called()
+
+    def test_webhook_settles_after_asking_intasend(self):
+        pid = self._buy(self.student, self.doc, invoice="INV77")[0].json()["id"]
+        with mock.patch("questions.views._intasend_lookup_invoice", return_value=("COMPLETE", 80, "QX3")):
+            client_for(None).post("/api/payments/callback/",
+                                  {"invoice_id": "INV77", "state": "COMPLETE"}, format="json")
+        self.assertEqual(self._poll(self.student, pid, None).json()["status"], "paid")
+        self.assertEqual(self._open(self.student, self.doc).status_code, 200)
+
+    def test_forged_webhook_does_nothing(self):
+        pid = self._buy(self.student, self.doc, invoice="INV78")[0].json()["id"]
+        with mock.patch("questions.views._intasend_lookup_invoice", return_value=("FAILED", None, "")):
+            client_for(None).post("/api/payments/callback/",
+                                  {"invoice_id": "INV78", "state": "COMPLETE", "value": 80}, format="json")
+        self.assertEqual(self._poll(self.student, pid, None).json()["status"], "failed")
+        self.assertEqual(self._open(self.student, self.doc).status_code, 402)
+
+    def test_facilitator_buys_paid_notes_only(self):
+        rows = {r["id"]: r for r in
+                client_for(self.fac).get("/api/facilitator/revision-notes/").json()["results"]}
+        self.assertEqual(rows[self.doc.id]["lock"], "purchase")
+        self.assertNotIn(self.worksheet.id, rows)
+        self.assertEqual(self._open(self.fac, self.doc, "facilitator").status_code, 402)
+        self.assertEqual(self._buy(self.fac, self.worksheet, "facilitator")[0].status_code, 404)
+        res, _ = self._buy(self.fac, self.doc, "facilitator")
+        self.assertEqual(res.status_code, 201)
+        self._poll(self.fac, res.json()["id"], ("COMPLETE", 80, "QX4"))
+        self.assertEqual(self._open(self.fac, self.doc, "facilitator").status_code, 200)
+
+    def test_someone_elses_purchase_is_private(self):
+        pid = self._buy(self.student, self.doc)[0].json()["id"]
+        self.assertEqual(client_for(self.subscriber).get(f"/api/library/purchases/{pid}/").status_code, 404)

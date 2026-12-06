@@ -3671,8 +3671,8 @@ function QuestionCard({
     q.question_type ||
     "MCQ";
   return (
-    <div className="px-6 py-4 hover:bg-gray-50/50 transition-colors group">
-      <div className="flex items-start justify-between gap-4">
+    <div className="px-4 sm:px-6 py-4 hover:bg-gray-50/50 transition-colors group">
+      <div className="flex flex-col sm:flex-row items-start justify-between gap-2 sm:gap-4">
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-2">
             {q.topic_name && (
@@ -3698,7 +3698,9 @@ function QuestionCard({
             )}
           </div>
           <p className="text-sm font-medium text-gray-900 leading-relaxed">
-            {q.question_text}
+            {/* Learners see this rendered; a list preview just drops the tags
+                (<b>, <br>) instead of showing them as text. */}
+            {String(q.question_text || "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "")}
           </p>
           {q.question_image_url && (
             <div className="mt-2">
@@ -3749,7 +3751,7 @@ function QuestionCard({
             </motion.div>
           )}
         </div>
-        <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 shrink-0 self-end sm:self-auto md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
           <button
             onClick={onToggleAnswer}
             className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"

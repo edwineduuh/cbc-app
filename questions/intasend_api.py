@@ -12,6 +12,46 @@ logger = logging.getLogger('mpesa')
 SAFARICOM_PREFIXES = re.compile(r'^254(7[0-9]{8}|1[0-9]{8})$')
 INTASEND_STK_URL = 'https://api.intasend.com/api/v1/payment/collection/'
 
+# Invoice states IntaSend reports while a payment is still in flight.
+UNREACHABLE = ("We couldn't send the M-Pesa prompt just now. Check the number and try again "
+               "in a minute.")
+
+INTERMEDIATE_STATES ={'PENDING', 'PROCESSING', 'INITIATED', 'RETRY'}
+PAID_STATES = {'COMPLETE', 'CLEARING'}
+FAILED_STATES = {'FAILED', 'CANCELLED', 'TIMEOUT'}
+
+
+def lookup_invoice(invoice_id):
+    """Ask IntaSend for an invoice's real state.
+
+    Returns (STATE, amount, reference), or None when it cannot be checked -
+    no INTASEND_API_TOKEN, a network error, or a non-200 answer. Every
+    payment path (webhook and status polls) settles from this answer, never
+    from what a request body claims.
+    """
+    api_token = os.getenv('INTASEND_API_TOKEN', '')
+    if not api_token or not invoice_id:
+        return None
+    inv_id = str(invoice_id)
+    if not inv_id.startswith('INV_'):
+        inv_id = f'INV_{inv_id}'
+    try:
+        resp = requests.get(f'{INTASEND_STK_URL}{inv_id}/',
+                            headers={'Authorization': f'Token {api_token}'}, timeout=10)
+        if resp.status_code != 200:
+            logger.warning("IntaSend lookup invoice=%s http=%s", invoice_id, resp.status_code)
+            return None
+        data = resp.json()
+    except Exception as e:
+        logger.warning("IntaSend lookup failed for invoice=%s: %s", invoice_id, e)
+        return None
+    invoice = data.get('invoice') or data
+    state = (invoice.get('state') or data.get('state') or '').upper().strip()
+    amount = invoice.get('value') or data.get('value')
+    ref = (invoice.get('mpesa_reference') or invoice.get('payment_reference')
+           or data.get('mpesa_reference') or '')
+    return state, amount, ref
+
 
 class IntaSendAPI:
 
@@ -65,12 +105,13 @@ class IntaSendAPI:
                 invoice_id = data['invoice']['invoice_id']
                 logger.info("IntaSend STK Push accepted: invoice_id=%s", invoice_id)
                 return {'success': True, 'invoice_id': invoice_id}
-            error = data.get('details') or data.get('message') or str(data)
-            logger.warning("IntaSend STK Push failed (HTTP %s): %s", resp.status_code, error)
-            return {'success': False, 'error': str(error)}
+            detail = data.get('details') or data.get('message') or str(data)
+            logger.warning("IntaSend STK Push failed (HTTP %s): %s", resp.status_code, detail)
+            # The raw IntaSend reply is for the logs; the payer gets a sentence.
+            return {'success': False, 'error': UNREACHABLE, 'detail': str(detail)}
         except requests.exceptions.Timeout:
             logger.error("IntaSend STK Push timed out")
-            return {'success': False, 'error': 'Request timed out - please try again'}
+            return {'success': False, 'error': "M-Pesa took too long to answer. Please try again."}
         except Exception as e:
             logger.exception("IntaSend STK Push error: %s", e)
-            return {'success': False, 'error': str(e)}
+            return {'success': False, 'error': UNREACHABLE, 'detail': str(e)}

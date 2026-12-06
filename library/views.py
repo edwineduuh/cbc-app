@@ -18,13 +18,12 @@ import mimetypes
 from django.db.models import Q
 from django.http import HttpResponse
 from django.utils.text import slugify
-from rest_framework import status
 from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from questions.permissions import IsAdminUser
+from questions.permissions import IsAdminUser, is_platform_admin
 
 from . import entitlements as ent
 from .models import Resource, ResourceAuditLog, read_file
@@ -40,6 +39,22 @@ UPGRADE = {
 }
 
 
+def _buy_first(r: Resource):
+    return {"code": "purchase_required", "error": "Buy this document to open it.",
+            "price_kes": r.price_kes}
+
+
+def _lock(r: Resource, user, *, premium: bool, owned: set):
+    """Why this person can't open r yet: 'premium', 'purchase', or '' (open)."""
+    if is_platform_admin(user):
+        return ""
+    if r.access == Resource.ACCESS_PAID:
+        return "" if r.pk in owned else "purchase"
+    if r.access == Resource.ACCESS_PREMIUM and not premium:
+        return "premium"
+    return ""
+
+
 def _url(field, request):
     try:
         if not field:
@@ -50,7 +65,7 @@ def _url(field, request):
         return None
 
 
-def _item(r: Resource, request, *, locked=False, admin=False):
+def _item(r: Resource, request, *, lock="", admin=False):
     d = {
         "id": r.id,
         "kind": r.kind,
@@ -63,7 +78,10 @@ def _item(r: Resource, request, *, locked=False, admin=False):
         "topic": {"id": r.topic_id, "name": r.topic.name} if r.topic_id else None,
         "substrand": {"id": r.substrand_id, "name": r.substrand.name} if r.substrand_id else None,
         "access": r.access,
-        "locked": locked,
+        "price_kes": r.price_kes if r.access == Resource.ACCESS_PAID else None,
+        "locked": bool(lock),
+        "lock": lock,                       # "premium" | "purchase" | ""
+        "owned": r.access == Resource.ACCESS_PAID and not lock,
         "thumbnail": _url(r.thumbnail, request),
         "page_count": r.page_count,
         "allow_download": r.allow_download,
@@ -114,8 +132,11 @@ def _open_response(r: Resource, request):
     except Exception:
         return Response({"error": "This file could not be prepared. Please tell StadiSpace."}, status=500)
     resp = HttpResponse(body, content_type="application/pdf")
-    disposition = "attachment" if (request.query_params.get("download") and r.allow_download) else "inline"
-    resp["Content-Disposition"] = f'{disposition}; filename="{slugify(r.title) or "stadispace"}.pdf"'
+    # Only a real download names a file. The app fetches the PDF with
+    # JavaScript and draws it itself; an "inline" Content-Disposition there
+    # made Chrome refuse the cross-origin fetch.
+    if request.query_params.get("download") and r.allow_download:
+        resp["Content-Disposition"] = f'attachment; filename="{slugify(r.title) or "stadispace"}.pdf"'
     resp["Cache-Control"] = "private, no-store"
     resp["X-Allow-Download"] = "1" if r.allow_download else "0"
     resp["Access-Control-Expose-Headers"] = "Content-Disposition, X-Allow-Download"
@@ -132,7 +153,8 @@ def student_library(request):
     qs = Resource.objects.filter(status=Resource.PUBLISHED).exclude(access=Resource.ACCESS_UNSET)
     qs = _filtered(qs, request.query_params)
     premium = ent.has_student_premium(request.user) or not ent.is_student(request.user)
-    rows = [_item(r, request, locked=(r.access == Resource.ACCESS_PREMIUM and not premium))
+    owned = ent.purchased_ids(request.user)
+    rows = [_item(r, request, lock=_lock(r, request.user, premium=premium, owned=owned))
             for r in qs[:300]]
     return Response({"results": rows, "has_premium": premium})
 
@@ -147,6 +169,8 @@ def student_open(request, pk):
     if not ok:
         if why == "premium_required":
             return Response(UPGRADE, status=402)
+        if why == "purchase_required":
+            return Response(_buy_first(r), status=402)
         return Response({"error": "Not found."}, status=404)
     return _open_response(r, request)
 
@@ -163,7 +187,10 @@ def facilitator_notes(request):
     params = request.query_params.copy()
     params.pop("kind", None)
     params.pop("category", None)
-    rows = [_item(r, request) for r in _filtered(qs, params)[:300]]
+    owned = ent.purchased_ids(request.user)
+    # Free and Premium notes are open to facilitators; only Paid ones lock.
+    rows = [_item(r, request, lock=_lock(r, request.user, premium=True, owned=owned))
+            for r in _filtered(qs, params)[:300]]
     return Response({"results": rows})
 
 
@@ -173,8 +200,10 @@ def facilitator_note_open(request, pk):
     r = Resource.objects.filter(pk=pk).first()
     if not r or not ent.facilitator_can_browse_notes(request.user):
         return Response({"error": "Not found."}, status=404)
-    ok, _ = ent.can_open(request.user, r, portal="facilitator")
+    ok, why = ent.can_open(request.user, r, portal="facilitator")
     if not ok:
+        if why == "purchase_required":
+            return Response(_buy_first(r), status=402)
         return Response({"error": "Not found."}, status=404)
     return _open_response(r, request)
 
@@ -182,7 +211,8 @@ def facilitator_note_open(request, pk):
 # ── Admin ───────────────────────────────────────────────────────────────────
 
 EDITABLE = ("kind", "category", "title", "description", "grade", "subject", "topic",
-            "substrand", "access", "allow_download", "extraction_eligible", "video_url")
+            "substrand", "access", "price_kes", "allow_download", "extraction_eligible",
+            "video_url")
 
 
 def _bool(v):
@@ -198,8 +228,13 @@ def _apply(r: Resource, data, files):
         if f in ("subject", "topic", "substrand"):
             v = int(v) if v not in (None, "", "null") else None
             attr = f"{f}_id"
-        elif f == "grade":
-            v = int(v) if v not in (None, "", "null") else None
+        elif f in ("grade", "price_kes"):
+            try:
+                v = int(float(v)) if v not in (None, "", "null") else None
+            except (TypeError, ValueError):
+                raise ValueError(f"{f.replace('_', ' ')} must be a whole number.")
+            if f == "price_kes" and v is not None and v < 1:
+                raise ValueError("Price must be at least KES 1.")
             attr = f
         elif f in ("allow_download", "extraction_eligible"):
             v = _bool(v)

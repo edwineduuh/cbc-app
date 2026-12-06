@@ -107,7 +107,8 @@ const NAV = {
 function isChromeless(pathname) {
   return (
     pathname === "/" ||
-    ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/welcome", "/account-status"]
+    ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/welcome", "/account-status",
+     "/terms", "/privacy", "/refunds"]
       .some((p) => pathname === p || pathname.startsWith(p + "/")) ||
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/quizzes/") ||
@@ -172,7 +173,8 @@ export default function Navbar() {
     : portal === "facilitator" ? "Facilitator"
     : user.grade ? `Grade ${user.grade}` : "Student";
   const initial = (user.first_name || user.username || "?").charAt(0).toUpperCase();
-  const showUpgrade = portal !== "admin" && !user.has_subscription;
+  // Plans are for learners; facilitator tools need no subscription.
+  const showUpgrade = portal === "student" && !user.has_subscription;
 
   const allItems = nav.groups.flatMap((g) => g.items);
   const footerProps = { pathname, showUpgrade, onLogout: handleLogout, user, initial, roleLabel };

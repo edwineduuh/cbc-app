@@ -3,13 +3,16 @@
 Separate checks, never one general "premium" flag (brief §7):
   role                   - student / facilitator (stored "teacher") / admin
   student subscription   - has_student_premium()
-  resource access        - Resource.access (free / premium)
-  facilitator scope      - Revision Notes only, regardless of access level
+  resource access        - Resource.access (free / premium / paid)
+  purchase               - a Paid document opens only for someone who bought it;
+                           a subscription does not include it
+  facilitator scope      - Revision Notes only; Free and Premium ones are open
+                           to them, Paid ones must be bought like anyone else
   extraction eligibility - generator only; never a person's permission
 """
 from questions.permissions import is_platform_admin
 
-from .models import Resource
+from .models import DocumentPurchase, Resource
 
 
 def is_student(user):
@@ -38,16 +41,45 @@ def facilitator_can_browse_notes(user):
     return is_facilitator(user) or is_platform_admin(user)
 
 
+def purchased_ids(user):
+    """Ids of the documents this person has paid for."""
+    if not (user and user.is_authenticated):
+        return set()
+    return set(DocumentPurchase.objects.filter(user=user, status=DocumentPurchase.PAID)
+               .values_list("resource_id", flat=True))
+
+
+def has_purchased(user, resource: Resource):
+    return resource.pk in purchased_ids(user)
+
+
+def can_buy(user, resource: Resource, portal: str = "student"):
+    """May this person buy this document from this portal?"""
+    if resource.status != Resource.PUBLISHED or resource.access != Resource.ACCESS_PAID:
+        return False
+    if not resource.price_kes:
+        return False
+    if portal == "facilitator":
+        return is_facilitator(user) and resource.category == Resource.REVISION_NOTES
+    return is_student(user)
+
+
 def can_open(user, resource: Resource, portal: str = "student"):
-    """(allowed, reason). reason is 'premium_required' when an upgrade would help,
-    'not_available' otherwise - the caller turns it into 402 / 404."""
+    """(allowed, reason). reason is 'premium_required' or 'purchase_required'
+    when paying would help, 'not_available' otherwise - the caller turns it
+    into 402 / 404."""
     if is_platform_admin(user):
         return True, ""
     if resource.status != Resource.PUBLISHED:
         return False, "not_available"
 
+    if resource.access == Resource.ACCESS_PAID:
+        if not can_buy(user, resource, portal):
+            return False, "not_available"
+        return (True, "") if has_purchased(user, resource) else (False, "purchase_required")
+
     if portal == "facilitator":
-        # Facilitators get Revision Notes - Free or Premium - and nothing else.
+        # Free and Premium Revision Notes are open to facilitators; nothing else.
         if is_facilitator(user) and resource.category == Resource.REVISION_NOTES:
             return True, ""
         return False, "not_available"

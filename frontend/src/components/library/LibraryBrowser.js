@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, Lock, FileText, BookText, PlayCircle, X, Download, Crown } from "lucide-react";
 import { fetchWithAuth } from "@/lib/api";
+import PdfPages from "./PdfPages";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
@@ -41,6 +42,132 @@ const C = {
   muted: { color: "#A9B9CC" },
 };
 
+function badge(item) {
+  if (item.access === "paid") {
+    return item.owned
+      ? { label: "Owned", style: { background: "rgba(32,184,166,0.15)", color: "#5EE6C1" } }
+      : { label: `KES ${item.price_kes}`, style: { background: "rgba(96,165,250,0.15)", color: "#93C5FD" } };
+  }
+  if (item.access === "premium") return { label: "Premium", style: { background: "rgba(245,199,107,0.15)", color: "#F5C76B" } };
+  return { label: "Free", style: { background: "rgba(32,184,166,0.15)", color: "#5EE6C1" } };
+}
+
+const POLL_MS = 5000;
+const POLL_FOR_MS = 180000;
+
+/** Buy one Paid document with an M-Pesa prompt, then open it. */
+function BuyDialog({ item, buyUrl, onClose, onPaid }) {
+  const [phone, setPhone] = useState("");
+  const [stage, setStage] = useState("form"); // form | sending | waiting | slow | failed
+  const [msg, setMsg] = useState("");
+  const [purchaseId, setPurchaseId] = useState(null);
+
+  const check = async (id) => {
+    const r = await fetchWithAuth(`${API}/library/purchases/${id}/`);
+    const d = await r.json().catch(() => ({}));
+    if (d.status === "paid") { onPaid(); return true; }
+    if (d.status === "failed") {
+      setStage("failed");
+      setMsg(d.failure_reason || "The payment didn't go through.");
+      return true;
+    }
+    return false;
+  };
+
+  useEffect(() => {
+    if (stage !== "waiting" || !purchaseId) return;
+    const started = Date.now();
+    const t = setInterval(async () => {
+      try {
+        if (await check(purchaseId)) clearInterval(t);
+        else if (Date.now() - started > POLL_FOR_MS) { clearInterval(t); setStage("slow"); }
+      } catch { /* keep polling */ }
+    }, POLL_MS);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, purchaseId]);
+
+  const pay = async (e) => {
+    e.preventDefault();
+    const digits = phone.replace(/\D/g, "").replace(/^(254|0)/, "");
+    if (digits.length !== 9) { setMsg("Enter the 9 digits after +254."); return; }
+    setStage("sending");
+    setMsg("");
+    try {
+      const r = await fetchWithAuth(buyUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: `254${digits}` }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 409) { onPaid(); return; }
+      if (!r.ok) throw new Error(d.error || "M-Pesa couldn't be reached. Try again.");
+      setPurchaseId(d.id);
+      setStage("waiting");
+    } catch (err) {
+      setStage("form");
+      setMsg(err.message);
+    }
+  };
+
+  const busy = stage === "sending" || stage === "waiting";
+  return (
+    <div className="fixed inset-0 z-[80] grid place-items-center px-4" style={{ background: "rgba(4,10,20,0.8)" }}
+      role="dialog" aria-modal="true" onClick={() => !busy && onClose()}>
+      <div className="w-full max-w-sm rounded-3xl p-7" style={C.card} onClick={(e) => e.stopPropagation()}>
+        <h2 className="font-display text-3xl mb-2 text-center">Buy this document</h2>
+        <p className="text-sm font-semibold text-center">{item.title}</p>
+        <p className="text-sm text-center mb-5" style={C.muted}>
+          KES {item.price_kes} once. It stays in your library for good.
+        </p>
+
+        {(stage === "form" || stage === "sending") && (
+          <form onSubmit={pay}>
+            <label className="block text-xs mb-1.5" style={C.muted}>M-Pesa number</label>
+            <div className="input-box flex items-center rounded-xl mb-3" style={C.field}>
+              <span className="pl-3 pr-1 text-sm" style={C.muted}>+254</span>
+              <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="numeric" autoFocus
+                placeholder="712345678" className="input-bare bg-transparent outline-none text-sm flex-1 min-w-0 py-2.5 pr-3" style={{ color: "#F5F7FA" }} />
+            </div>
+            <button type="submit" disabled={stage === "sending"}
+              className="w-full rounded-xl py-3 font-semibold disabled:opacity-60" style={{ background: "#F5F7FA", color: "#081321" }}>
+              {stage === "sending" ? "Sending prompt…" : `Pay KES ${item.price_kes}`}
+            </button>
+          </form>
+        )}
+
+        {stage === "waiting" && (
+          <p className="text-sm text-center rounded-xl px-4 py-3" style={{ background: "#0F1F3D" }}>
+            Check your phone and enter your M-Pesa PIN. This opens by itself once paid.
+          </p>
+        )}
+
+        {stage === "slow" && (
+          <div className="text-center">
+            <p className="text-sm mb-3" style={C.muted}>Still waiting for M-Pesa to confirm.</p>
+            <button onClick={async () => { if (!(await check(purchaseId))) setStage("waiting"); }}
+              className="w-full rounded-xl py-3 font-semibold" style={{ background: "#F5F7FA", color: "#081321" }}>
+              Check again
+            </button>
+          </div>
+        )}
+
+        {stage === "failed" && (
+          <button onClick={() => { setStage("form"); setMsg(""); }}
+            className="w-full rounded-xl py-3 font-semibold" style={{ background: "#F5F7FA", color: "#081321" }}>
+            Try again
+          </button>
+        )}
+
+        {msg && <p role="alert" className="text-sm text-center mt-3" style={{ color: "#F7A1A7" }}>{msg}</p>}
+        <button onClick={onClose} className="w-full py-2.5 text-sm mt-2" style={C.muted}>
+          {busy ? "Close (payment continues)" : "Not now"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function youtubeEmbed(url) {
   const m = url && url.match(/(?:youtu\.be\/|v=|embed\/)([\w-]{6,})/);
   return m ? `https://www.youtube-nocookie.com/embed/${m[1]}` : null;
@@ -65,7 +192,8 @@ export default function LibraryBrowser({ kind = "pdf", portal = "student", title
   const [subjects, setSubjects] = useState([]);
   const [q, setQ] = useState("");
   const [viewer, setViewer] = useState(null);   // {item, url, kind}
-  const [upgrade, setUpgrade] = useState(null); // item
+  const [upgrade, setUpgrade] = useState(null); // item needing Premium
+  const [buying, setBuying] = useState(null);   // Paid item being bought
   const [opening, setOpening] = useState(null);
 
   useEffect(() => {
@@ -99,12 +227,18 @@ export default function LibraryBrowser({ kind = "pdf", portal = "student", title
   // Revoke blob URLs when the viewer closes.
   useEffect(() => () => { if (viewer?.blob) URL.revokeObjectURL(viewer.url); }, [viewer]);
 
+  const blocked = (item, code) =>
+    (code || item.lock) === "purchase" || code === "purchase_required" ? setBuying(item) : setUpgrade(item);
+
   const open = async (item) => {
-    if (item.locked) return setUpgrade(item);
+    if (item.locked) return blocked(item);
     setOpening(item.id);
     try {
       const r = await fetchWithAuth(`${openBase}/${item.id}/open/`);
-      if (r.status === 402) return setUpgrade(item);
+      if (r.status === 402) {
+        const d = await r.json().catch(() => ({}));
+        return blocked(item, d.code);
+      }
       if (!r.ok) throw new Error();
       if (item.kind === "video") {
         const d = await r.json();
@@ -176,7 +310,7 @@ export default function LibraryBrowser({ kind = "pdf", portal = "student", title
       ) : (
         <>
           {!facilitator && rows.some((r) => r.locked) && (
-            <p className="text-xs mb-3" style={C.muted}>{freeCount} free · {rows.length - freeCount} Premium</p>
+            <p className="text-xs mb-3" style={C.muted}>{freeCount} open to you · {rows.length - freeCount} locked</p>
           )}
           <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {rows.map((item) => {
@@ -191,11 +325,9 @@ export default function LibraryBrowser({ kind = "pdf", portal = "student", title
                         ? <img src={item.thumbnail} alt="" className="w-full h-full object-cover" />
                         : <ItemIcon className="w-10 h-10" style={{ color: "#2E6E78" }} />}
                       <span className="absolute top-2.5 right-2.5 flex items-center gap-1 text-[11px] font-semibold rounded-full px-2 py-0.5"
-                        style={item.access === "premium"
-                          ? { background: "rgba(245,199,107,0.15)", color: "#F5C76B" }
-                          : { background: "rgba(32,184,166,0.15)", color: "#5EE6C1" }}>
+                        style={badge(item).style}>
                         {item.locked ? <Lock className="w-3 h-3" /> : item.access === "premium" ? <Crown className="w-3 h-3" /> : null}
-                        {item.access === "premium" ? "Premium" : "Free"}
+                        {badge(item).label}
                       </span>
                     </div>
                     <div className="p-4">
@@ -232,10 +364,9 @@ export default function LibraryBrowser({ kind = "pdf", portal = "student", title
               <X className="w-5 h-5" />
             </button>
           </div>
-          <div className="flex-1 min-h-0 p-2 sm:p-4">
+          <div className={`flex-1 min-h-0 p-2 sm:p-4 ${viewer.kind === "pdf" ? "overflow-y-auto overscroll-contain" : ""}`}>
             {viewer.kind === "pdf" ? (
-              <iframe src={`${viewer.url}#toolbar=${viewer.canDownload ? 1 : 0}`} title={viewer.item.title}
-                className="w-full h-full rounded-xl" style={{ background: "#fff" }} />
+              <PdfPages url={viewer.url} title={viewer.item.title} />
             ) : youtubeEmbed(viewer.url) ? (
               <iframe src={youtubeEmbed(viewer.url)} title={viewer.item.title} allowFullScreen
                 allow="accelerometer; autoplay; encrypted-media; picture-in-picture"
@@ -245,6 +376,17 @@ export default function LibraryBrowser({ kind = "pdf", portal = "student", title
             )}
           </div>
         </div>
+      )}
+
+      {buying && (
+        <BuyDialog item={buying} buyUrl={`${openBase}/${buying.id}/buy/`}
+          onClose={() => setBuying(null)}
+          onPaid={() => {
+            const owned = { ...buying, locked: false, lock: "", owned: true };
+            setRows((rs) => rs.map((r) => (r.id === owned.id ? owned : r)));
+            setBuying(null);
+            open(owned);
+          }} />
       )}
 
       {/* Upgrade */}
@@ -258,7 +400,7 @@ export default function LibraryBrowser({ kind = "pdf", portal = "student", title
             <h2 className="font-display text-3xl mb-2">Premium resource</h2>
             <p className="text-sm mb-1 font-semibold">{upgrade.title}</p>
             <p className="text-sm mb-6" style={C.muted}>
-              Upgrade to Premium to open every PDF, book and video, plus unlimited quizzes. Pay with M-Pesa.
+              Premium opens every Premium PDF, book and video, plus unlimited quizzes. Pay with M-Pesa.
             </p>
             <Link href="/subscribe" className="block w-full rounded-xl py-3 font-semibold mb-2" style={{ background: "#F5F7FA", color: "#081321" }}>
               See Premium plans

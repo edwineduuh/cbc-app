@@ -180,7 +180,7 @@ class Command(BaseCommand):
                                  "sub-strand assigned. Writes nothing.")
 
     def handle(self, *args, **opts):
-        from questions.models import Question, QuestionPart, Topic
+        from questions.models import Question, Topic
 
         qs = Question.objects.all()
         if not opts["retag"]:

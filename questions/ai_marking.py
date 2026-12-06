@@ -55,5 +55,5 @@ class AIMarkingEngine:
             
             return {'score': 0, 'feedback': '✗ Incorrect'}
             
-        except Exception as e:
+        except Exception:
             return {'score': 0, 'feedback': 'Invalid mathematical expression'}

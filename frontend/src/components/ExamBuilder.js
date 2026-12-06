@@ -9,6 +9,10 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { notify } from "@/lib/notify";
+
+// Question text may carry <b>/<br> tags: a short preview drops them.
+const plain = (s) => String(s || "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "");
 
 const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
@@ -150,8 +154,12 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
   };
 
   const handleSaveExam = async () => {
-    if (!examDetails.title || selectedQuestions.length === 0) {
-      alert("Please provide exam title and select at least one question");
+    if (!examDetails.title.trim()) {
+      notify("Give the exam a title.", "error");
+      return;
+    }
+    if (selectedQuestions.length === 0) {
+      notify("Tick at least one question for the exam.", "error");
       return;
     }
 
@@ -174,9 +182,6 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
 
       if (res.ok) {
         const data = await res.json();
-        alert(
-          `Exam created successfully! Total marks: ${calculateTotalMarks()}`,
-        );
         onSave?.(data);
 
         // Reset form
@@ -193,18 +198,19 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
           set_number: null,
         });
       } else {
-        alert("Failed to create exam");
+        notify("The exam couldn't be saved. Check the title, grade and learning area, then try again.", "error");
       }
     } catch (error) {
       console.error("Error creating exam:", error);
-      alert("Error creating exam");
+      notify("Couldn't reach the server. Check your connection and try again.", "error");
     }
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 h-screen">
-      {/* LEFT PANEL - Question Bank */}
-      <div className="lg:col-span-2 flex flex-col overflow-hidden">
+    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:h-screen">
+      {/* LEFT PANEL - Question Bank (on phones the list gets its own height,
+          otherwise the screen-tall grid squashed it to one row) */}
+      <div className="lg:col-span-2 flex flex-col overflow-hidden h-[75vh] lg:h-auto">
         {/* Filters */}
         <div className="bg-white rounded-lg shadow-sm border p-4 mb-4">
           <div className="flex items-center justify-between mb-3">
@@ -380,12 +386,12 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
                         </div>
 
                         <p className="text-sm text-gray-900 line-clamp-2 mb-1">
-                          {question.question_text}
+                          {plain(question.question_text)}
                         </p>
 
                         <p className="text-xs text-gray-500">
-                          {question.topic?.subject?.name} • Grade{" "}
-                          {question.topic?.grade} • {question.topic?.name}
+                          {[question.subject_name, question.grade && `Grade ${question.grade}`, question.topic_name]
+                            .filter(Boolean).join(" · ")}
                         </p>
                       </div>
                     </div>
@@ -489,31 +495,38 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <input
-                type="number"
-                value={examDetails.duration_minutes}
-                onChange={(e) =>
-                  setExamDetails({
-                    ...examDetails,
-                    duration_minutes: parseInt(e.target.value),
-                  })
-                }
-                placeholder="Duration (min)"
-                className="px-3 py-2 border rounded-lg text-sm"
-              />
+              <label className="text-xs text-gray-500">
+                Time (minutes)
+                <input
+                  type="number"
+                  min={1}
+                  value={examDetails.duration_minutes || ""}
+                  onChange={(e) =>
+                    setExamDetails({
+                      ...examDetails,
+                      duration_minutes: parseInt(e.target.value) || "",
+                    })
+                  }
+                  className="mt-1 w-full px-3 py-2 border rounded-lg text-sm"
+                />
+              </label>
 
-              <input
-                type="number"
-                value={examDetails.passing_score}
-                onChange={(e) =>
-                  setExamDetails({
-                    ...examDetails,
-                    passing_score: parseInt(e.target.value),
-                  })
-                }
-                placeholder="Pass %"
-                className="px-3 py-2 border rounded-lg text-sm"
-              />
+              <label className="text-xs text-gray-500">
+                Pass mark (%)
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={examDetails.passing_score ?? ""}
+                  onChange={(e) =>
+                    setExamDetails({
+                      ...examDetails,
+                      passing_score: e.target.value === "" ? "" : parseInt(e.target.value),
+                    })
+                  }
+                  className="mt-1 w-full px-3 py-2 border rounded-lg text-sm"
+                />
+              </label>
             </div>
           </div>
         </div>
@@ -536,7 +549,7 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
               <div className="text-center py-12 text-gray-500 text-sm">
                 No questions selected yet.
                 <br />
-                Click questions from the left to add them.
+                Tap questions in the question bank to add them.
               </div>
             ) : (
               <div className="space-y-2">
@@ -552,7 +565,7 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
 
                       <div className="flex-1 min-w-0">
                         <p className="text-sm text-gray-900 line-clamp-2 mb-1">
-                          {question.question_text}
+                          {plain(question.question_text)}
                         </p>
                         <div className="flex items-center gap-2 text-xs text-gray-500">
                           <span>{question.question_type.toUpperCase()}</span>
@@ -566,6 +579,7 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
 
                       <button
                         onClick={() => removeQuestion(question.id)}
+                        aria-label="Remove question"
                         className="flex-shrink-0 p-1 text-red-600 hover:bg-red-50 rounded"
                       >
                         <Trash2 className="w-4 h-4" />

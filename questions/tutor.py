@@ -182,6 +182,7 @@ def _kicd_block(topic, substrand=None) -> str:
             ("Core competencies", s.core_competencies),
             ("Values", s.values),
             ("Pertinent and contemporary issues", s.pertinent_issues),
+            ("Links to other learning areas", s.links_to_other_areas),
         ):
             if items:
                 parts.append(f"{title}:\n{bullets(items)}")
@@ -628,7 +629,7 @@ def _generate_and_store(kind, topic_id, substrand_id, key):
             setattr(holder, field, content)
             holder.save(update_fields=[field])  # ...and now with its pictures
     except Exception as e:
-        print(f"⚠ tutor {kind} generation failed for topic {topic_id}/{substrand_id}: {e}")
+        logger.warning(f"⚠ tutor {kind} generation failed for topic {topic_id}/{substrand_id}: {e}")
         try:
             _gen_cache.set(key + ":failed", 1, GEN_FAILED_SECONDS)
         except Exception:
@@ -698,7 +699,7 @@ def extract_chat_diagrams(reply: str):
     Returns (reply_without_markers, [{"url", "alt"}]). Each picture starts
     drawing in the background; its URL is fixed up front (same prompt, same
     key), so the page shows it as soon as it has been drawn."""
-    from questions.diagrams import diagram_key, generate_diagram
+    from questions.diagrams import diagram_key
     diagrams = []
     for m in list(_DIAGRAM_MARK.finditer(reply or ""))[:2]:
         subject, _, labels = m.group(1).partition("|")

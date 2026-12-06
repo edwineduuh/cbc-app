@@ -54,7 +54,7 @@ def _row(u):
 @permission_classes([IsAdminUser])
 def list_accounts(request):
     qs = User.objects.filter(is_staff=False, is_superuser=False) \
-        .exclude(role__in=["admin", "superadmin"])
+        .exclude(role__in=["admin", "superadmin"]).exclude(status=User.STATUS_DELETED)
     role = request.query_params.get("role")
     if role:
         qs = qs.filter(role=role)

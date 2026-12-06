@@ -43,7 +43,7 @@ export default function WelcomePage() {
     router.replace("/dashboard");
   };
 
-  const firstName = user?.first_name || "there";
+  const firstName = user?.first_name || "";
 
   const inputCls =
     "w-full px-4 py-3 border-2 border-gray-200 rounded-xl text-sm text-gray-900 outline-none transition-all bg-gray-50 focus:bg-white placeholder-gray-400 focus:border-teal-500 focus:shadow-[0_0_0_3px_rgba(14,116,144,0.1)]";
@@ -75,7 +75,7 @@ export default function WelcomePage() {
               <Sparkles className="w-7 h-7 text-white" />
             </div>
             <h1 className="font-display text-4xl text-gray-900 mb-2">
-              You're in, {firstName}!
+              {firstName ? `You're in, ${firstName}!` : "You're in!"}
             </h1>
             <p className="text-gray-500 text-sm leading-relaxed">
               Tell us a bit more so we can personalise your space.

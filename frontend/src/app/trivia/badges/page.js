@@ -17,7 +17,12 @@ export default function BadgesPage() {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6" style={{ color: "#F5F7FA" }}>
         <Link href="/trivia" className="inline-flex items-center gap-1.5 text-sm mb-4" style={muted}><ArrowLeft className="w-4 h-4" /> Trivia</Link>
         <h1 className="text-3xl font-extrabold mb-1">🏅 Badges</h1>
-        <p className="text-sm mb-6" style={muted}>{rows ? `${earned} of ${rows.length} unlocked` : "Earned by playing - never bought."}</p>
+        <p className="text-sm mb-6" style={muted}>{rows?.length ? `${earned} of ${rows.length} unlocked` : "Earned by playing - never bought."}</p>
+        {rows && rows.length === 0 && (
+          <p className="rounded-2xl px-4 py-8 text-center text-sm" style={{ ...card, ...muted }}>
+            Badges are on their way. Keep playing: your games count towards them.
+          </p>
+        )}
         {error && <p className="rounded-xl px-4 py-3 text-sm" style={{ background: "rgba(240,113,120,0.1)", color: "#F7A1A7" }}>{error}</p>}
         {!rows && !error && <div className="flex justify-center py-12"><Loader2 className="w-7 h-7 animate-spin" style={{ color: "#20B8A6" }} /></div>}
         {rows && (

@@ -46,10 +46,10 @@ function ResetPasswordForm() {
         setSuccess(true);
         setTimeout(() => router.push("/login"), 3000);
       } else {
-        setError(data.error || "Reset failed. Link may have expired.");
+        setError(data.error || "This link has expired or was already used. Ask for a new one.");
       }
     } catch {
-      setError("Network error. Please try again.");
+      setError("Couldn't reach StadiSpace. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -66,8 +66,19 @@ function ResetPasswordForm() {
           <Logo size={22} />
         </div>
 
-        {!success ? (
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
+        {!uid || !token ? (
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
+            <h1 className="text-2xl font-bold text-gray-900 mb-2">This link is incomplete</h1>
+            <p className="text-gray-500 text-sm mb-6">
+              Open the newest password email from us and tap the button in it, or ask for a new link.
+            </p>
+            <Link href="/forgot-password"
+              className="block w-full text-center py-3 rounded-xl font-bold text-sm text-white bg-cyan-600">
+              Send me a new link
+            </Link>
+          </div>
+        ) : !success ? (
+          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
             <h1 className="text-2xl font-bold text-gray-900 mb-2">
               Set New Password
             </h1>

@@ -26,7 +26,6 @@ least one learning outcome that reads like an outcome. Failures are never
 written as empty records - they are reported and the exit code is non-zero.
 """
 import json
-import os
 import re
 import sys
 import unicodedata

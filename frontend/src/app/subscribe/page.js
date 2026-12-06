@@ -42,10 +42,10 @@ const PLAN_META = {
     popular: false,
     savingsVs: null,
     features: [
-      "Unlimited quiz attempts",
-      "Instant marking with detailed feedback",
-      "All learning areas & grades",
-      "Performance tracking",
+      "Unlimited quizzes, every learning area",
+      "Instant marking with clear explanations",
+      "Premium revision notes, books and videos",
+      "Progress tracking and parent reports",
     ],
   },
   monthly: {
@@ -58,9 +58,7 @@ const PLAN_META = {
     savingsVs: "weekly",
     features: [
       "Everything in Weekly",
-      "Download PDF reports",
-      "Priority support",
-      "Progress analytics dashboard",
+      "A full month of practice",
     ],
   },
   termly: {
@@ -72,9 +70,8 @@ const PLAN_META = {
     popular: false,
     savingsVs: "monthly",
     features: [
-      "Everything in Monthly",
-      "Covers entire school term",
-      "Parent progress reports",
+      "Everything in Weekly",
+      "Covers a whole school term",
     ],
   },
 };
@@ -406,6 +403,10 @@ export default function SubscribePage() {
             </motion.div>
           ))}
         </div>
+        <p className="text-center text-xs text-gray-400 mt-4">
+          Plans never renew by themselves.{" "}
+          <Link href="/refunds" className="underline">Payments &amp; refunds</Link>
+        </p>
       </div>
 
       {/* Comparison section */}
@@ -443,7 +444,7 @@ export default function SubscribePage() {
               },
               {
                 label: "StadiSpace",
-                cost: String(plans.find((p) => p.slug === "termly")?.price ?? 2199),
+                cost: Number(plans.find((p) => p.slug === "termly")?.price ?? 2199).toLocaleString("en-KE"),
                 period: "/term",
                 color: "text-teal-600",
                 bg: "bg-teal-50",
@@ -467,7 +468,7 @@ export default function SubscribePage() {
                 {item.highlight && (
                   <div className="mt-3 inline-flex items-center gap-1.5 bg-teal-100 text-teal-700 px-2.5 py-1 rounded-md text-[11px] font-bold">
                     <Star className="w-3 h-3" />
-                    80% cheaper than tutoring
+                    {Math.round((1 - Number(plans.find((p) => p.slug === "termly")?.price ?? 2199) / 8000) * 100)}% less than a coaching centre
                   </div>
                 )}
               </div>
@@ -654,7 +655,7 @@ function PaymentModal({ plan, onClose, onSuccess }) {
                     onChange={handlePhoneChange}
                     placeholder="712345678"
                     maxLength={9}
-                    className="flex-1 px-4 py-3 border border-gray-200 rounded-lg focus:border-teal-500 focus:ring-2 focus:ring-teal-100 outline-none transition-all text-base tracking-wide"
+                    className="flex-1 min-w-0 px-4 py-3 border border-gray-200 rounded-lg focus:border-teal-500 focus:ring-2 focus:ring-teal-100 outline-none transition-all text-base tracking-wide"
                     autoFocus
                   />
                 </div>

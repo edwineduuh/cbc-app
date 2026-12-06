@@ -6,6 +6,9 @@ removed. Calls go through questions.generation, so they are logged.
 """
 import json
 import re
+import logging
+
+_log = logging.getLogger(__name__)
 
 AI_PROVIDER = "openai"
 AI_MODEL = "gpt-6.1-terra"
@@ -30,8 +33,8 @@ def parse_ai_json(raw_text: str) -> dict:
     try:
         return json.loads(raw)
     except json.JSONDecodeError as e:
-        print(f"JSON Parse Error: {e}")
-        print(f"Problematic JSON (first 500 chars):\n{raw[:500]}")
+        _log.warning(f"JSON Parse Error: {e}")
+        _log.debug(f"Problematic JSON (first 500 chars):\n{raw[:500]}")
         raise ValueError(f"Invalid JSON from AI: {str(e)}")
 
 

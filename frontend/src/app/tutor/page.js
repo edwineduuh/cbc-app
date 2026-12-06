@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   RefreshCw,
 } from "lucide-react";
+import { notify } from "@/lib/notify";
 
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -218,7 +219,7 @@ function LessonSeries({ selection, onBack }) {
     e.target.value = "";
     if (!f) return;
     if (f.size > MAX_UPLOAD_MB * 1024 * 1024) {
-      alert(`File too large - max ${MAX_UPLOAD_MB} MB.`);
+      notify(`That file is too big. The limit is ${MAX_UPLOAD_MB} MB.`, "error");
       return;
     }
     setFile(f);

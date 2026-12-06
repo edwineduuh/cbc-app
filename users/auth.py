@@ -44,6 +44,7 @@ INACTIVE_ALLOWED_PATHS = (
     "/api/auth/resend-verification/",
     "/api/auth/verify-email/",
     "/api/auth/change-password/",
+    "/api/auth/delete-account/",     # a pending or suspended person may still erase their data
     "/api/health/",
 )
 

@@ -111,7 +111,6 @@ from .views import (
     QuestionGroupStatsView,
     submit_quiz,
     grade_one,
-    get_attempt_results,
     get_attempt_grading_status,
     StudentAnalyticsView,
     SubscriptionPlanListView,

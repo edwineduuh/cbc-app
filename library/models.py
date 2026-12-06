@@ -98,8 +98,9 @@ class Resource(models.Model):
     # Only these PDF categories may feed the Assessment Generator (brief §5).
     EXTRACTABLE = {REVISION_NOTES, "worksheets", "practice_papers", "exam_prep", "study_guides"}
 
-    ACCESS_UNSET, ACCESS_FREE, ACCESS_PREMIUM = "", "free", "premium"
-    ACCESS = [(ACCESS_UNSET, "Not classified"), (ACCESS_FREE, "Free"), (ACCESS_PREMIUM, "Premium")]
+    ACCESS_UNSET, ACCESS_FREE, ACCESS_PREMIUM, ACCESS_PAID = "", "free", "premium", "paid"
+    ACCESS = [(ACCESS_UNSET, "Not classified"), (ACCESS_FREE, "Free"), (ACCESS_PREMIUM, "Premium"),
+              (ACCESS_PAID, "Paid (sold per document)")]
 
     DRAFT, PUBLISHED, ARCHIVED = "draft", "published", "archived"
     STATUSES = [(DRAFT, "Draft"), (PUBLISHED, "Published"), (ARCHIVED, "Archived")]
@@ -119,6 +120,9 @@ class Resource(models.Model):
                                   on_delete=models.SET_NULL, related_name="library_resources")
 
     access = models.CharField(max_length=10, choices=ACCESS, default=ACCESS_UNSET, blank=True)
+    price_kes = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text="Price in KES when access is Paid. A buyer keeps the document for good.")
     status = models.CharField(max_length=10, choices=STATUSES, default=DRAFT, db_index=True)
     allow_download = models.BooleanField(default=True)
     extraction_eligible = models.BooleanField(default=False)
@@ -155,8 +159,12 @@ class Resource(models.Model):
     def publish_problems(self):
         """Why this resource cannot be published yet (empty list = it can)."""
         problems = []
-        if self.access not in (self.ACCESS_FREE, self.ACCESS_PREMIUM):
-            problems.append("Choose Free or Premium before publishing.")
+        if self.access not in (self.ACCESS_FREE, self.ACCESS_PREMIUM, self.ACCESS_PAID):
+            problems.append("Choose Free, Premium or Paid before publishing.")
+        if self.access == self.ACCESS_PAID and not self.price_kes:
+            problems.append("Set a price for a Paid document.")
+        if self.access == self.ACCESS_PAID and not self.is_document:
+            problems.append("Only PDFs and books can be sold per document.")
         valid = {c for c, _ in self.CATEGORIES.get(self.kind, [])}
         if self.category not in valid:
             problems.append("Pick a category that matches the resource type.")
@@ -170,6 +178,36 @@ class Resource(models.Model):
         self.status = self.PUBLISHED
         if not self.published_at:
             self.published_at = timezone.now()
+
+
+class DocumentPurchase(models.Model):
+    """One person buying one Paid document with M-Pesa (IntaSend STK push).
+
+    A paid row is permanent access to that document for that person. Rows
+    are never deleted, so the record of who paid what survives.
+    """
+    PENDING, PAID, FAILED = "pending", "paid", "failed"
+    STATUSES = [(PENDING, "Waiting for M-Pesa"), (PAID, "Paid"), (FAILED, "Failed")]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                             related_name="document_purchases")
+    resource = models.ForeignKey(Resource, on_delete=models.PROTECT, related_name="purchases")
+    amount_kes = models.PositiveIntegerField(help_text="Price at the time of purchase")
+    phone = models.CharField(max_length=15)
+    status = models.CharField(max_length=10, choices=STATUSES, default=PENDING, db_index=True)
+    invoice_id = models.CharField(max_length=100, blank=True, default="", db_index=True)
+    mpesa_code = models.CharField(max_length=40, blank=True, default="")
+    failure_reason = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "library_document_purchases"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "resource", "status"])]
+
+    def __str__(self):
+        return f"{self.user} | {self.resource_id} | KES {self.amount_kes} | {self.status}"
 
 
 class ResourceAuditLog(models.Model):

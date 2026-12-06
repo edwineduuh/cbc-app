@@ -1,9 +1,8 @@
 from rest_framework import generics
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
-from django.db.models import Count, Avg, FloatField, Q
+from django.db.models import Count, Avg, FloatField
 from django.db.models.functions import Coalesce
-from .models import Question, Attempt, Quiz
+from .models import Question, Attempt
 from .permissions import IsContentStaff
 
 class QuestionAnalyticsView(generics.GenericAPIView):

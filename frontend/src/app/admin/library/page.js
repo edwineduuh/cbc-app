@@ -20,7 +20,7 @@ const C = {
 };
 const EMPTY = {
   kind: "pdf", category: "", title: "", description: "", grade: "", subject: "", topic: "",
-  substrand: "", access: "", allow_download: true, extraction_eligible: false, video_url: "",
+  substrand: "", access: "", price_kes: "", allow_download: true, extraction_eligible: false, video_url: "",
 };
 
 function Field({ label, children, hint }) {
@@ -89,7 +89,7 @@ export default function AdminLibraryPage() {
     setForm({
       ...EMPTY, id: r.id, kind: r.kind, category: r.category, title: r.title, description: r.description || "",
       grade: r.grade || "", subject: r.subject?.id || "", topic: r.topic?.id || "", substrand: r.substrand?.id || "",
-      access: r.access, allow_download: r.allow_download, extraction_eligible: r.extraction_eligible,
+      access: r.access, price_kes: r.price_kes ?? "", allow_download: r.allow_download, extraction_eligible: r.extraction_eligible,
       video_url: r.video_url || "", status: r.status, has_file: r.has_file, has_video: r.has_video,
     });
   };
@@ -183,8 +183,10 @@ export default function AdminLibraryPage() {
                       <span className="text-[11px] font-semibold rounded-full px-2 py-0.5"
                         style={r.access === "premium" ? { color: "#F5C76B", background: "rgba(245,199,107,0.12)" }
                           : r.access === "free" ? { color: "#5EE6C1", background: "rgba(32,184,166,0.12)" }
+                          : r.access === "paid" ? { color: "#93C5FD", background: "rgba(96,165,250,0.12)" }
                           : { color: "#F7A1A7", background: "rgba(240,113,120,0.12)" }}>
-                        {r.access === "premium" ? "Premium" : r.access === "free" ? "Free" : "Not classified"}
+                        {r.access === "premium" ? "Premium" : r.access === "free" ? "Free"
+                          : r.access === "paid" ? `Paid · KES ${r.price_kes ?? "?"}` : "Not classified"}
                       </span>
                       {r.extraction_eligible && <span className="text-[11px] rounded-full px-2 py-0.5" style={{ color: "#9DB8FF", background: "rgba(120,150,255,0.12)" }}>Generator source</span>}
                     </div>
@@ -281,12 +283,19 @@ export default function AdminLibraryPage() {
               </Field>
 
               <Field label="Access for learners" hint="Required before publishing - nothing is published as Free by default.">
-                <div className="grid grid-cols-2 gap-2">
-                  {[["free", "Free"], ["premium", "Premium"]].map(([v, l]) => (
+                <div className={`grid gap-2 ${form.kind === "video" ? "grid-cols-2" : "grid-cols-3"}`}>
+                  {[["free", "Free"], ["premium", "Premium"], ...(form.kind === "video" ? [] : [["paid", "Paid"]])].map(([v, l]) => (
                     <button key={v} type="button" onClick={() => set("access", v)} className="rounded-xl py-2.5 text-sm font-semibold" style={chip(form.access === v)}>{l}</button>
                   ))}
                 </div>
               </Field>
+
+              {form.access === "paid" && (
+                <Field label="Price (KES)" hint="Sold per document with M-Pesa. Bought once, kept for good. Premium doesn't include it.">
+                  <input type="number" min="1" step="1" value={form.price_kes} onChange={(e) => set("price_kes", e.target.value)}
+                    placeholder="e.g. 80" className="w-full rounded-xl px-3 py-2.5 text-sm" style={C.field} />
+                </Field>
+              )}
 
               {form.kind !== "video" && (
                 <label className="flex items-center gap-3 text-sm">
