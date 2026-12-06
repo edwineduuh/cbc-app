@@ -15,6 +15,7 @@ import {
   Loader2,
   X,
   Menu,
+  Lightbulb,
 } from "lucide-react";
 import SimpleMathInput from "@/components/SimpleMathInput";
 import ChemTextBar from "@/components/ChemTextBar";
@@ -27,6 +28,53 @@ import AnswerOption, { optionTex, correctLetterOf } from "@/components/quiz/Answ
 import { statusOf, partResultsOf, PartFeedbackDropdown, tipLabel, stripTipPrefix, isLongKey, keyHtml } from "@/components/quiz/WorkedFeedback";
 import { notify } from "@/lib/notify";
 
+
+/* The hint button: one hint per question, written to point the way without
+   giving the answer. Opening it never changes marks; it halves the XP. */
+function HintBox({ questionId, text, onLoaded, sw }) {
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState("");
+  const open = async () => {
+    setLoading(true);
+    setErr("");
+    try {
+      const r = await fetchWithAuth(`${API}/quizzes/questions/${questionId}/hint/`, { method: "POST", body: "{}" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || (sw ? "Kidokezo hakipatikani sasa." : "The hint isn't available right now."));
+      onLoaded(d.hint);
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+  if (text) {
+    return (
+      <div role="note" style={{ margin: "-10px 0 22px", padding: "14px 16px", borderRadius: 14,
+        background: "rgba(232,182,91,0.10)", border: "1.5px solid rgba(232,182,91,0.45)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 800,
+          color: "#d4900a", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 4 }}>
+          <Lightbulb size={14} /> {sw ? "Kidokezo" : "Hint"}
+        </div>
+        <p style={{ fontSize: 15, color: "var(--text)", lineHeight: 1.55, margin: 0 }}>{text}</p>
+      </div>
+    );
+  }
+  return (
+    <div style={{ margin: "-12px 0 20px" }}>
+      <button type="button" onClick={open} disabled={loading}
+        style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 999,
+          border: "1.5px solid rgba(232,182,91,0.6)", background: "var(--bg-card)", color: "#d4900a",
+          fontWeight: 700, fontSize: 14, cursor: loading ? "wait" : "pointer" }}>
+        <Lightbulb size={15} /> {loading ? (sw ? "Inapakia…" : "Getting your hint…") : (sw ? "Kidokezo" : "Hint")}
+      </button>
+      <span style={{ marginLeft: 10, fontSize: 12, color: "var(--text-muted)" }}>
+        {sw ? "Hakibadilishi alama zako; XP ya swali hili hupungua nusu." : "Won't change your marks. Halves the XP for this question."}
+      </span>
+      {err && <p role="alert" style={{ marginTop: 6, fontSize: 13, color: "#d64545" }}>{err}</p>}
+    </div>
+  );
+}
 
 /* Serve Cloudinary images straight from its CDN with auto format/quality and a
    width cap - far faster than proxying through the Next.js image optimizer. */
@@ -1941,6 +1989,7 @@ export default function QuizTakePage() {
 
   // One mode: every question is checked as soon as it is answered.
   const [feedbacks, setFeedbacks] = useState({}); // index -> grade-one response
+  const [hints, setHints] = useState({});         // question id -> its one hint, once opened
   const [checkErrors, setCheckErrors] = useState({}); // index -> why a check failed
   const [checking, setChecking] = useState(false);
 
@@ -2923,6 +2972,17 @@ export default function QuizTakePage() {
                   }}
                 />
               </div>
+
+              {/* One hint per question - never the answer. Marks never change; XP halves. */}
+              {user && !feedbacks[currentIdx] && (
+                <HintBox
+                  key={currentQ.id}
+                  questionId={currentQ.id}
+                  text={hints[currentQ.id]}
+                  onLoaded={(t) => setHints((h) => ({ ...h, [currentQ.id]: t }))}
+                  sw={isKiswahili}
+                />
+              )}
 
               {/* Question image */}
               {currentQ.question_image_url && (

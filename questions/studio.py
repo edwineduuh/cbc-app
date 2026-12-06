@@ -214,6 +214,18 @@ BREAKDOWN_SYSTEM = (
 )
 
 
+def _knowledge(s, query="") -> str:
+    """Class notes and past questions for this sub-strand (knowledge.py), so
+    plans teach what Kenyan classrooms teach and prepare for how it is examined."""
+    from questions.knowledge import context_for
+    ref, _ = context_for(subject=s.topic.subject, grade=s.topic.grade, substrand=s, topic=s.topic,
+                         query=query, notes=4, questions=2, bank=0, max_chars=2800)
+    if not ref:
+        return ""
+    return (f"\n{ref}\nPlan from this material together with the KICD design: use the notes' content "
+            "and terms, and make sure learners are ready for how the past questions examine it.\n")
+
+
 def _breakdown_prompt(s, n, notes=""):
     def lines(xs):
         return "\n".join(f"- {x}" for x in xs) or "- (none listed)"
@@ -234,6 +246,7 @@ KICD suggested resources:
 {lines(_clean_list(s.resources))}
 
 {("About this class (adapt the activities and resources to it, never the outcomes): " + notes) if notes else ""}
+{_knowledge(s, notes)}
 {TEXT[lang_of(s.topic.subject)]["language"]}
 Split this sub-strand into exactly {n} lessons, in teaching order, the way an
 experienced Kenyan teacher writes a scheme of work:
@@ -505,7 +518,7 @@ KICD suggested resources: {'; '.join(_clean_list(s.resources)[:6]) or '(not list
 
 Question-bank items filed under this sub-strand (id in brackets):
 {bank}
-
+{_knowledge(s, focus)}
 {TEXT[lang]["language"]}
 Write ONE lesson. Its outcomes must be a lesson-sized part of the KICD outcomes above
 (knowledge, skill and attitude where they fit). Steps must be things learners DO.

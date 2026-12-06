@@ -91,6 +91,7 @@ from .authoring_views import (
 )
 from .bulk_upload import BulkUploadView
 from .tutor_views import teach_topic, tutor_chat, flashcards_feed
+from . import knowledge_views
 from .live_views import (
     live_availability, my_live_bookings, create_live_booking,
     pay_live_booking, cancel_live_booking,
@@ -146,6 +147,7 @@ urlpatterns = [
     path('quizzes/<int:pk>/', QuizDetailView.as_view(), name='quiz-detail'),
     path('quizzes/submit/', submit_quiz, name='submit_quiz'),
     path('quizzes/grade-one/', grade_one, name='grade_one'),
+    path('quizzes/questions/<int:pk>/hint/', knowledge_views.question_hint, name='question-hint'),
     path('quizzes/drafts/', my_quiz_drafts, name='my_quiz_drafts'),
     path('quizzes/<int:quiz_id>/draft/', quiz_draft, name='quiz_draft'),
     path('attempts/', AttemptListView.as_view(), name='attempt-list'),
@@ -234,6 +236,8 @@ urlpatterns = [
 path('tutor/topics/<int:topic_id>/lesson/', teach_topic, name='tutor-teach-topic'),
 path('tutor/chat/', tutor_chat, name='tutor-chat'),
 path('flashcards/', flashcards_feed, name='flashcards-feed'),
+path('flashcards/mine/', knowledge_views.my_deck, name='flashcards-mine'),
+path('flashcards/got-it/', knowledge_views.flashcard_got_it, name='flashcards-got-it'),
 
 # ── Live Lessons (group Zoom tuition) ─────────────────────────
 path('live/availability/', live_availability, name='live-availability'),
@@ -267,6 +271,10 @@ path('facilitator/library/<int:pk>/revise/', facilitator_views.revise_paper, nam
     path('admin/papers/<int:pk>/', paper_upload_views.paper_detail, name='admin-papers-detail'),
     path('admin/papers/<int:pk>/retire/', paper_upload_views.retire, name='admin-papers-retire'),
     path('admin/papers/<int:pk>/relearn/', paper_upload_views.relearn, name='admin-papers-relearn'),
+    path('admin/papers/<int:pk>/figures/', paper_upload_views.paper_figures, name='admin-papers-figures'),
+    path('admin/papers/figures/<int:fid>/image/', paper_upload_views.figure_image, name='admin-papers-figure-image'),
+    path('admin/papers/candidates/<int:pk>/draft-scheme/', paper_upload_views.candidate_draft_scheme,
+         name='admin-papers-draft-scheme'),
 
     # Public on purpose - an <img> cannot carry a token. See diagram_views.
     # The extension is cosmetic: a drawn diagram is a PNG and a plotted one is

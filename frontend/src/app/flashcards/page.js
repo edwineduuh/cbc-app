@@ -15,6 +15,8 @@ import {
   Loader2,
   ArrowLeft,
   RefreshCw,
+  Check,
+  Target,
 } from "lucide-react";
 
 const STAFF_ROLES = ["admin", "superadmin", "teacher", "school_admin"];
@@ -28,6 +30,7 @@ const TYPE_LABEL = {
   application: "Apply it",
   recall: "Recall",
   why: "Why?",
+  review: "Your mistake",
 };
 
 /* ── The flip-card deck ──────────────────────────────────────── */
@@ -67,7 +70,9 @@ function Deck({ selection, onBack }) {
     if (selection.substrandIds.length) params.push(`substrands=${selection.substrandIds.join(",")}`);
     if (force) params.push("refresh=1");
     if (retry) params.push("retry=1");
-    return fetchWithAuth(`${API}/flashcards/?${params.join("&")}`)
+    // "My mistakes" is built from this learner's wrong answers, with no AI.
+    const url = selection.mine ? `${API}/flashcards/mine/` : `${API}/flashcards/?${params.join("&")}`;
+    return fetchWithAuth(url)
       .then(async (r) => {
         if (!r.ok) {
           const body = await r.json().catch(() => ({}));
@@ -115,6 +120,20 @@ function Deck({ selection, onBack }) {
     setRegenerating(true);
     setError("");
     fetchCards(true).finally(() => mounted.current && setRegenerating(false));
+  };
+
+  // "Got it" pays 1 XP (once per card a day, capped) into the same XP as trivia and quizzes.
+  const [xpNote, setXpNote] = useState("");
+  const gotIt = (c) => {
+    fetchWithAuth(`${API}/flashcards/got-it/`, { method: "POST", body: JSON.stringify({ front: c.front }) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d || !mounted.current) return;
+        setXpNote(d.paid ? `+${d.paid} XP` : d.today >= d.cap ? "Today's flash-card XP is full" : "");
+        setTimeout(() => mounted.current && setXpNote(""), 1800);
+      })
+      .catch(() => {});
+    go(1);
   };
 
   const go = useCallback(
@@ -204,7 +223,7 @@ function Deck({ selection, onBack }) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
         <p className="mb-4 text-gray-700 dark:text-gray-200">
-          {error || "No flash cards for this selection yet."}
+          {error || (selection.mine ? "No mistakes to revise yet. Questions you get wrong in quizzes show up here." : "No flash cards for this selection yet.")}
         </p>
         <button onClick={onBack} className="rounded-full bg-indigo-600 px-6 py-2 font-semibold text-white">
           Back
@@ -221,7 +240,8 @@ function Deck({ selection, onBack }) {
         <button onClick={onBack} className="flex items-center gap-1 text-sm font-medium text-indigo-600 hover:underline">
           <ArrowLeft className="h-4 w-4" /> Change selection
         </button>
-        {isStaff && (
+        {xpNote && <span className="text-sm font-bold text-amber-600">{xpNote}</span>}
+        {isStaff && !selection.mine && (
           <button
             onClick={regenerate}
             disabled={regenerating}
@@ -285,6 +305,17 @@ function Deck({ selection, onBack }) {
         </motion.div>
       </div>
 
+      {flipped && (
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <button onClick={() => go(1)} className="rounded-full border border-gray-300 px-4 py-2.5 font-semibold text-gray-700 dark:border-gray-700 dark:text-gray-200">
+            Not yet
+          </button>
+          <button onClick={() => gotIt(card)} className="flex items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2.5 font-semibold text-white hover:bg-emerald-700">
+            <Check className="h-4 w-4" /> Got it
+          </button>
+        </div>
+      )}
+
       <div className="mt-6 flex items-center justify-between">
         <button onClick={() => go(-1)} disabled={i === 0} className="flex items-center gap-1 rounded-full border border-gray-300 px-4 py-2 font-semibold text-gray-700 disabled:opacity-40 dark:border-gray-700 dark:text-gray-200">
           <ChevronLeft className="h-4 w-4" /> Prev
@@ -336,6 +367,18 @@ export default function FlashcardsPage() {
                 </p>
               </div>
             </div>
+            <button
+              onClick={() => setSelection({ mine: true, title: "My mistakes", substrandIds: [] })}
+              className="mb-6 flex w-full items-center gap-3 rounded-2xl border border-indigo-200 bg-white p-4 text-left shadow-sm hover:border-indigo-400 dark:border-indigo-900 dark:bg-gray-900"
+            >
+              <span className="rounded-xl bg-amber-100 p-2 dark:bg-amber-900/40">
+                <Target className="h-5 w-5 text-amber-600" />
+              </span>
+              <span>
+                <span className="block font-semibold text-gray-900 dark:text-white">Revise my mistakes</span>
+                <span className="block text-sm text-gray-500 dark:text-gray-400">A deck of the quiz questions you got wrong lately.</span>
+              </span>
+            </button>
             <SubstrandPicker accent="indigo" startLabel="Start revising" onStart={setSelection} />
           </div>
         )}

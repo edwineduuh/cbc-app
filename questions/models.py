@@ -532,6 +532,10 @@ class Attempt(models.Model):
         help_text="Why the marks were overridden (audit trail)",
     )
 
+    # XP paid for this attempt (one XP for the whole app, held on the trivia
+    # profile): 10 right without the hint, 5 with it, 1 for a wrong try.
+    xp_earned = models.PositiveIntegerField(default=0)
+
     class Meta:
         db_table = 'attempts'
         ordering = ['-started_at']
@@ -1590,6 +1594,14 @@ class PaperExemplar(models.Model):
     STATUS_CHOICES = [(QUEUED, "Queued"), (READING, "Reading"), (LEARNED, "Learned"),
                       (NEEDS_TEXT, "Needs typed copy"), (FAILED, "Failed")]
 
+    # What the upload is. Papers teach the generator how papers are SET and
+    # feed the knowledge bank with questions and marking points; notes feed it
+    # with teaching content only (questions/knowledge.py).
+    PAPER, NOTES = "paper", "notes"
+    DOC_KIND_CHOICES = [(PAPER, "Paper"), (NOTES, "Notes")]
+    doc_kind = models.CharField(max_length=8, choices=DOC_KIND_CHOICES, default=PAPER, db_index=True)
+    doc_kind_auto = models.BooleanField(default=True, help_text="Detect paper / notes from the text")
+
     grade = models.IntegerField(null=True, blank=True, db_index=True)
     subject = models.ForeignKey(Subject, on_delete=models.SET_NULL, null=True, blank=True,
                                 related_name='paper_exemplars')
@@ -1650,3 +1662,114 @@ class PaperCandidate(models.Model):
 
     def __str__(self):
         return f"Q{self.number} of exemplar {self.exemplar_id} [{self.status}]"
+
+
+# ── Knowledge bank (questions/knowledge.py) ──────────────────────────────────
+
+class KnowledgeChunk(models.Model):
+    """One searchable passage of what the admin uploaded on the Sample papers
+    page: a stretch of notes, or one past-paper question with its marking
+    points. Every AI feature reads these through knowledge.context_for(),
+    next to the KICD design and the question bank. Students never see a chunk
+    itself - only what the AI teaches from it."""
+    NOTE, QUESTION = "note", "question"
+    KIND_CHOICES = [(NOTE, "Notes"), (QUESTION, "Past-paper question")]
+    OFFICIAL, DRAFT, CHECKED, NONE = "official", "draft", "checked", "none"
+    SCHEME_CHOICES = [(OFFICIAL, "Official (came with the paper)"), (DRAFT, "Draft (AI-written)"),
+                      (CHECKED, "Teacher-checked"), (NONE, "No marking scheme")]
+
+    exemplar = models.ForeignKey(PaperExemplar, on_delete=models.CASCADE, related_name='chunks')
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, db_index=True)
+    grade = models.IntegerField(null=True, blank=True, db_index=True)
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='knowledge_chunks')
+    substrand = models.ForeignKey('Substrand', on_delete=models.SET_NULL, null=True, blank=True,
+                                  related_name='knowledge_chunks')
+    match_score = models.FloatField(default=0)
+    number = models.PositiveIntegerField(default=0, help_text="Question number on the paper")
+    heading = models.CharField(max_length=200, blank=True, default='')
+    text = models.TextField()
+    answer = models.TextField(blank=True, default='', help_text="Marking points for a question")
+    scheme_status = models.CharField(max_length=10, choices=SCHEME_CHOICES, default=NONE)
+    marks = models.PositiveSmallIntegerField(null=True, blank=True)
+    needs_figure = models.BooleanField(default=False)
+    needs_check = models.BooleanField(default=False, help_text="Text looks garbled (OCR / maths)")
+    tokens = models.TextField(blank=True, default='', help_text="Search terms, space separated")
+    fingerprint = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'knowledge_chunks'
+        ordering = ['exemplar', 'id']
+        indexes = [models.Index(fields=['subject', 'grade', 'kind'], name='kchunk_subj_grade_idx'),
+                   models.Index(fields=['substrand', 'kind'], name='kchunk_sub_idx')]
+        constraints = [models.UniqueConstraint(fields=['subject', 'grade', 'kind', 'fingerprint'],
+                                               name='kchunk_unique_text')]
+
+    def __str__(self):
+        return f"[{self.kind}] G{self.grade} {self.text[:60]}"
+
+
+def _figure_storage():
+    from library.models import document_storage
+    return document_storage()
+
+
+class KnowledgeFigure(models.Model):
+    """A diagram pulled straight out of an uploaded file (no AI): the picture
+    is kept so an admin can attach it to a question when approving it."""
+    exemplar = models.ForeignKey(PaperExemplar, on_delete=models.CASCADE, related_name='figures')
+    page = models.PositiveIntegerField(default=0)
+    image = models.FileField(upload_to='knowledge_figures/', storage=_figure_storage, max_length=255)
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'knowledge_figures'
+        ordering = ['exemplar', 'page', 'id']
+
+
+class QuestionHint(models.Model):
+    """The one hint for a question. Written once (AI, grounded in the
+    knowledge bank), checked never to give the answer away, then served to
+    every student for free."""
+    question = models.OneToOneField(Question, on_delete=models.CASCADE, related_name='hint')
+    text = models.TextField()
+    content_version = models.CharField(max_length=64, blank=True, default='',
+                                       help_text="The question's content when the hint was written")
+    sources = models.JSONField(default=list, blank=True, help_text="Knowledge chunk ids it was built from")
+    model_used = models.CharField(max_length=60, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'question_hints'
+
+
+class HintUse(models.Model):
+    """A student opened the hint on a question. Marks never change; XP does."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='hint_uses')
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name='hint_uses')
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        db_table = 'hint_uses'
+        indexes = [models.Index(fields=['user', 'question', 'created_at'], name='hintuse_user_q_idx')]
+
+
+class QuestionStats(models.Model):
+    """How students actually answer a question - counts only, no names.
+    Feeds hints, feedback and difficulty."""
+    question = models.OneToOneField(Question, on_delete=models.CASCADE, related_name='stats')
+    attempts = models.PositiveIntegerField(default=0)
+    correct = models.PositiveIntegerField(default=0)
+    wrong_answers = models.JSONField(default=dict, blank=True,
+                                     help_text="Common wrong answers -> count (top few kept)")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'question_stats'
+
+    @property
+    def percent_correct(self):
+        return round(100 * self.correct / self.attempts) if self.attempts else None

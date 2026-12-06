@@ -26,7 +26,8 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from questions import paper_style
-from questions.models import PaperCandidate, PaperExemplar, Question, Subject, Substrand
+from questions.models import (KnowledgeChunk, KnowledgeFigure, PaperCandidate, PaperExemplar, Question,
+                              Subject, Substrand)
 from questions.permissions import IsAdminUser
 
 MAX_FILE_MB = 30
@@ -38,8 +39,13 @@ def _row(e: PaperExemplar) -> dict:
     p = e.profile or {}
     meta = p.get("_meta") or {}
     d = p.get("diagrams") or {}
+    kb = meta.get("knowledge") or {}
     return {
         "id": e.id, "title": e.title, "file_name": e.original_name or e.title,
+        "doc_kind": e.doc_kind, "doc_kind_auto": e.doc_kind_auto,
+        "knowledge": {"notes": kb.get("notes", 0), "questions": kb.get("questions", 0),
+                      "unmatched": kb.get("unmatched", 0), "garbled": kb.get("garbled", 0)},
+        "figures": getattr(e, "n_figures", None),
         "grade": e.grade, "subject": {"id": e.subject_id, "name": e.subject.name} if e.subject_id else None,
         "subject_name": e.subject_name, "source_kind": e.source_kind, "kind_override": e.kind_override,
         "status": e.status, "status_label": e.get_status_display(), "error": e.error,
@@ -81,15 +87,32 @@ def meta(request):
 
 
 def _coverage():
+    learned = Q(status=PaperExemplar.LEARNED)
     rows = (PaperExemplar.objects.filter(retired=False)
             .values("grade", "subject_id", "subject__name")
-            .annotate(learned=Count("id", filter=Q(status=PaperExemplar.LEARNED)),
-                      knec=Count("id", filter=Q(status=PaperExemplar.LEARNED, source_kind="knec")),
+            .annotate(learned=Count("id", filter=learned & Q(doc_kind=PaperExemplar.PAPER)),
+                      notes=Count("id", filter=learned & Q(doc_kind=PaperExemplar.NOTES)),
+                      knec=Count("id", filter=learned & Q(source_kind="knec")),
                       total=Count("id"))
             .order_by("grade", "subject__name"))
-    return [{"grade": r["grade"], "subject_id": r["subject_id"],
-             "subject": r["subject__name"] or "Unmapped", "learned": r["learned"],
-             "knec": r["knec"], "total": r["total"]} for r in rows]
+    chunks = {}
+    for r in (KnowledgeChunk.objects.filter(exemplar__retired=False)
+              .values("grade", "subject_id")
+              .annotate(passages=Count("id", filter=Q(kind=KnowledgeChunk.NOTE)),
+                        questions=Count("id", filter=Q(kind=KnowledgeChunk.QUESTION)),
+                        schemes=Count("id", filter=Q(kind=KnowledgeChunk.QUESTION)
+                                      & ~Q(scheme_status=KnowledgeChunk.NONE)),
+                        filed=Count("id", filter=Q(substrand__isnull=False)))):
+        chunks[(r["grade"], r["subject_id"])] = r
+    out = []
+    for r in rows:
+        c = chunks.get((r["grade"], r["subject_id"])) or {}
+        out.append({"grade": r["grade"], "subject_id": r["subject_id"],
+                    "subject": r["subject__name"] or "Unmapped", "learned": r["learned"],
+                    "notes": r["notes"], "knec": r["knec"], "total": r["total"],
+                    "passages": c.get("passages", 0), "questions": c.get("questions", 0),
+                    "with_scheme": c.get("schemes", 0), "filed": c.get("filed", 0)})
+    return out
 
 
 @api_view(["GET", "POST"])
@@ -100,9 +123,11 @@ def papers(request):
         return _upload(request)
     revived = paper_style.revive_stale()
     qs = (PaperExemplar.objects.select_related("subject")
-          .annotate(n_pending=Count("candidates", filter=Q(candidates__status=PaperCandidate.PENDING)))
+          .annotate(n_pending=Count("candidates", filter=Q(candidates__status=PaperCandidate.PENDING),
+                                    distinct=True),
+                    n_figures=Count("figures", distinct=True))
           .order_by("-updated_at"))
-    for k in ("grade", "subject", "status"):
+    for k in ("grade", "subject", "status", "doc_kind"):
         v = request.query_params.get(k)
         if v:
             qs = qs.filter(**{"subject_id" if k == "subject" else k: v})
@@ -133,6 +158,9 @@ def _upload(request):
     kind = (request.data.get("source_kind") or "auto").lower()
     if kind not in ("auto", "knec", "own"):
         return Response({"error": "source_kind must be auto, knec or own."}, status=400)
+    doc_kind = (request.data.get("doc_kind") or "auto").lower()
+    if doc_kind not in ("auto", PaperExemplar.PAPER, PaperExemplar.NOTES):
+        return Response({"error": "doc_kind must be auto, paper or notes."}, status=400)
 
     out = []
     for f in files:
@@ -156,7 +184,9 @@ def _upload(request):
                            source_kind=kind if kind != "auto" else PaperExemplar.OWN,
                            kind_override=kind != "auto", title=Path(name).stem[:255],
                            original_name=name[:255], origin="upload", status=PaperExemplar.QUEUED,
-                           uploaded_by=request.user)
+                           uploaded_by=request.user,
+                           doc_kind=doc_kind if doc_kind != "auto" else PaperExemplar.PAPER,
+                           doc_kind_auto=doc_kind == "auto")
         ex.file.save(f"{h[:16]}{suffix}", ContentFile(data), save=False)
         ex.save()
         transaction.on_commit(lambda pk=ex.pk: paper_style.start_processing(pk))
@@ -177,13 +207,23 @@ def paper_detail(request, pk):
         return Response({"error": "Not found."}, status=404)
     if request.method == "PATCH":
         kind = (request.data.get("source_kind") or "").lower()
-        if kind not in ("auto", "knec", "own"):
+        doc_kind = (request.data.get("doc_kind") or "").lower()
+        if not kind and not doc_kind:
+            return Response({"error": "Send source_kind or doc_kind."}, status=400)
+        if kind and kind not in ("auto", "knec", "own"):
             return Response({"error": "source_kind must be auto, knec or own."}, status=400)
-        ex.kind_override = kind != "auto"
-        if kind != "auto":
-            ex.source_kind = kind
-        if kind == "knec":                   # KNEC papers never feed the review queue
-            ex.candidates.filter(status=PaperCandidate.PENDING).delete()
+        if doc_kind and doc_kind not in ("auto", PaperExemplar.PAPER, PaperExemplar.NOTES):
+            return Response({"error": "doc_kind must be auto, paper or notes."}, status=400)
+        if kind:
+            ex.kind_override = kind != "auto"
+            if kind != "auto":
+                ex.source_kind = kind
+            if kind == "knec":               # KNEC papers never feed the review queue
+                ex.candidates.filter(status=PaperCandidate.PENDING).delete()
+        if doc_kind:
+            ex.doc_kind_auto = doc_kind == "auto"
+            if doc_kind != "auto":
+                ex.doc_kind = doc_kind
         ex.save()
         if ex.file:
             _requeue(ex)
@@ -191,6 +231,37 @@ def paper_detail(request, pk):
     row["profile"] = ex.profile
     row["sample_items"] = ex.sample_items
     return Response(row)
+
+
+# ── figures pulled out of a file ────────────────────────────────────────────
+
+@api_view(["GET"])
+@permission_classes([IsAdminUser])
+def paper_figures(request, pk):
+    ex = _get(pk)
+    if ex is None:
+        return Response({"error": "Not found."}, status=404)
+    return Response({"results": [{"id": f.id, "page": f.page, "width": f.width, "height": f.height}
+                                 for f in ex.figures.all()[:MAX_FIGURES_SHOWN]]})
+
+
+MAX_FIGURES_SHOWN = 60
+
+
+@api_view(["GET"])
+@permission_classes([IsAdminUser])
+def figure_image(request, fid):
+    from django.http import HttpResponse
+    from library.models import read_file
+    f = KnowledgeFigure.objects.filter(pk=fid).first()
+    if f is None or not f.image:
+        return Response({"error": "Not found."}, status=404)
+    ext = Path(f.image.name).suffix.lower().lstrip(".") or "png"
+    ctype = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif",
+             "webp": "image/webp", "bmp": "image/bmp", "tif": "image/tiff", "tiff": "image/tiff"}.get(ext, "image/png")
+    resp = HttpResponse(read_file(f.image), content_type=ctype)
+    resp["Cache-Control"] = "private, max-age=86400"
+    return resp
 
 
 def _requeue(ex):
@@ -239,6 +310,7 @@ def _cand(c: PaperCandidate) -> dict:
             "marks": c.marks, "options": c.data.get("options") or {},
             "correct_answer": c.data.get("correct_answer", ""), "scheme": c.data.get("scheme", ""),
             "needs_figure": bool(c.data.get("needs_figure")), "tags": c.data.get("tags") or [],
+            "scheme_status": c.data.get("scheme_status") or ("official" if c.data.get("scheme") else "none"),
             "substrand": _sub(c.substrand), "match_score": c.match_score, "status": c.status,
             "question_id": c.question_id,
             "paper": {"id": e.id, "title": e.title, "file_name": e.original_name, "grade": e.grade,
@@ -303,11 +375,83 @@ def candidate_approve(request, pk):
         q.option_c, q.option_d = opts.get("C", "")[:500], opts.get("D", "")[:500]
     else:
         q.question_type, q.correct_answer = "structured", answer
+    fig = None
+    if request.data.get("figure_id"):
+        fig = KnowledgeFigure.objects.filter(pk=request.data["figure_id"], exemplar=c.exemplar).first()
+        if fig is None:
+            return Response({"error": "That diagram is not from this paper."}, status=400)
     with transaction.atomic():
+        if fig is not None:
+            from library.models import read_file
+            q.question_image.save(Path(fig.image.name).name, ContentFile(read_file(fig.image)), save=False)
         q.save()
         c.status, c.question, c.substrand = PaperCandidate.APPROVED, q, sub
         c.reviewed_by, c.reviewed_at = request.user, timezone.now()
+        if answer and c.qtype != "mcq":
+            # An admin read the answer before approving: a draft becomes teacher-checked.
+            before = c.data.get("scheme_status") or ("official" if c.data.get("scheme") else "none")
+            same = answer == (c.data.get("scheme") or "").strip()
+            c.data = {**c.data, "scheme": answer[:4000],
+                      "scheme_status": "official" if before == "official" and same else "checked"}
         c.save()
+        # Keep the knowledge bank's copy of this question in step.
+        KnowledgeChunk.objects.filter(exemplar=c.exemplar, number=c.number,
+                                      kind=KnowledgeChunk.QUESTION).update(
+            substrand=sub, answer=(answer if c.qtype != "mcq" else "")[:3000],
+            scheme_status=c.data.get("scheme_status") or KnowledgeChunk.OFFICIAL)
+    return Response(_cand(c))
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def candidate_draft_scheme(request, pk):
+    """Draft marking points for a question that came without a scheme. AI,
+    grounded in the KICD design and the knowledge bank; labelled Draft until
+    an admin approves it (then Teacher-checked)."""
+    from questions import knowledge, tutor
+    c = PaperCandidate.objects.select_related("exemplar__subject", "substrand__topic").filter(pk=pk).first()
+    if c is None:
+        return Response({"error": "Not found."}, status=404)
+    if c.status != PaperCandidate.PENDING:
+        return Response({"error": "Already reviewed."}, status=409)
+    if c.qtype == "mcq":
+        return Response({"error": "Multiple choice needs only the correct letter."}, status=400)
+    e = c.exemplar
+    sub = c.substrand
+    ref, _ = knowledge.context_for(subject=e.subject, grade=e.grade, substrand=sub,
+                                   topic=sub.topic if sub else None, query=c.question_text,
+                                   notes=4, questions=2, bank=1, max_chars=2600)
+    kicd = tutor._kicd_block(sub.topic, sub) if sub else ""
+    prompt = f"""Write the marking scheme for this Grade {e.grade} {e.subject.name if e.subject else ''} \
+question ({c.marks} marks), the way a Kenyan examiner would.
+
+QUESTION:
+{c.question_text}
+
+{kicd}
+
+{ref}
+
+Rules:
+- One marking point per mark, each a short, correct, examinable point a Grade {e.grade} learner \
+can give. Add a few acceptable alternatives where real examiners accept them.
+- Stay inside the KICD design. Use the reference material for facts; never invent.
+- Plain text, one point per line, each ending with its mark, e.g. "Reduces moisture content (1)".
+
+Return JSON: {{"scheme": "point (1)\\npoint (1)"}}"""
+    try:
+        raw = tutor._write_content("You are an experienced Kenyan CBC examiner. Respond with VALID JSON ONLY.",
+                                   prompt, 1200, task="draft-scheme")
+        scheme = str(tutor._parse_json(raw).get("scheme") or "").strip()
+    except Exception as ex:
+        return Response({"error": f"Could not draft a scheme just now ({type(ex).__name__}). Try again."},
+                        status=502)
+    if not scheme:
+        return Response({"error": "The draft came back empty. Try again."}, status=502)
+    c.data = {**c.data, "scheme": scheme[:4000], "scheme_status": "draft"}
+    c.save(update_fields=["data"])
+    KnowledgeChunk.objects.filter(exemplar=e, number=c.number, kind=KnowledgeChunk.QUESTION) \
+        .update(answer=scheme[:3000], scheme_status=KnowledgeChunk.DRAFT)
     return Response(_cand(c))
 
 

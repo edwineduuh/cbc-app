@@ -560,6 +560,18 @@ def _award(user, amount, reason, key, game=None) -> int:
     return amount
 
 
+def award_xp(user, amount, reason, key) -> int:
+    """One XP for the whole app: quizzes and flash cards pay into the same
+    profile, levels, badges and leaderboard as trivia. Once per key."""
+    profile_for(user)
+    return _award(user, int(amount), reason[:40], key[:80])
+
+
+def xp_since(user, reason, start) -> int:
+    return TriviaXP.objects.filter(user=user, reason=reason, created_at__gte=start) \
+        .aggregate(s=Sum("amount"))["s"] or 0
+
+
 def _xp_today(user, cfg) -> int:
     start = local_day_start(local_today(cfg), cfg)
     return TriviaXP.objects.filter(user=user, reason="answers", created_at__gte=start) \

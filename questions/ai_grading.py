@@ -1003,6 +1003,29 @@ def _call_gemini_inner(
 #  PROMPT BUILDERS
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _reference_block(question, sw: bool) -> str:
+    """Knowledge-bank material for this question's sub-strand: what the
+    feedback teaches from. Empty when there is none. Never raises."""
+    try:
+        from questions import knowledge
+        topic = getattr(question, "topic", None)
+        if topic is None:
+            return ""
+        ref, _ = knowledge.context_for(
+            subject=topic.subject, grade=topic.grade, substrand=getattr(question, "substrand", None),
+            topic=topic, query=str(question.question_text or "")[:600], notes=2, questions=1, bank=0,
+            max_chars=1500)
+    except Exception:
+        return ""
+    if not ref:
+        return ""
+    label = ("\n\nMAREJELEO - tumia kufundisha katika maoni TU; alama zitolewe kwa sheria na majibu ya "
+             "mwalimu hapo juu, kamwe si kwa haya:\n" if sw else
+             "\n\nREFERENCE MATERIAL - use it only to TEACH in the feedback; award marks by the rules "
+             "and expected answers above, never by this:\n")
+    return label + ref
+
+
 def _build_marking_prompt(question, student_answer: str, sw: bool, has_image: bool = False) -> str:
     """
     Build the full marking prompt for MCQ, structured, and essay questions.
@@ -1078,7 +1101,8 @@ USIFANYE hivi:
   ✗ Usiseme "X maana yake ni Y" isipokuwa mwalimu amesema
   ✗ Usieleze maana za maneno, makao ya wanyama, au ukweli wa kitamaduni
   ✗ Usiseme wingi wa neno isipokuwa mwalimu ametoa wingi huo
-  ✗ Usiongeze habari yoyote ambayo HAIPO katika maelezo ya mwalimu
+  ✗ Usiongeze habari yoyote ambayo HAIPO katika maelezo ya mwalimu au MAREJELEO (maelezo
+    ya darasani) yakitolewa hapa chini
 FANYA hivi TU:
   ✓ Sema jibu sahihi ni nini (kutoka kwa mwalimu)
   ✓ Sema kwa nini chaguo la mwanafunzi si sawa (kwa sentensi fupi)
@@ -1106,7 +1130,8 @@ DO NOT:
   ✗ Explain word meanings or definitions unless the teacher's explanation says so
   ✗ Add cultural facts (e.g. "X lives in Y", "X means Y")
   ✗ Invent plural forms, grammatical rules, or animal habitats
-  ✗ Add ANY information not in the teacher's correct answer or explanation
+  ✗ Add ANY information not in the teacher's correct answer, explanation or the
+    REFERENCE MATERIAL (real Kenyan class notes) when it is given below
 DO:
   ✓ State what the correct answer is (from teacher)
   ✓ Say briefly why the student's choice is wrong
@@ -1425,6 +1450,12 @@ OTHER RULES:
             )
             prompt += f"\n{_expl_label}: {_strip_html(str(question.explanation))}"
 
+    # ── Reference material from the knowledge bank (notes, past papers) ──────
+    # Teaches the feedback; never changes how marks are awarded. MCQ feedback
+    # is shared by every student and stays as it is.
+    if not (question.question_type == "mcq" and _mcq_has_letter):
+        prompt += _reference_block(question, sw)
+
     # ── METHOD MARKS for questions with working images ────────────────────────
     if has_image and question.question_type in ("math", "structured"):
         if sw:
@@ -1467,7 +1498,7 @@ ALAMA ZA JUU: {max_marks}
 
 {{
   "marks_awarded": <nambari kamili kati ya 0 na {max_marks}>,
-  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 1-2 TU zinazothibitisha alichokipata sawa; USIORODHESHE majibu mengine ambayo mwanafunzi hakuhitaji kuandika. (b) SEHEMU au SIFURI - sentensi 2-4: sema alichopata sawa, kisha kilichokosekana na jibu sahihi. Kwa maswali ya orodha weka kila pointi kwenye MSTARI WAKE MWENYEWE. HARAMU: USINAKILI maneno ya mpango wa alama, wala usiandike 'na nyingine zozote zinazofaa' au orodha ya majibu mbadala ambayo mwanafunzi hakuandika. Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
+  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 1-2 TU zinazothibitisha alichokipata sawa; USIORODHESHE majibu mengine ambayo mwanafunzi hakuhitaji kuandika. (b) SEHEMU au SIFURI - sentensi 3-5 kama mwalimu bora: sema hasa alichopata sawa; pointi dhaifu - eleza KWA NINI haitoshi; fundisha kilichokosekana pamoja na sababu yake (tumia MAREJELEO yakitolewa); malizia kwa kidokezo kimoja cha jinsi ya kujibu swali la aina hii kupata alama zote. USITAJE KNEC wala mpango wa alama. Kwa maswali ya orodha weka kila pointi kwenye MSTARI WAKE MWENYEWE. HARAMU: USINAKILI maneno ya mpango wa alama, wala usiandike 'na nyingine zozote zinazofaa' au orodha ya majibu mbadala ambayo mwanafunzi hakuandika. Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
   "personalized_message": "<sentensi moja fupi ya kuhamasisha KWA KISWAHILI SANIFU>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<pointi sahihi kwa Kiswahili Sanifu>"],
@@ -1493,7 +1524,7 @@ MAX MARKS: {max_marks}
 {{
   "marks_awarded": <integer between 0 and {max_marks}>,
   "is_correct": <true if marks_awarded == {max_marks}, else false>,
-  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - keep it SHORT, 1 to 2 sentences confirming in your own words what the student got right; do NOT teach the whole topic and do NOT list any extra answers the student did not need to give. They already earned everything. (b) PARTIAL or ZERO - 2 to 4 sentences: name what they got right, then what was missing or wrong and the correct point. For list questions put each point on its OWN LINE separated by \\n. HARD BAN - the feedback is about THIS student's answer only; NEVER copy the marking scheme's wording and NEVER write phrases like 'and any other relevant point', 'other possible reasons', 'accept any', 'sample answers', 'any of the following', or a list of alternative answers the student did not write. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
+  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - keep it SHORT, 1 to 2 sentences confirming in your own words what the student got right; do NOT teach the whole topic and do NOT list any extra answers the student did not need to give. They already earned everything. (b) PARTIAL or ZERO - write like a great Kenyan teacher talking to THIS student, 3 to 6 short sentences: say specifically what they got right; where a point is weak or vague say WHY it falls short (too general, missing the reason, wrong idea); teach each missed point TOGETHER WITH the reason behind it so they understand it, not just hear it (use the REFERENCE MATERIAL when given); add an everyday Kenyan example only when it truly helps; end with one short tip on how to answer this kind of question for full marks next time (e.g. what 'explain' asks for). NEVER mention KNEC, marking schemes, 'the expected answer' or 'the teacher's answer'. For list questions put each point on its OWN LINE separated by \\n. HARD BAN - the feedback is about THIS student's answer only; NEVER copy the marking scheme's wording and NEVER write phrases like 'and any other relevant point', 'other possible reasons', 'accept any', 'sample answers', 'any of the following', or a list of alternative answers the student did not write. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<what student got right. Wrap any math in $...$>"],
   "points_missed": ["<what student missed. Wrap any math in $...$>"]
@@ -3596,6 +3627,7 @@ class _PartProxy:
         self.option_c             = part.option_c
         self.option_d             = part.option_d
         self.topic                = parent.topic
+        self.substrand            = getattr(parent, "substrand", None)
         self.passage              = parent.passage
         self.table_data           = getattr(part, "table_data", None)
         self.math_options         = getattr(part, "math_options", {}) or {}

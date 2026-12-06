@@ -970,6 +970,15 @@ def _run_grading_task(attempt_id, quiz_id, questions, answers, working_images,
 
         detailed_feedback = _build_detailed_feedback(questions, results, answers, working_images)
 
+        # How students answer each question (counts only) feeds hints and
+        # feedback; XP joins the one app-wide total. Neither touches marks.
+        # Paid before the attempt shows as completed, so the results page has it.
+        from questions import knowledge, xp as quiz_xp
+        knowledge.record_results(questions, results, answers)
+        started = parsed_started_at or Attempt.objects.filter(pk=attempt_id).values_list(
+            'started_at', flat=True).first()
+        quiz_xp.award_quiz(user_id, attempt_id, questions, results, answers, started_at=started)
+
         with transaction.atomic():
             Attempt.objects.filter(pk=attempt_id).update(
                 status              = 'completed',
@@ -1025,7 +1034,7 @@ def get_attempt_grading_status(request, attempt_id):
         owned = owned.filter(student=request.user)
     try:
         attempt = owned.only(
-            'status', 'score', 'total_marks_awarded', 'total_max_marks',
+            'status', 'score', 'xp_earned', 'total_marks_awarded', 'total_max_marks',
             'total_questions', 'correct_answers',
         ).get(pk=attempt_id)
     except Attempt.DoesNotExist:
@@ -1035,6 +1044,7 @@ def get_attempt_grading_status(request, attempt_id):
         return Response({
             'status': 'completed',
             'attempt_id': attempt_id,
+            'xp_earned': attempt.xp_earned,
             'score': round(attempt.score, 1),
             'total_marks_awarded': attempt.total_marks_awarded,
             'total_max_marks': attempt.total_max_marks,
@@ -1833,9 +1843,25 @@ def generate_quiz_questions(request):
     
     if not topic:
         return Response({'error': 'Topic is required'}, status=400)
-    
-    prompt = f"""Generate {count} multiple-choice quiz questions for a {grade} {subject} quiz on: {topic}
 
+    # Ground the questions in the knowledge bank (notes, past questions) when
+    # the grade and learning area are known.
+    ref = ""
+    try:
+        import re as _re
+        from .knowledge import context_for
+        g = _re.search(r"\d{1,2}", str(grade))
+        subj = Subject.objects.filter(name__iexact=str(subject).strip()).first()
+        if g and subj:
+            ref, _ = context_for(subject=subj, grade=int(g.group()), query=str(topic),
+                                 notes=3, questions=3, bank=0, max_chars=2500)
+    except Exception:
+        ref = ""
+    ref = (f"\n{ref}\nBase the questions on this material (content and level); write every question "
+           "new - never copy a past question.\n") if ref else ""
+
+    prompt = f"""Generate {count} multiple-choice quiz questions for a {grade} {subject} quiz on: {topic}
+{ref}
 Return ONLY valid JSON:
 {{
   "questions": [

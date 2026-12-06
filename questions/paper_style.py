@@ -1027,9 +1027,21 @@ NEEDS_TEXT_REASON = ("Scanned pages and no OCR engine (Tesseract) on this server
                      "upload a typed PDF or Word copy.")
 
 
-def learn_file(path, *, grade, subject, area="", source_kind=None, scheme_text="", ocr=True) -> dict:
+def _looks_like_notes(text) -> bool:
+    from questions.knowledge import looks_like_notes
+    return looks_like_notes(text)
+
+
+def _notes_title(text, grade, area) -> str:
+    head = [l.strip() for l in text.splitlines()[:15] if 4 <= len(l.strip()) <= 90]
+    return (head[0] if head else f"Grade {grade or '?'} {area} notes")[:255]
+
+
+def learn_file(path, *, grade, subject, area="", source_kind=None, scheme_text="", ocr=True,
+               doc_kind="paper") -> dict:
     """Read and analyse one file. No DB writes. Returns
-    {status, error, source_kind, publisher, title, profile, sample_items, candidates}."""
+    {status, error, source_kind, publisher, title, profile, sample_items, candidates,
+     doc_kind, text}. doc_kind: paper | notes | auto."""
     ex = extract(path, ocr=ocr)
     text = clean_text(ex["pages_text"])
     meta = {"pages": ex["pages"], "scanned_pages": ex["scanned_pages"], "ocr_pages": ex["ocr_pages"],
@@ -1040,7 +1052,19 @@ def learn_file(path, *, grade, subject, area="", source_kind=None, scheme_text="
         why = NEEDS_TEXT_REASON if unread else "No readable text in this file."
         return {"status": "needs_text", "error": why, "meta": meta,
                 "source_kind": source_kind or (detect_source_kind(text) if text.strip() else "own")}
+    if doc_kind == "notes" or (doc_kind == "auto" and _looks_like_notes(text)):
+        # Notes teach the knowledge bank (knowledge.py); there is no paper
+        # layout to learn and no questions to review.
+        meta.update(publisher=detect_publisher("\n".join(ex["pages_text"])), partly_scanned=unread > 0)
+        title = _notes_title(text, grade, subject.name if subject else area)
+        return {"status": "learned", "error": "", "meta": meta, "publisher": meta["publisher"],
+                "title": title, "doc_kind": "notes", "source_kind": source_kind or "own",
+                "profile": {"title": title, "document_kind": "notes", "_meta": meta},
+                "sample_items": [], "candidates": [], "scheme_found": False, "text": text}
     res = analyse_text(text, figures=ex["figures"], source_kind=source_kind, scheme_text=scheme_text)
+    res["doc_kind"] = "paper"
+    res["text"] = text
+    res["scheme_text"] = scheme_text
     kind = res["source_kind"]
     publisher = "" if kind == "knec" else detect_publisher("\n".join(ex["pages_text"]))
     meta.update(publisher=publisher, partly_scanned=unread > 0, scheme_found=res["scheme_found"])
@@ -1073,16 +1097,33 @@ def save_learned(ex, res) -> None:
     ex.error = (res.get("error") or "")[:500]
     if not ex.kind_override and res.get("source_kind"):
         ex.source_kind = res["source_kind"]
+    if res.get("doc_kind") in (PaperExemplar.PAPER, PaperExemplar.NOTES):
+        ex.doc_kind = res["doc_kind"]
     if res["status"] != PaperExemplar.LEARNED:
         ex.profile = {"_meta": res.get("meta") or {}}
         ex.sample_items = []
         ex.save()
+        ex.chunks.all().delete()
         return
     ex.title = (res.get("title") or ex.title or "")[:255]
     ex.profile = res["profile"]
     ex.sample_items = res["sample_items"]
     ex.save()
+    # Feed the knowledge bank (notes passages / questions with marking points).
+    # The counts are always stored, so revive_stale knows this file was indexed.
+    counts = {"notes": 0, "questions": 0, "unmatched": 0, "garbled": 0}
+    try:
+        from questions.knowledge import index_exemplar
+        text = (res.get("text") or "") + (("\n\nMARKING SCHEME\n" + res["scheme_text"]) if res.get("scheme_text") else "")
+        counts = index_exemplar(ex, text)
+    except Exception as e:                  # a paper still teaches the generator without it
+        logger.exception("knowledge indexing failed for exemplar %s: %s", ex.pk, e)
+        counts["error"] = True
+    ex.profile.setdefault("_meta", {})["knowledge"] = counts
+    ex.save(update_fields=["profile"])
     ex.candidates.filter(status=PaperCandidate.PENDING).delete()
+    if ex.doc_kind == PaperExemplar.NOTES:
+        return
     if ex.source_kind == PaperExemplar.OWN and not res.get("skip_candidates"):
         done = set(ex.candidates.values_list("number", flat=True))
         PaperCandidate.objects.bulk_create([
@@ -1123,7 +1164,8 @@ def ingest_file(path, root, *, force=False, dry_run=False, bank_publishers=False
         return row
     res = learn_file(path, grade=grade, subject=subject, area=area,
                      source_kind=existing.source_kind if existing and existing.kind_override else None,
-                     scheme_text=_scheme_sibling_text(path), ocr=ocr)
+                     scheme_text=_scheme_sibling_text(path), ocr=ocr,
+                     doc_kind="auto" if not existing or existing.doc_kind_auto else existing.doc_kind)
     row.update(_report(res.get("profile") or {"_meta": res.get("meta")}, res["source_kind"],
                        res["status"], res.get("error")))
     row["candidates"] = 0 if res.get("skip_candidates") else len(res.get("candidates") or [])
@@ -1161,6 +1203,149 @@ def _report(profile, kind, status, error="") -> dict:
 STALE_MINUTES = 15
 
 
+MAX_FIGURES = 60
+_MIN_FIG_PX = 120
+_CAPTION = re.compile(r"^(fig(ure)?\.?|diagram|map|chart|graph|picture|mchoro|ramani|picha)\b", re.I)
+
+
+def _pdf_figures(path) -> list[tuple[int, bytes, str, int, int]]:
+    """(page, bytes, ext, w, h) for every diagram printed on a typed page, read
+    straight out of the PDF - no AI. Scanned pages: the area above each
+    "Figure / Diagram" caption is cropped when OCR is available."""
+    import fitz
+    out, seen = [], set()
+    doc = fitz.open(str(path))
+    try:
+        for pno, page in enumerate(doc, start=1):
+            area = abs(page.rect) or 1
+            raw = re.sub(r"camscanner|scanned with \w+", "", page.get_text() or "", flags=re.I).strip()
+            if len(raw) >= _SCAN_CHARS:
+                for img in page.get_images(full=True):
+                    xref = img[0]
+                    try:
+                        rects = page.get_image_rects(xref)
+                    except Exception:
+                        rects = []
+                    if not any(0.02 <= abs(r) / area <= 0.85 for r in rects):
+                        continue
+                    try:
+                        info = doc.extract_image(xref)
+                    except Exception:
+                        continue
+                    data = info.get("image") or b""
+                    w, h = info.get("width", 0), info.get("height", 0)
+                    hsh = hashlib.sha1(data).hexdigest()
+                    if not data or w < _MIN_FIG_PX or h < _MIN_FIG_PX or hsh in seen:
+                        continue
+                    seen.add(hsh)
+                    out.append((pno, data, info.get("ext") or "png", w, h))
+            elif tesseract_available():
+                out += _scan_figures(page, pno, seen)
+            if len(out) >= MAX_FIGURES:
+                break
+    finally:
+        doc.close()
+    return out[:MAX_FIGURES]
+
+
+def _scan_figures(page, pno, seen) -> list:
+    """Crop the picture above each caption line on a scanned page."""
+    import io
+
+    import fitz
+    import pytesseract
+    from PIL import Image
+    pix = page.get_pixmap(dpi=150, colorspace=fitz.csGRAY)
+    img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+    try:
+        d = pytesseract.image_to_data(img, lang=_ocr_langs(), output_type=pytesseract.Output.DICT)
+    except Exception:
+        return []
+    lines: dict = {}
+    for i, word in enumerate(d.get("text") or []):
+        if not str(word).strip():
+            continue
+        key = (d["block_num"][i], d["par_num"][i], d["line_num"][i])
+        top, bottom = d["top"][i], d["top"][i] + d["height"][i]
+        t0, b0, words = lines.get(key, (top, bottom, []))
+        lines[key] = (min(t0, top), max(b0, bottom), words + [str(word)])
+    rows = sorted((t, b, " ".join(w)) for t, b, w in lines.values())
+    out = []
+    for k, (top, bottom, text) in enumerate(rows):
+        if not _CAPTION.match(text.strip()):
+            continue
+        above = [b for t, b, _ in rows[:k] if b < top - 10]
+        start = max(above) + 6 if above else 0
+        if top - start < 140:                     # no room for a picture
+            continue
+        crop = img.crop((0, start, img.width, top - 4))
+        buf = io.BytesIO()
+        crop.save(buf, format="PNG")
+        data = buf.getvalue()
+        hsh = hashlib.sha1(data).hexdigest()
+        if hsh not in seen:
+            seen.add(hsh)
+            out.append((pno, data, "png", crop.width, crop.height))
+    return out
+
+
+def _docx_figures(path) -> list:
+    import docx
+    d = docx.Document(str(path))
+    out, seen = [], set()
+    for rel in d.part.rels.values():
+        if "image" not in rel.reltype:
+            continue
+        try:
+            part = rel.target_part
+            data = part.blob
+        except Exception:
+            continue
+        hsh = hashlib.sha1(data).hexdigest()
+        if hsh in seen or len(data) < 2000:
+            continue
+        seen.add(hsh)
+        ext = (part.partname.ext or "png").lower()
+        w = h = 0
+        try:
+            import io
+
+            from PIL import Image
+            with Image.open(io.BytesIO(data)) as im:
+                w, h = im.size
+        except Exception:
+            pass
+        if w and (w < _MIN_FIG_PX or h < _MIN_FIG_PX):
+            continue
+        out.append((0, data, ext, w, h))
+    return out[:MAX_FIGURES]
+
+
+def extract_figures(ex, path) -> int:
+    """Store the diagrams in an uploaded file as KnowledgeFigures (replacing
+    earlier ones). Never raises."""
+    from django.core.files.base import ContentFile
+
+    from questions.models import KnowledgeFigure
+    try:
+        suf = Path(path).suffix.lower()
+        figs = _pdf_figures(path) if suf == ".pdf" else _docx_figures(path) if suf == ".docx" else []
+        for f in ex.figures.all():
+            try:
+                f.image.delete(save=False)
+            except Exception:
+                pass
+        ex.figures.all().delete()
+        for n, (pno, data, ext, w, h) in enumerate(figs, start=1):
+            kf = KnowledgeFigure(exemplar=ex, page=pno, width=w, height=h)
+            kf.image.save(f"{ex.file_hash[:16]}-{n}.{ext}", ContentFile(data), save=False)
+            kf.save()
+        return len(figs)
+    except Exception as e:
+        logger.warning("figure extraction failed for exemplar %s: %s", ex.pk, e)
+        return 0
+
+
 def process_exemplar(exemplar_id) -> None:
     """Read an uploaded paper (status Queued) and learn it. Never raises."""
     from library.models import read_file
@@ -1180,8 +1365,11 @@ def process_exemplar(exemplar_id) -> None:
         path = tmp / f"paper{suffix}"
         path.write_bytes(read_file(ex.file))
         res = learn_file(path, grade=ex.grade, subject=ex.subject, area=ex.subject_name,
-                         source_kind=ex.source_kind if ex.kind_override else None)
+                         source_kind=ex.source_kind if ex.kind_override else None,
+                         doc_kind="auto" if ex.doc_kind_auto else ex.doc_kind)
         save_learned(ex, res)
+        if res["status"] == PaperExemplar.LEARNED:
+            extract_figures(ex, path)
     except Exception as e:
         logger.exception("paper_style: learning paper %s failed", exemplar_id)
         ex.status, ex.error = PaperExemplar.FAILED, f"{type(e).__name__}: {e}"[:500]
@@ -1225,7 +1413,92 @@ def revive_stale() -> int:
     for pk in stale:
         PaperExemplar.objects.filter(pk=pk).update(status=PaperExemplar.QUEUED, updated_at=timezone.now())
         start_processing(pk)
+    backfill_knowledge(limit=3)
     return len(stale)
+
+
+_backfilling = set()
+
+
+def backfill_knowledge(limit=3) -> int:
+    """Files learned before the knowledge bank existed: add their passages and
+    questions to the bank, a few per admin page load. Index only - the file's
+    status, profile and review queue are left exactly as they are."""
+    from questions.models import PaperExemplar
+    todo = []
+    for pk, profile in (PaperExemplar.objects.filter(status=PaperExemplar.LEARNED, retired=False)
+                        .exclude(file="").exclude(file__isnull=True).values_list("pk", "profile")):
+        if pk not in _backfilling and "knowledge" not in ((profile or {}).get("_meta") or {}):
+            todo.append(pk)
+            if len(todo) >= limit:
+                break
+    for pk in todo:
+        _backfilling.add(pk)
+        _run_background(index_only, pk)
+    return len(todo)
+
+
+def index_only(exemplar_id) -> None:
+    """Read the file and (re)build its knowledge-bank chunks and figures. Never raises."""
+    from library.models import read_file
+    from questions.knowledge import index_exemplar
+    from questions.models import PaperExemplar
+
+    tmp = None
+    try:
+        ex = PaperExemplar.objects.filter(pk=exemplar_id).first()
+        if ex is None or not ex.file:
+            return
+        suffix = Path(ex.original_name or ex.file.name).suffix.lower() or ".pdf"
+        tmp = Path(tempfile.mkdtemp(prefix="paper-"))
+        path = tmp / f"paper{suffix}"
+        path.write_bytes(read_file(ex.file))
+        res = learn_file(path, grade=ex.grade, subject=ex.subject, area=ex.subject_name,
+                         source_kind=ex.source_kind if ex.kind_override else None, doc_kind=ex.doc_kind)
+        counts = {"notes": 0, "questions": 0, "unmatched": 0, "garbled": 0}
+        if res.get("status") == PaperExemplar.LEARNED:
+            text = (res.get("text") or "") + (("\n\nMARKING SCHEME\n" + res["scheme_text"]) if res.get("scheme_text") else "")
+            counts = index_exemplar(ex, text)
+            if not ex.figures.exists():
+                extract_figures(ex, path)
+        ex.refresh_from_db(fields=["profile"])
+        profile = ex.profile or {}
+        profile.setdefault("_meta", {})["knowledge"] = counts
+        PaperExemplar.objects.filter(pk=ex.pk).update(profile=profile)
+    except Exception:
+        logger.exception("knowledge backfill failed for exemplar %s", exemplar_id)
+        try:                                 # don't retry on every page load; "Read again" still works
+            ex = PaperExemplar.objects.filter(pk=exemplar_id).first()
+            if ex is not None:
+                profile = ex.profile or {}
+                profile.setdefault("_meta", {})["knowledge"] = {"notes": 0, "questions": 0, "unmatched": 0,
+                                                                "garbled": 0, "error": True}
+                PaperExemplar.objects.filter(pk=ex.pk).update(profile=profile)
+        except Exception:
+            pass
+    finally:
+        _backfilling.discard(exemplar_id)
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _run_background(fn, *args) -> None:
+    import threading
+
+    from django.conf import settings
+    from django.db import connection
+
+    if getattr(settings, "PAPER_STYLE_SYNC", False):
+        fn(*args)
+        return
+
+    def _go():
+        try:
+            fn(*args)
+        finally:
+            connection.close()
+
+    threading.Thread(target=_go, daemon=True).start()
 
 
 # ── generation hook ─────────────────────────────────────────────────────────
@@ -1238,7 +1511,7 @@ def exemplars_for(grade, subject, limit=2) -> list:
     if subject is None or not getattr(subject, "pk", None):
         return []
     rows = list(PaperExemplar.objects.filter(subject=subject, status=PaperExemplar.LEARNED,
-                                             retired=False))
+                                             retired=False, doc_kind=PaperExemplar.PAPER))
     if not rows:
         return []
 

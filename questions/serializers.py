@@ -612,7 +612,7 @@ class AttemptDetailSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'quiz', 'student', 'status', 'started_at', 'completed_at',
             'answers', 'score', 'total_questions', 'correct_answers',
-            'total_marks_awarded', 'total_max_marks',
+            'total_marks_awarded', 'total_max_marks', 'xp_earned',
             'questions_review', 'detailed_feedback',
         ]
 

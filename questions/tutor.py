@@ -209,6 +209,15 @@ def _source_block(topic) -> str:
             "subject knowledge.)\n")
 
 
+def _knowledge_block(topic, substrand=None, query="", **kw) -> str:
+    """Notes, past-paper questions and question-bank items for this strand /
+    sub-strand (questions/knowledge.py). "" when the bank has nothing yet."""
+    from questions import knowledge
+    ref, _ = knowledge.context_for(subject=topic.subject, grade=topic.grade, substrand=substrand,
+                                   topic=topic, query=query, **kw)
+    return f"\n{ref}\n" if ref else ""
+
+
 def generate_lesson(topic, substrand=None) -> dict:
     """Generate a lesson grounded in the strand's questions. If a substrand is
     given, the lesson is FOCUSED on that sub-strand's learning outcomes."""
@@ -238,7 +247,11 @@ THE KICD DESIGN ABOVE IS THE SYLLABUS. Follow it exactly:
 
 Subject: {topic.subject.name}
 Grade: {topic.grade}
-Strand: {topic.name}{focus}{kicd_rules}{_source_block(topic)}
+Strand: {topic.name}{focus}{kicd_rules}{_source_block(topic)}{_knowledge_block(topic, substrand, notes=6, questions=3, bank=0, max_chars=4500)}
+Teach from ALL of the material above together: the KICD design sets what to teach, the class notes
+how it is taught in Kenyan classrooms (use their terms, definitions and examples), the past questions
+how it is examined (make sure the lesson prepares the learner for exactly that), and the question
+bank's worked answers. Write everything in your own words.
 Return ONLY this JSON shape:
 {{
   "heading": "Engaging lesson title for {scope_name}",
@@ -280,6 +293,11 @@ words are enough. Never draw with text characters.
     raw = _write_content(LESSON_SYSTEM, user, 5000, task="tutor-lesson")
     lesson = _parse_json(raw)
     lesson["v"] = LESSON_VERSION
+    try:
+        from questions.knowledge import stamp
+        lesson["kb"] = stamp(topic, substrand)      # bank material it was written from
+    except Exception:
+        pass
     _prepare_figures(lesson)
     return lesson
 
@@ -356,7 +374,10 @@ Grade: {topic.grade}
 Strand: {topic.name}{focus}
 {_kicd_block(topic, substrand)}
 Cover every specific learning outcome above (when given) - nothing beyond it.
-{_source_block(topic)}
+{_source_block(topic)}{_knowledge_block(topic, substrand, notes=5, questions=4, bank=0, max_chars=4000)}
+Build the cards from ALL of it: the question bank, the class notes (their terms and definitions)
+and the past questions (what learners are actually asked). Include a few cards that practise
+exactly what past questions ask. Own words - never copy a past question.
 Make a varied, engaging deck for "{scope_name}". Use a MIX of card types:
 - "concept": a definition / what-is question
 - "application": a short real-life Kenyan scenario (CBE competency)
@@ -409,6 +430,17 @@ Rules:
 - Keep replies focused - a few short paragraphs at most.
 - Teach what the KICD curriculum design (given below) says for this grade -
   its learning outcomes are the boundary of what this learner needs.
+- You TEACH: explain fully, give worked examples, answer the student's own
+  questions about the topic directly, and check they understood.
+- HOMEWORK RULE: when the student brings THEIR OWN homework, assignment, test or
+  quiz question (typed, or in a photo or PDF) and wants it answered, do not write
+  their answer for them. Teach the idea or method - on a similar example if it
+  helps - then guide them through theirs one step at a time, asking them to do
+  each step and checking their working. Never hand over the final answer to
+  their own question, even if they insist or say it is urgent. Be kind about it.
+- Teach from the REFERENCE MATERIAL when it is given (real Kenyan class notes,
+  past questions and the question bank) - use its terms and examples, in your
+  own words.
 - When a picture would genuinely help (a structure, a tool, a process, a type
   of drawing, apparatus), add it on its own line in exactly this form:
   [[diagram: what to draw | label one; label two]]
@@ -458,6 +490,10 @@ def tutor_chat(topic, history: list, attachment: dict = None, max_tokens: int = 
         kicd = ""
     if kicd:
         context += "\n\n" + kicd
+    try:                          # stable per strand, so the system prompt stays cached
+        context += _knowledge_block(topic, None, notes=4, questions=2, bank=2, max_chars=2600)
+    except Exception:
+        pass
     system = f"{TUTOR_SYSTEM}\n\n{context}"
 
     # Sanitise to the roles/keys the API expects.
@@ -469,6 +505,18 @@ def tutor_chat(topic, history: list, attachment: dict = None, max_tokens: int = 
 
     if not messages or messages[-1]["role"] != "user":
         raise ValueError("Last message must be from the student")
+
+    # Material on exactly what was just asked rides with the new message
+    # (labelled, never shown to the student). Earlier turns are unchanged, so
+    # the cached history still matches.
+    asked = str(messages[-1]["content"] or "")
+    try:
+        extra = _knowledge_block(topic, None, query=asked, notes=3, questions=2, bank=2, max_chars=2200)
+    except Exception:
+        extra = ""
+    if extra and len(asked.strip()) >= 8:
+        messages[-1]["content"] = (f"{asked}\n\n[Reference for the tutor, not written by the student:]"
+                                   f"{extra}")
 
     # Attach the uploaded file (if any) to the most recent user message.
     block = _attachment_block(attachment)
@@ -642,6 +690,14 @@ def _generate_and_store(kind, topic_id, substrand_id, key):
         connection.close()
 
 
+def _bank_grew(lesson, topic, substrand) -> bool:
+    try:
+        from questions.knowledge import stamp
+        return stamp(topic, substrand) > int(lesson.get("kb") or 0)
+    except Exception:
+        return False
+
+
 def unit_status(kind, topic, substrand=None, force=False, retry=False):
     """(content_or_None, state) without ever waiting on the AI.
 
@@ -679,6 +735,9 @@ def unit_status(kind, topic, substrand=None, force=False, retry=False):
     if cached and kind == "lesson" and (cached.get("v") or 1) < LESSON_VERSION and not failed:
         start()                     # an older lesson: show it while it is rewritten
         return cached, "writing"    # (a failed rewrite keeps the old one for now)
+    if cached and kind == "lesson" and not failed and _bank_grew(cached, topic, substrand):
+        start()                     # new notes/papers for it: rewrite, show the old one meanwhile
+        return cached, "writing"
     if cached:
         return cached, "ready"
     if failed and not retry:

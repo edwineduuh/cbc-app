@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Upload, RefreshCw, Archive, RotateCcw, Check, X, FileText, AlertTriangle } from "lucide-react";
+import { Upload, RefreshCw, Archive, RotateCcw, Check, X, FileText, AlertTriangle, Sparkles, Image as ImageIcon } from "lucide-react";
 import { fetchWithAuth } from "@/lib/api";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
@@ -47,7 +47,7 @@ export default function AdminPapersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [form, setForm] = useState({ grade: "", subject: "", source_kind: "auto" });
+  const [form, setForm] = useState({ grade: "", subject: "", source_kind: "auto", doc_kind: "auto" });
   const [files, setFiles] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [showRetired, setShowRetired] = useState(false);
@@ -95,6 +95,7 @@ export default function AdminPapersPage() {
       fd.append("grade", form.grade);
       fd.append("subject", form.subject);
       fd.append("source_kind", form.source_kind);
+      fd.append("doc_kind", form.doc_kind);
       for (const f of files) fd.append("files", f);
       const r = await fetchWithAuth(`${API}/admin/papers/`, { method: "POST", body: fd });
       const d = await r.json();
@@ -102,7 +103,7 @@ export default function AdminPapersPage() {
       const res = d.results || [];
       const q = res.filter((x) => x.outcome === "queued").length;
       const other = res.filter((x) => x.outcome !== "queued").map((x) => `${x.file_name}: ${x.error}`);
-      setNotice(`${q} paper${q === 1 ? "" : "s"} queued for learning.${other.length ? " " + other.join(" · ") : ""}`);
+      setNotice(`${q} file${q === 1 ? "" : "s"} queued for learning.${other.length ? " " + other.join(" · ") : ""}`);
       setFiles([]);
       if (fileRef.current) fileRef.current.value = "";
       load(true);
@@ -134,13 +135,14 @@ export default function AdminPapersPage() {
       <div className="mb-6">
         <h1 className="font-display text-4xl mb-1">Sample papers</h1>
         <p className="text-sm" style={C.muted}>
-          Upload real papers so the generator learns how papers at each grade are set: sections, item types, diagrams, marks and marking schemes.
-          Learning uses rules only, with no AI and no cost. KNEC papers keep only their structure, never their wording.
+          Upload past papers and notes. Together with the KICD designs and the question bank they are what every AI feature
+          learns from: the tutor, flash cards, hints, marking feedback, quizzes and teacher tools. Papers also teach how papers at each grade are set.
+          Reading the files uses rules only, with no AI and no cost. Students never see the files, only what is taught from them.
         </p>
       </div>
 
       <section className="rounded-2xl p-5 mb-6" style={C.card}>
-        <div className="grid gap-4 sm:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <Field label="Grade">
             <select className={input} style={C.field} value={form.grade}
               onChange={(e) => setForm((f) => ({ ...f, grade: e.target.value, subject: "" }))}>
@@ -154,6 +156,14 @@ export default function AdminPapersPage() {
               <option value="">{form.grade ? "Choose…" : "Pick a grade first"}</option>
               {subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
+          </Field>
+          <Field label="Type" hint="Auto tells notes from papers by their questions and marks.">
+            <div className="grid grid-cols-3 gap-1.5">
+              {[["auto", "Auto"], ["paper", "Paper"], ["notes", "Notes"]].map(([v, l]) => (
+                <button key={v} type="button" onClick={() => setForm((f) => ({ ...f, doc_kind: v }))}
+                  className="rounded-xl py-2.5 text-sm font-semibold" style={chip(form.doc_kind === v)}>{l}</button>
+              ))}
+            </div>
           </Field>
           <Field label="Source" hint="Auto reads the paper header (KNEC, KJSEA, KPSEA, KCSE).">
             <div className="grid grid-cols-3 gap-1.5">
@@ -174,7 +184,7 @@ export default function AdminPapersPage() {
           <button onClick={upload} disabled={uploading || !form.grade || !form.subject || !files.length}
             className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
             style={{ background: "#0E7490", color: "#fff" }}>
-            <Upload className="w-4 h-4" /> {uploading ? "Uploading…" : `Upload ${files.length || ""} ${files.length === 1 ? "paper" : "papers"}`}
+            <Upload className="w-4 h-4" /> {uploading ? "Uploading…" : `Upload ${files.length || ""} ${files.length === 1 ? "file" : "files"}`}
           </button>
           {meta && !meta.ocr_available && (
             <span className="flex items-center gap-1.5 text-xs" style={{ color: "#F5C76B" }}>
@@ -207,7 +217,7 @@ export default function AdminPapersPage() {
 
 function PaperList({ rows, loading, act }) {
   if (loading) return <div className="rounded-2xl p-6 text-sm" style={{ ...C.card, ...C.muted }}>Loading…</div>;
-  if (!rows.length) return <div className="rounded-2xl p-6 text-sm" style={{ ...C.card, ...C.muted }}>No papers yet. Upload the first one above.</div>;
+  if (!rows.length) return <div className="rounded-2xl p-6 text-sm" style={{ ...C.card, ...C.muted }}>Nothing uploaded yet. Upload the first paper or notes above.</div>;
   return (
     <ul className="rounded-2xl overflow-hidden" style={C.card}>
       {rows.map((r, i) => (
@@ -217,6 +227,9 @@ function PaperList({ rows, loading, act }) {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-semibold truncate max-w-full">{r.file_name}</span>
               <Pill style={STATUS_STYLE[r.status]}>{r.status_label}</Pill>
+              <Pill style={r.doc_kind === "notes" ? { color: "#C4B5FD", background: "rgba(167,139,250,0.14)" } : { color: "#A9B9CC", background: "rgba(169,185,204,0.12)" }}>
+                {r.doc_kind === "notes" ? "Notes" : "Paper"}{r.doc_kind_auto ? "" : " (set)"}
+              </Pill>
               <Pill style={r.source_kind === "knec" ? { color: "#9DB8FF", background: "rgba(120,150,255,0.12)" } : { color: "#A9B9CC", background: "rgba(169,185,204,0.12)" }}>
                 {r.source_kind === "knec" ? "KNEC" : "Own"}{r.kind_override ? " (set)" : ""}
               </Pill>
@@ -227,18 +240,40 @@ function PaperList({ rows, loading, act }) {
               Grade {r.grade ?? "?"} · {r.subject?.name || r.subject_name || "Unmapped"}
               {r.pages ? ` · ${r.pages} pp` : ""}{r.publisher ? ` · ${r.publisher}` : ""}
             </p>
-            {r.status === "learned" && (
+            {r.status === "learned" && r.doc_kind === "notes" && (
               <p className="text-xs mt-1" style={{ color: "#7F93AB" }}>
+                {r.knowledge?.notes ?? 0} passages in the knowledge bank
+                {r.knowledge?.notes ? ` · ${r.knowledge.notes - (r.knowledge.unmatched || 0)} filed under a sub-strand` : ""}
+                {r.figures ? ` · ${r.figures} diagrams pulled out` : ""}
+              </p>
+            )}
+            {r.status === "learned" && r.doc_kind !== "notes" && (
+              <p className="text-xs mt-1" style={{ color: "#7F93AB" }}>
+                {r.knowledge?.questions ? `${r.knowledge.questions} questions in the knowledge bank · ` : ""}
+                {r.figures ? `${r.figures} diagrams pulled out · ` : ""}
                 {r.items ?? 0} items · {r.total_marks ?? "?"} marks · {r.time || "time not stated"}
                 {r.sections?.length ? ` · ${r.sections.map((s) => `${s.name} (${s.count})`).join(", ")}` : ""}
                 {Object.keys(r.item_types || {}).length ? ` · ${Object.entries(r.item_types).map(([k, v]) => `${TYPE_LABEL[k] || k} ${v}`).join(", ")}` : ""}
                 {r.diagrams?.items ? ` · ${r.diagrams.items} diagram items` : ""}
               </p>
             )}
+            {r.status === "learned" && r.knowledge?.garbled > 0 && (
+              <p className="text-xs mt-1" style={{ color: "#F5C76B" }}>
+                {r.knowledge.garbled} passage{r.knowledge.garbled === 1 ? "" : "s"} look garbled (a scan or maths symbols) and are left out. A typed copy fixes this.
+              </p>
+            )}
             {r.error && <p className="text-xs mt-1" style={{ color: r.status === "failed" ? "#F7A1A7" : "#F5C76B" }}>{r.error}</p>}
           </div>
           <div className="flex gap-2 flex-wrap">
             {r.status !== "queued" && r.status !== "reading" && (
+              <select aria-label="Type" value={r.doc_kind_auto ? "auto" : r.doc_kind} onChange={(e) => act(r, "kind", { doc_kind: e.target.value })}
+                className="rounded-lg px-2 py-1.5 text-xs" style={C.field}>
+                <option value="auto">Auto ({r.doc_kind === "notes" ? "notes" : "paper"})</option>
+                <option value="paper">Paper</option>
+                <option value="notes">Notes</option>
+              </select>
+            )}
+            {r.status !== "queued" && r.status !== "reading" && r.doc_kind !== "notes" && (
               <select aria-label="Source" value={r.kind_override ? r.source_kind : "auto"} onChange={(e) => act(r, "kind", { source_kind: e.target.value })}
                 className="rounded-lg px-2 py-1.5 text-xs" style={C.field}>
                 <option value="auto">Auto ({r.source_kind === "knec" ? "KNEC" : "own"})</option>
@@ -282,8 +317,14 @@ function Coverage({ coverage }) {
               {grades.map((g) => {
                 const c = cell(g, a);
                 return (
-                  <td key={g} className="px-3 py-2.5 text-center" title={c ? `${c.learned} learned of ${c.total} uploaded, ${c.knec} KNEC` : ""}>
-                    {c ? <span style={{ color: c.learned ? "#5EE6C1" : "#F5C76B" }}>{c.learned}{c.total > c.learned ? <span style={C.muted}> / {c.total}</span> : ""}</span> : <span style={{ color: "#3A4E66" }}>–</span>}
+                  <td key={g} className="px-3 py-2.5 text-center"
+                    title={c ? `${c.learned} papers and ${c.notes} notes learned of ${c.total} uploaded. Knowledge bank: ${c.passages} note passages, ${c.questions} past questions (${c.with_scheme} with marking points), ${c.filed} filed under a sub-strand.` : ""}>
+                    {c ? (
+                      <span className="inline-flex flex-col items-center leading-tight">
+                        <span style={{ color: c.learned || c.notes ? "#5EE6C1" : "#F5C76B" }}>{c.learned}<span style={C.muted}> · </span>{c.notes}</span>
+                        <span className="text-[10px]" style={{ color: "#7F93AB" }}>{c.passages + c.questions} in bank</span>
+                      </span>
+                    ) : <span style={{ color: "#3A4E66" }}>{"\u2013"}</span>}
                   </td>
                 );
               })}
@@ -291,7 +332,70 @@ function Coverage({ coverage }) {
           ))}
         </tbody>
       </table>
-      <p className="text-xs px-4 py-3" style={{ color: "#7F93AB" }}>Papers learned per grade and learning area (learned / uploaded). Retired papers are not counted.</p>
+      <p className="text-xs px-4 py-3" style={{ color: "#7F93AB" }}>Papers · notes learned per grade and learning area, and how many passages and past questions are in the knowledge bank. Hover a cell for details. Retired files are not counted. An empty cell means the AI features have only the KICD design and the question bank to go on there.</p>
+    </div>
+  );
+}
+
+const SCHEME_LABEL = {
+  official: "Scheme: official", checked: "Scheme: teacher-checked", draft: "Scheme: AI draft", none: "No marking scheme",
+};
+const SCHEME_STYLE = {
+  official: { color: "#5EE6C1", background: "rgba(32,184,166,0.12)" },
+  checked: { color: "#5EE6C1", background: "rgba(32,184,166,0.12)" },
+  draft: { color: "#C4B5FD", background: "rgba(167,139,250,0.14)" },
+  none: { color: "#F5C76B", background: "rgba(245,199,107,0.12)" },
+};
+
+// Diagram thumbnails need the login token, so they are fetched and shown as blob URLs.
+function FigureThumb({ id, selected, onClick }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    let alive = true;
+    let made = "";
+    fetchWithAuth(`${API}/admin/papers/figures/${id}/image/`)
+      .then((r) => (r.ok ? r.blob() : null))
+      .then((b) => {
+        if (b && alive) {
+          made = URL.createObjectURL(b);
+          setUrl(made);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [id]);
+  return (
+    <button type="button" onClick={onClick} className="rounded-lg overflow-hidden flex items-center justify-center w-24 h-24 shrink-0"
+      style={{ background: "#fff", border: selected ? "3px solid #20B8A6" : "1px solid #24384F" }}>
+      {url ? <img src={url} alt="Diagram from the paper" className="max-w-full max-h-full object-contain" /> : <ImageIcon className="w-5 h-5" style={{ color: "#7F93AB" }} />}
+    </button>
+  );
+}
+
+function FigurePicker({ paperId, value, onChange }) {
+  const [figs, setFigs] = useState(null);
+  useEffect(() => {
+    fetchWithAuth(`${API}/admin/papers/${paperId}/figures/`).then((r) => r.json())
+      .then((d) => setFigs(d.results || [])).catch(() => setFigs([]));
+  }, [paperId]);
+  if (figs === null) return null;
+  if (!figs.length) {
+    return <p className="text-xs mt-2" style={{ color: "#7F93AB" }}>No diagrams could be pulled out of this file. Add the image to the question after approving.</p>;
+  }
+  return (
+    <div className="mt-3">
+      <span className="block text-xs font-semibold uppercase tracking-wide mb-1.5" style={C.muted}>Diagram for this question</span>
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {figs.map((f) => (
+          <div key={f.id} className="flex flex-col items-center gap-1">
+            <FigureThumb id={f.id} selected={value === f.id} onClick={() => onChange(value === f.id ? null : f.id)} />
+            <span className="text-[10px]" style={{ color: "#7F93AB" }}>{f.page ? `page ${f.page}` : "diagram"}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -329,6 +433,23 @@ function ReviewQueue({ onChange }) {
   }, [items, subs]);
 
   const edit = (id, k, v) => setEdits((e) => ({ ...e, [id]: { ...e[id], [k]: v } }));
+  const [drafting, setDrafting] = useState(null);
+
+  const draftScheme = async (c) => {
+    setErr("");
+    setDrafting(c.id);
+    try {
+      const r = await fetchWithAuth(`${API}/admin/papers/candidates/${c.id}/draft-scheme/`, { method: "POST", body: "{}" });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || "Couldn't draft a scheme.");
+      setItems((xs) => xs.map((x) => (x.id === c.id ? d : x)));
+      setEdits((m) => ({ ...m, [c.id]: { ...m[c.id], correct_answer: undefined } }));
+    } catch (e) {
+      setErr(`Q${c.number}: ${e.message}`);
+    } finally {
+      setDrafting(null);
+    }
+  };
 
   const decide = async (c, action) => {
     setErr("");
@@ -337,6 +458,7 @@ function ReviewQueue({ onChange }) {
       substrand_id: e.substrand_id ?? c.substrand?.id,
       question_text: e.question_text ?? c.question_text,
       correct_answer: e.correct_answer ?? (c.qtype === "mcq" ? c.correct_answer : c.scheme),
+      ...(e.figure_id ? { figure_id: e.figure_id } : {}),
     } : {};
     const r = await fetchWithAuth(`${API}/admin/papers/candidates/${c.id}/${action}/`, { method: "POST", body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
@@ -365,7 +487,8 @@ function ReviewQueue({ onChange }) {
                 <span className="font-semibold" style={{ color: "#F5F7FA" }}>Q{c.number}</span>
                 <span>· {c.paper.file_name || c.paper.title} · Grade {c.paper.grade} {c.paper.subject}</span>
                 <Pill style={{ color: "#A9B9CC", background: "rgba(169,185,204,0.12)" }}>{c.qtype === "mcq" ? "MCQ" : "Structured"} · {c.marks} mk</Pill>
-                {c.needs_figure && <Pill style={{ color: "#F5C76B", background: "rgba(245,199,107,0.12)" }}>Needs its figure: add the image after approving</Pill>}
+                {c.needs_figure && <Pill style={{ color: "#F5C76B", background: "rgba(245,199,107,0.12)" }}>Needs its figure: pick it below</Pill>}
+                {c.qtype !== "mcq" && <Pill style={SCHEME_STYLE[c.scheme_status] || SCHEME_STYLE.none}>{SCHEME_LABEL[c.scheme_status] || SCHEME_LABEL.none}</Pill>}
               </div>
               <textarea value={e.question_text ?? c.question_text} onChange={(ev) => edit(c.id, "question_text", ev.target.value)}
                 rows={Math.min(8, Math.max(2, Math.ceil((c.question_text || "").length / 90)))} className={`${input} mb-2`} style={C.field} />
@@ -381,10 +504,20 @@ function ReviewQueue({ onChange }) {
                 </div>
               )}
               {c.qtype !== "mcq" && (
-                <Field label="Answer / marking scheme">
+                <Field label="Answer / marking scheme"
+                  hint={c.scheme_status === "draft" ? "AI draft from the KICD design and your notes. Read and correct it before approving; it then counts as teacher-checked." : ""}>
                   <textarea value={e.correct_answer ?? c.scheme} onChange={(ev) => edit(c.id, "correct_answer", ev.target.value)}
-                    rows={3} className={input} style={C.field} placeholder="No scheme found in the paper. Type the expected answer." />
+                    rows={3} className={input} style={C.field} placeholder="No scheme found in the paper. Type the expected answer, or draft one." />
                 </Field>
+              )}
+              {c.qtype !== "mcq" && !(e.correct_answer ?? c.scheme) && (
+                <button onClick={() => draftScheme(c)} disabled={drafting === c.id}
+                  className="mt-2 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50" style={C.btn}>
+                  <Sparkles className="w-3.5 h-3.5" /> {drafting === c.id ? "Drafting…" : "Draft a marking scheme"}
+                </button>
+              )}
+              {c.needs_figure && (
+                <FigurePicker paperId={c.paper.id} value={e.figure_id} onChange={(id) => edit(c.id, "figure_id", id)} />
               )}
               <div className="flex flex-col sm:flex-row gap-2 mt-3">
                 <select value={e.substrand_id ?? c.substrand?.id ?? ""} onChange={(ev) => edit(c.id, "substrand_id", ev.target.value ? Number(ev.target.value) : null)}

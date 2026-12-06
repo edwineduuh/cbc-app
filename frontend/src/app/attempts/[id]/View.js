@@ -1445,6 +1445,7 @@ export default function AttemptResultsPage() {
                 value: `${results.total_marks_awarded ?? 0} / ${results.total_max_marks ?? 0}`,
               },
               timeTaken ? { label: "Time", value: `${timeTaken} min` } : null,
+              results.xp_earned > 0 ? { label: "XP earned", value: `+${results.xp_earned}` } : null,
             ]
               .filter(Boolean)
               .map(({ label, value }) => (

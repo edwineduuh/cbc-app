@@ -41,7 +41,10 @@ export default function PrivacyPage() {
           <li>to take payments, send receipts and unlock what you paid for;</li>
           <li>to send messages you need, such as email confirmation, password resets and payment confirmations;</li>
           <li>to keep StadiSpace safe, stop fraud and fix problems;</li>
-          <li>to improve questions and marking, using results that are combined and not tied to a named person.</li>
+          <li>to improve questions and marking, using results that are combined and not tied to a named person.
+            For example, we count how many learners get a question right and which wrong answers are common, so hints
+            and feedback can target common mistakes. These counts never include names;</li>
+          <li>to build your own revision cards from questions you got wrong, which only you see.</li>
         </ul>
         <p>
           We do <strong>not</strong> sell personal information, and we do not show adverts or use advertising trackers.

@@ -614,6 +614,17 @@ def build_prompt(substrands, *, count=10, description="", mcq_ratio=None,
     real_papers = guidance_for(topic.grade, subject)
     if real_papers:
         examples = f"{examples}\n\n{real_papers}"
+    # What is actually taught and examined on these sub-strands - class notes,
+    # past-paper questions with their marking points (knowledge.py).
+    from questions.knowledge import context_for
+    ref, _ = context_for(
+        subject=subject, grade=topic.grade, substrand=subs[0] if len(subs) == 1 else None, topic=topic,
+        query=" ".join(f"{s.name} {' '.join(str(o) for o in (s.learning_outcomes or []))}" for s in subs),
+        notes=4, questions=5, bank=0, max_chars=4500)
+    if ref:
+        examples = (f"{examples}\n\n{ref}\nUse the notes for accurate content and the past questions "
+                    "for how this content is examined and how marks are earned. Every question you "
+                    "write must be NEW - never reuse or lightly reword a past question.")
 
     return f"""Write an assessment for:
 
