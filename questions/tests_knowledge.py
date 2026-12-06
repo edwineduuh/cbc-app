@@ -161,6 +161,34 @@ class BankFromUploads(Fixture):
             self.api.get("/api/admin/papers/")
         again.assert_not_called()
 
+    def test_backfill_reads_one_file_at_a_time_and_only_once(self):
+        from questions import paper_style
+        self.upload(OWN_TEXT, doc_kind="paper")
+        self.upload(NOTES_TEXT, doc_kind="notes")
+        for ex in PaperExemplar.objects.all():
+            p = ex.profile
+            p["_meta"].pop("knowledge")
+            PaperExemplar.objects.filter(pk=ex.pk).update(profile=p)
+        with mock.patch("questions.paper_style.index_only") as run:   # a slow read, still going
+            self.assertEqual(paper_style.backfill_knowledge(), 1)
+            self.assertEqual(paper_style.backfill_knowledge(), 0)    # waits: one is being read
+            self.assertEqual(run.call_count, 1)
+        claimed = [e for e in PaperExemplar.objects.all() if "adding_since" in (e.profile["_meta"].get("knowledge") or {})]
+        self.assertEqual(len(claimed), 1)
+        # Cut off by a restart: tried once more after 30 minutes, then left alone.
+        old = (timezone.now() - timedelta(hours=1)).isoformat()
+        for tries, expected in ((1, 1), (2, 0)):
+            ex = claimed[0]
+            ex.refresh_from_db()
+            ex.profile["_meta"]["knowledge"] = {"adding_since": old, "tries": tries}
+            PaperExemplar.objects.filter(pk=ex.pk).update(profile=ex.profile)
+            other = PaperExemplar.objects.exclude(pk=ex.pk).get()
+            op = other.profile
+            op["_meta"]["knowledge"] = {"notes": 1}                     # the other one is done
+            PaperExemplar.objects.filter(pk=other.pk).update(profile=op)
+            with mock.patch("questions.paper_style.index_only") as run:
+                self.assertEqual(paper_style.backfill_knowledge(), expected)
+
 
 class Splitting(TestCase):
     def test_garbled_text_is_flagged(self):

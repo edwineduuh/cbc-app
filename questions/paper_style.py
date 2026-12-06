@@ -1208,10 +1208,11 @@ _MIN_FIG_PX = 120
 _CAPTION = re.compile(r"^(fig(ure)?\.?|diagram|map|chart|graph|picture|mchoro|ramani|picha)\b", re.I)
 
 
-def _pdf_figures(path) -> list[tuple[int, bytes, str, int, int]]:
+def _pdf_figures(path, scans=False) -> list[tuple[int, bytes, str, int, int]]:
     """(page, bytes, ext, w, h) for every diagram printed on a typed page, read
-    straight out of the PDF - no AI. Scanned pages: the area above each
-    "Figure / Diagram" caption is cropped when OCR is available."""
+    straight out of the PDF - no AI. Scanned pages (scans=True only): the area
+    above each "Figure / Diagram" caption is cropped, which needs a second OCR
+    pass - too heavy for the web server, so it is off there."""
     import fitz
     out, seen = [], set()
     doc = fitz.open(str(path))
@@ -1239,7 +1240,7 @@ def _pdf_figures(path) -> list[tuple[int, bytes, str, int, int]]:
                         continue
                     seen.add(hsh)
                     out.append((pno, data, info.get("ext") or "png", w, h))
-            elif tesseract_available():
+            elif scans and tesseract_available():
                 out += _scan_figures(page, pno, seen)
             if len(out) >= MAX_FIGURES:
                 break
@@ -1321,7 +1322,7 @@ def _docx_figures(path) -> list:
     return out[:MAX_FIGURES]
 
 
-def extract_figures(ex, path) -> int:
+def extract_figures(ex, path, scans=False) -> int:
     """Store the diagrams in an uploaded file as KnowledgeFigures (replacing
     earlier ones). Never raises."""
     from django.core.files.base import ContentFile
@@ -1329,7 +1330,7 @@ def extract_figures(ex, path) -> int:
     from questions.models import KnowledgeFigure
     try:
         suf = Path(path).suffix.lower()
-        figs = _pdf_figures(path) if suf == ".pdf" else _docx_figures(path) if suf == ".docx" else []
+        figs = _pdf_figures(path, scans) if suf == ".pdf" else _docx_figures(path) if suf == ".docx" else []
         for f in ex.figures.all():
             try:
                 f.image.delete(save=False)
@@ -1413,27 +1414,55 @@ def revive_stale() -> int:
     for pk in stale:
         PaperExemplar.objects.filter(pk=pk).update(status=PaperExemplar.QUEUED, updated_at=timezone.now())
         start_processing(pk)
-    backfill_knowledge(limit=3)
+    if not stale:                            # one heavy read at a time
+        backfill_knowledge(limit=1)
     return len(stale)
 
 
-_backfilling = set()
-
-
-def backfill_knowledge(limit=3) -> int:
+def backfill_knowledge(limit=1) -> int:
     """Files learned before the knowledge bank existed: add their passages and
     questions to the bank, a few per admin page load. Index only - the file's
     status, profile and review queue are left exactly as they are."""
+    from datetime import timedelta
+
+    from django.db import transaction
+    from django.utils import timezone
+
     from questions.models import PaperExemplar
-    todo = []
+    todo, waiting = [], []
+    recent = (timezone.now() - timedelta(minutes=30)).isoformat()
+    def tries_left(kb):
+        """None = never tried. A read cut off by a restart is tried once more after 30 min."""
+        if kb is None:
+            return 2
+        if isinstance(kb, dict) and "adding_since" in kb and kb["adding_since"] <= recent:
+            return 2 - kb.get("tries", 1)
+        return 0
+
     for pk, profile in (PaperExemplar.objects.filter(status=PaperExemplar.LEARNED, retired=False)
                         .exclude(file="").exclude(file__isnull=True).values_list("pk", "profile")):
-        if pk not in _backfilling and "knowledge" not in ((profile or {}).get("_meta") or {}):
-            todo.append(pk)
-            if len(todo) >= limit:
-                break
+        kb = ((profile or {}).get("_meta") or {}).get("knowledge")
+        if isinstance(kb, dict) and "adding_since" in kb and kb["adding_since"] > recent:
+            return 0                        # one is being read right now: wait for it
+        if tries_left(kb) > 0:
+            waiting.append(pk)
+    for pk in waiting:
+        # Claim it in the database first, so the other server processes (and
+        # later page loads) never read the same file again - a scan is slow.
+        with transaction.atomic():
+            ex = PaperExemplar.objects.select_for_update().filter(pk=pk).first()
+            kb = (((ex.profile or {}).get("_meta") or {}).get("knowledge")) if ex else 0
+            if not ex or tries_left(kb) <= 0:
+                continue
+            profile = ex.profile or {}
+            profile.setdefault("_meta", {})["knowledge"] = {
+                "adding_since": timezone.now().isoformat(),
+                "tries": (kb.get("tries", 1) + 1) if isinstance(kb, dict) else 1}
+            PaperExemplar.objects.filter(pk=pk).update(profile=profile)
+        todo.append(pk)
+        if len(todo) >= limit:
+            break
     for pk in todo:
-        _backfilling.add(pk)
         _run_background(index_only, pk)
     return len(todo)
 
@@ -1453,8 +1482,11 @@ def index_only(exemplar_id) -> None:
         tmp = Path(tempfile.mkdtemp(prefix="paper-"))
         path = tmp / f"paper{suffix}"
         path.write_bytes(read_file(ex.file))
+        # Typed text only: a scan was already OCR'd once at upload, and OCR is
+        # too heavy to repeat on the web server in the background.
         res = learn_file(path, grade=ex.grade, subject=ex.subject, area=ex.subject_name,
-                         source_kind=ex.source_kind if ex.kind_override else None, doc_kind=ex.doc_kind)
+                         source_kind=ex.source_kind if ex.kind_override else None, doc_kind=ex.doc_kind,
+                         ocr=False)
         counts = {"notes": 0, "questions": 0, "unmatched": 0, "garbled": 0}
         if res.get("status") == PaperExemplar.LEARNED:
             text = (res.get("text") or "") + (("\n\nMARKING SCHEME\n" + res["scheme_text"]) if res.get("scheme_text") else "")
@@ -1467,7 +1499,7 @@ def index_only(exemplar_id) -> None:
         PaperExemplar.objects.filter(pk=ex.pk).update(profile=profile)
     except Exception:
         logger.exception("knowledge backfill failed for exemplar %s", exemplar_id)
-        try:                                 # don't retry on every page load; "Read again" still works
+        try:                                 # recorded, so it isn't retried on every page load
             ex = PaperExemplar.objects.filter(pk=exemplar_id).first()
             if ex is not None:
                 profile = ex.profile or {}
@@ -1477,7 +1509,6 @@ def index_only(exemplar_id) -> None:
         except Exception:
             pass
     finally:
-        _backfilling.discard(exemplar_id)
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)
 
