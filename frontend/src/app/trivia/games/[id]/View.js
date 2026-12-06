@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useRouteParams } from "@/lib/routeParams";
 import Link from "next/link";
 import { MotionConfig } from "framer-motion";
 import { Loader2 } from "lucide-react";
@@ -9,7 +9,7 @@ import Results from "@/components/trivia/Results";
 import { triviaApi } from "@/components/trivia/shared";
 
 export default function GameReview() {
-  const { id } = useParams();
+  const { id } = useRouteParams("/trivia/games/:id");
   const [res, setRes] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => { triviaApi(`games/${id}/`).then(setRes).catch((e) => setError(e.message)); }, [id]);

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useRouteParams } from "@/lib/routeParams";
 import Link from "next/link";
 import { fetchWithAuth } from "@/lib/api";
 import MathText from "@/components/MathText.js";
@@ -267,7 +268,7 @@ function AnswerLines({ marks, blank = false }) {
 }
 
 export default function LibraryItemPage() {
-  const { id } = useParams();
+  const { id } = useRouteParams("/facilitator/library/:id");
   const router = useRouter();
 
   const [item, setItem] = useState(null);

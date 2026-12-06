@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useRouteParams } from "@/lib/routeParams";
 import Link from "next/link";
 import { ArrowLeft, Check, X, RotateCcw, Pencil, Sparkles, AlertTriangle, RefreshCw } from "lucide-react";
 import { fetchWithAuth } from "@/lib/api";
@@ -209,7 +209,7 @@ function QuestionCard({ q, onChange }) {
 }
 
 export default function ReviewPage() {
-  const { id } = useParams();
+  const { id } = useRouteParams("/admin/library/:id/review");
   const [data, setData] = useState(null);
   const [tab, setTab] = useState("flagged");
   const [error, setError] = useState("");

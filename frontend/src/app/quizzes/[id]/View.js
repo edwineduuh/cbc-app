@@ -1,9 +1,9 @@
 "use client";
 import { fetchWithAuth } from "@/lib/api";
-import { use } from "react";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useRouteParams } from "@/lib/routeParams";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import {
@@ -1914,8 +1914,8 @@ function ResumePrompt({ draft, total, onContinue, onRestart }) {
 }
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
-export default function QuizTakePage({ params }) {
-  const resolvedParams = use(params);
+export default function QuizTakePage() {
+  const resolvedParams = useRouteParams("/quizzes/:id");
   const quizId = resolvedParams.id;
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();

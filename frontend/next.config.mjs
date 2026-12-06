@@ -12,6 +12,26 @@ const nextConfig = {
       },
     ],
   },
+  // Pages with an ID in the address are served from one prebuilt shell per
+  // kind (app/shell/*), so Cloudflare answers them from cache instead of
+  // rendering each visit on the worker (free plan: 10 ms CPU per request).
+  // The browser keeps the real address; the page reads the ID from it with
+  // useRouteParams (lib/routeParams.js). IDs are numbers, so /quizzes/create
+  // and the like are never caught.
+  async rewrites() {
+    const id = ":id(\\d+)";
+    return [
+      { source: `/quizzes/${id}`, destination: "/shell/quiz" },
+      { source: `/quizzes/${id}/edit`, destination: "/shell/quiz-edit" },
+      { source: `/attempts/${id}`, destination: "/shell/attempt" },
+      { source: `/trivia/games/${id}`, destination: "/shell/trivia-game" },
+      { source: `/facilitator/library/${id}`, destination: "/shell/library-item" },
+      { source: `/admin/quizzes/${id}/edit`, destination: "/shell/admin-quiz-edit" },
+      { source: `/admin/quizzes/${id}/preview`, destination: "/shell/admin-quiz-preview" },
+      { source: `/admin/quizzes/${id}/results`, destination: "/shell/admin-quiz-results" },
+      { source: `/admin/library/${id}/review`, destination: "/shell/admin-library-review" },
+    ];
+  },
   // Security headers (safe set — no CSP yet; CSP is added separately once tested
   // against Cloudinary, Google Fonts, the API and IntaSend so it can't break
   // the app or checkout).

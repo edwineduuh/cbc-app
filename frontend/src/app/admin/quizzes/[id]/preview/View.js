@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useRouteParams } from "@/lib/routeParams";
 import { useAuth } from "@/contexts/AuthContext";
 import { motion } from "framer-motion";
 import Card from "@/components/ui/Card";
@@ -17,7 +18,7 @@ const API =
 const ALLOWED_ROLES = ["teacher", "admin", "superadmin", "school_admin"];
 
 export default function QuizPreviewPage() {
-  const params = useParams();
+  const params = useRouteParams("/admin/quizzes/:id/preview");
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 

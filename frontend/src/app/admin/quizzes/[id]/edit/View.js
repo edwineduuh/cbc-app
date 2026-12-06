@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useRouteParams } from "@/lib/routeParams";
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -57,7 +58,7 @@ function Toast({ toast, onClose }) {
 }
 
 export default function EditQuizPage() {
-  const params = useParams();
+  const params = useRouteParams("/admin/quizzes/:id/edit");
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
 

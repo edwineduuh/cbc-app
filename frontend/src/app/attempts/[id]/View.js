@@ -1,7 +1,8 @@
 "use client";
 import { fetchWithAuth } from "@/lib/api";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
+import { useRouteParams } from "@/lib/routeParams";
 import { useAuth } from "@/contexts/AuthContext";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -770,7 +771,7 @@ function ReportCard({
 }
 
 export default function AttemptResultsPage() {
-  const params = useParams();
+  const params = useRouteParams("/attempts/:id");
   const router = useRouter();
   const { user } = useAuth();
   const reportCardRef = useRef(null);
