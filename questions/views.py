@@ -460,7 +460,7 @@ class QuizListView(generics.ListAPIView):
     permission_classes = [AllowAny]
 
     def get_queryset(self):
-        queryset = Quiz.objects.filter(is_active=True)
+        queryset = Quiz.objects.filter(is_active=True).select_related('subject', 'topic')
 
         subject_id = self.request.query_params.get('subject')
         if subject_id:

@@ -12,9 +12,26 @@ const API =
 
 const QUIZ_TYPE_TABS = [
   { id: "all", label: "All" },
-  { id: "topical", label: "Strand quizzes" },
+  { id: "strand", label: "Strand quizzes" },
+  { id: "mixed", label: "Mixed exercises" },
   { id: "exam", label: "Integrated assessments" },
 ];
+
+const KIND_STYLE = {
+  strand: { label: "Strand quiz", bg: "rgba(32,184,166,0.14)", color: "#20B8A6" },
+  mixed: { label: "Mixed exercise", bg: "rgba(245,166,35,0.16)", color: "#F5A623" },
+  exam: { label: "Integrated assessment", bg: "rgba(155,140,255,0.16)", color: "#B4A9FF" },
+};
+const KIND_ORDER = { strand: 0, mixed: 1, exam: 2 };
+
+// Older API responses have no "kind": fall back to the stored type.
+const kindOf = (q) => q.kind || (q.quiz_type === "exam" ? "exam" : "strand");
+const norm = (s) => (s || "").trim().toLowerCase();
+// A quiz is in a strand when any of its questions is - matched by id, or by
+// name for questions filed under the same strand of another grade.
+const inStrand = (q, strand) =>
+  (q.strands || []).some((s) => s.id === strand.id || norm(s.name) === norm(strand.name)) ||
+  q.topic === strand.id;
 
 const WHATSAPP_NUMBER = "254717946924";
 
@@ -139,14 +156,15 @@ function QuizzesContent() {
       .finally(() => setLoadingQuizzes(false));
   }, [grade, subjectId]);
 
-  const filteredQuizzes = quizzes.filter((q) => {
-    const typeMatch =
-      selectedTab === "all" ||
-      (selectedTab === "topical" && q.quiz_type === "topical") ||
-      (selectedTab === "exam" && q.quiz_type === "exam");
-    const strandMatch = !selectedStrand || q.topic === selectedStrand.id;
-    return typeMatch && strandMatch;
-  });
+  const ofTab = quizzes.filter((q) => selectedTab === "all" || kindOf(q) === selectedTab);
+  const countFor = (strand) => ofTab.filter((q) => inStrand(q, strand)).length;
+  // A strand shows its own quizzes first, then the mixed exercises and
+  // assessments that include it.
+  const filteredQuizzes = ofTab
+    .filter((q) => !selectedStrand || inStrand(q, selectedStrand))
+    .map((q, i) => ({ q, i }))
+    .sort((a, b) => (selectedStrand ? KIND_ORDER[kindOf(a.q)] - KIND_ORDER[kindOf(b.q)] : 0) || a.i - b.i)
+    .map(({ q }) => q);
 
   const handleQuizClick = (quiz) => {
     if (loadingQuizId) return;
@@ -196,7 +214,7 @@ function QuizzesContent() {
           {/* Tabs */}
           <div style={{ display: "flex", gap: 6, marginBottom: 14, paddingBottom: 14, borderBottom: "1px solid var(--border)", overflowX: "auto" }}>
             {QUIZ_TYPE_TABS.map((tab) => (
-              <button key={tab.id} onClick={() => { setSelectedTab(tab.id); setSelectedStrand(null); }}
+              <button key={tab.id} onClick={() => setSelectedTab(tab.id)}
                 style={{
                   padding: "6px 14px", borderRadius: 20, whiteSpace: "nowrap", border: "none",
                   background: selectedTab === tab.id ? "#0E7490" : "var(--bg-secondary)",
@@ -209,7 +227,7 @@ function QuizzesContent() {
           </div>
 
           {/* Strand chips */}
-          {selectedTab !== "exam" && strands.length > 0 && (
+          {strands.length > 0 && (
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
               <button onClick={() => setSelectedStrand(null)}
                 style={{
@@ -231,6 +249,7 @@ function QuizzesContent() {
                     fontWeight: selectedStrand?.id === strand.id ? 700 : 400,
                   }}>
                   {strand.name}
+                  <span style={{ marginLeft: 5, opacity: 0.6 }}>{countFor(strand)}</span>
                 </button>
               ))}
             </div>
@@ -274,7 +293,8 @@ function QuizzesContent() {
                 const attempt = attempts[quiz.id];
                 const draft = draftFor(quiz);
                 const score = attempt ? Math.round(attempt.score) : null;
-                const isExam = quiz.quiz_type === "exam";
+                const kind = KIND_STYLE[kindOf(quiz)];
+                const covers = (quiz.strands || []).map((s) => s.name).filter((n, i, a) => n && a.indexOf(n) === i);
                 const scoreColor = score >= 75 ? "#1d8f57" : score >= 50 ? "#d4900a" : "#c0334a";
 
                 const isThisLoading = loadingQuizId === quiz.id;
@@ -297,12 +317,16 @@ function QuizzesContent() {
                         <span style={{ fontSize: 14, fontWeight: 600, color: "var(--text)" }}>{quiz.title}</span>
                         <span style={{
                           fontSize: 11, padding: "2px 8px", borderRadius: 20,
-                          background: isExam ? "rgba(155,140,255,0.16)" : "rgba(32,184,166,0.14)",
-                          color: isExam ? "#B4A9FF" : "#20B8A6", fontWeight: 600,
+                          background: kind.bg, color: kind.color, fontWeight: 600,
                         }}>
-                          {isExam ? "Integrated assessment" : "Strand quiz"}
+                          {kind.label}
                         </span>
                       </div>
+                      {covers.length > 0 && (
+                        <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 4 }}>
+                          {covers.length === 1 ? covers[0] : `Covers: ${covers.slice(0, 4).join(", ")}${covers.length > 4 ? "…" : ""}`}
+                        </div>
+                      )}
                       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                         <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
                           {quiz.total_questions || 0} questions

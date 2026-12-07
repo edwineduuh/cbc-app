@@ -1,3 +1,5 @@
+import re
+
 from rest_framework import serializers
 from .models import (
     Subject, Topic, Substrand, Question, Quiz, Attempt, QuestionSet,
@@ -403,18 +405,31 @@ class QuizListSerializer(serializers.ModelSerializer):
     topic_name      = serializers.CharField(source='topic.name', read_only=True, allow_null=True)
     total_questions = serializers.IntegerField(source='questions.count', read_only=True)
     attempt_status  = serializers.SerializerMethodField()
+    strands         = serializers.SerializerMethodField()
+    kind            = serializers.SerializerMethodField()
 
     class Meta:
         model  = Quiz
         fields = [
             'id', 'title', 'description', 'subject', 'subject_name',
-            'topic_name', 'grade', 'total_questions',
+            'topic', 'topic_name', 'grade', 'total_questions',
             'duration_minutes', 'passing_score', 'is_active',
             'owner_type', 'available_to_teachers',
             'attempt_status', 'quiz_type',
             'term', 'set_number', 'created_at',
+            'strands', 'kind',
         ]
-    
+
+    def get_strands(self, obj):
+        """The strands this quiz covers, from its own questions (most questions
+        first): [{"id", "name", "count"}]. Nobody has to tag quizzes by hand."""
+        return quiz_strands(obj)
+
+    def get_kind(self, obj):
+        """'exam' (CAT, exam, assessment... by title or type), 'mixed' (several
+        strands) or 'strand' (one strand)."""
+        return quiz_kind(obj, quiz_strands(obj))
+
     def get_attempt_status(self, obj):
         request = self.context.get('request')
         
@@ -441,6 +456,31 @@ class QuizListSerializer(serializers.ModelSerializer):
             'total_questions': obj.questions.count(),
             'completed_at': latest_attempt.completed_at,
         }
+
+
+_EXAM_TITLE = re.compile(
+    r"\b(cat|cats|exam|exams|examination|assessment|opener|mid[\s-]?term|end[\s-]?(?:of[\s-]?)?term|"
+    r"mock|paper|kpsea|kjsea|kcse|joint|evaluation)\b", re.I)
+
+
+def quiz_strands(quiz):
+    cached = getattr(quiz, "_strands_cache", None)
+    if cached is not None:
+        return cached
+    from collections import Counter
+    rows = Counter(quiz.questions.exclude(topic=None).values_list("topic_id", "topic__name"))
+    out = [{"id": tid, "name": name, "count": n} for (tid, name), n in rows.most_common()]
+    if quiz.topic_id and all(s["id"] != quiz.topic_id for s in out):
+        out.insert(0, {"id": quiz.topic_id, "name": quiz.topic.name, "count": 0})
+    quiz._strands_cache = out
+    return out
+
+
+def quiz_kind(quiz, strands):
+    if quiz.quiz_type == "exam" or _EXAM_TITLE.search(quiz.title or ""):
+        return "exam"
+    names = {(s["name"] or "").strip().lower() for s in strands}
+    return "mixed" if len(names) > 1 else "strand"
 
 
 def set_quiz_questions(quiz, questions):
