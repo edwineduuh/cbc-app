@@ -506,7 +506,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v24"  # bump to bust stale cached results (v24: fair spelling, point form, Gemini thinks)
+GRADER_VERSION = "v25"  # bump to bust stale cached results (v25: parts in point form too)
 
 
 def _question_content_version(question) -> str:
@@ -3864,6 +3864,8 @@ def _grade_multipart(question, student_answer, working_image=None) -> dict:
         part_obj = parts_by_id.get(part_id)
         if part_obj is not None:
             result = _ensure_lost_marks_reason(result, _PartProxy(part_obj), str(raw_answer or ""), sw)
+            if part_obj.question_type != "math":
+                result = {**result, "feedback": _as_points(result.get("feedback", ""))}
         total_marks += result["marks_awarded"]
         total_max   += result["max_marks"]
 
@@ -3941,7 +3943,8 @@ def _augment_feedback(question, result: dict) -> dict:
             result[_k] = _scrub_machinery(result.get(_k, ""))
 
     # Point form, never one long paragraph (maths working keeps its layout).
-    if getattr(question, "question_type", "") != "math":
+    # Multi-part results are formatted part by part in _grade_multipart.
+    if getattr(question, "question_type", "") != "math" and not result.get("part_results"):
         result["feedback"] = _as_points(result.get("feedback", ""))
 
     if not (result.get("personalized_message") or "").strip():
