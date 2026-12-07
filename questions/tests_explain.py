@@ -103,6 +103,17 @@ class ChoiceExplanations(TestCase):
         self.assertEqual(r["feedback"], "An even layer washed off flat land is sheet erosion.")
         self.assertIn("take the learner FURTHER", seen[0])            # taught as a RIGHT answer
 
+    def test_feedback_is_in_point_form(self):
+        f = ai_grading._as_points
+        self.assertEqual(f("Partially correct. You named blending. You left the descriptions blank."),
+                         "Partially correct.\n• You named blending.\n• You left the descriptions blank.")
+        self.assertEqual(f("Not quite. The correct answer is Option C: Cover crops.\nGabions stop gullies. "
+                           "Cover crops shield the soil, e.g. beans."),
+                         "Not quite. The correct answer is Option C: Cover crops.\n"
+                         "• Gabions stop gullies.\n• Cover crops shield the soil, e.g. beans.")
+        self.assertEqual(f("Correct! Well done."), "Correct!\nWell done.")      # one idea: no bullet
+        self.assertEqual(f("$$x = 2$$ so the answer is 4. Check it."), "$$x = 2$$ so the answer is 4. Check it.")
+
     def test_marker_gets_the_kicd_design(self):
         from questions.models import Substrand
         Substrand.objects.create(
