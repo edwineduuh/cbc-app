@@ -5,13 +5,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Loader2 } from "lucide-react";
+import { STUDENT_GRADES } from "@/lib/grades";
 
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
   "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
 // Grades with KICD designs and quizzes. Add 11 and 12 when their content lands.
-const GRADES = [4, 5, 6, 7, 8, 9, 10];
+const GRADES = STUDENT_GRADES;
 
 const MOTIVATIONAL_LINES = [
   "Every strand you complete brings you one step closer to mastery.",

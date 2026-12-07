@@ -179,3 +179,15 @@ class TriviaIsOneOfTheGames(TriviaBase):
         save_config({"arcade": {"disabled": ["trivia"]}})
         hub = self.c.get("/api/trivia/arcade/").json()
         self.assertNotIn("trivia", [g["key"] for g in hub["games"]])
+
+
+class TriviaModesThatCount(TriviaBase):
+    def test_daily_and_survival_count_category_does_not(self):
+        save_config({"arcade": {"targets": {"trivia": [300, 2000]}}})
+        _, last = self.play(mode="daily", right=True)
+        self.assertTrue(last["results"]["level_result"]["passed"])
+        _, last = self.play(mode="survival", right=True)      # runs out of questions -> /finish/ response
+        res = last.get("results", last)
+        self.assertIsNotNone(res["level_result"])
+        _, last = self.play(mode="category", right=True, category=self.sci.pk)
+        self.assertIsNone(last["results"]["level_result"])

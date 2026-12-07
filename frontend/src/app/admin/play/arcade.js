@@ -126,7 +126,7 @@ export function ArcadeGames({ goContent, only, openGame }) {
                     {g.content.live} live · {g.content.draft} drafts{g.content.low ? " · running low" : ""} →
                   </button>
                 )}
-                {g.trivia && <button onClick={() => goContent(g.key)} className="font-semibold" style={{ color: "#20B8A6" }}>{g.questions} published questions · Quick Play rounds climb the levels →</button>}
+                {g.trivia && <button onClick={() => goContent(g.key)} className="font-semibold" style={{ color: "#20B8A6" }}>{g.questions} published questions · Quick Play, Daily Challenge and Survival climb the levels →</button>}
                 {!g.content && !g.trivia && <span>Rounds are generated - never runs out</span>}
               </div>
             </div>

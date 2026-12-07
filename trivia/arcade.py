@@ -42,9 +42,10 @@ GAMES = {
     "closest-wins":   ("Closest Wins", 20000, 900),
 }
 # Trivia is one of the StadiPlay games too. It runs on its own engine (modes,
-# categories, the Daily Challenge); its Quick Play rounds climb the same levels.
+# categories, the Daily Challenge); Quick Play, the Daily Challenge and
+# Survival rounds climb the same levels.
 TRIVIA = "trivia"
-TRIVIA_LEVEL_MODES = ("quick",)
+TRIVIA_LEVEL_MODES = ("quick", "daily", "survival")
 XP_PER_POINTS = 100          # 1 XP for every 100 points
 XP_PER_PLAY_MAX = 60
 

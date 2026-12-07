@@ -8,7 +8,7 @@ const load = (fn) => dynamic(fn, { ssr: false, loading: () => <div className="h-
 
 export const GAMES = [
   { key: "trivia", name: "Trivia", emoji: "🧠", group: "Brain", tag: "Quick rounds, wild facts, a Daily Challenge.",
-    how: ["Answer before the clock runs out.", "Faster right answers score more.", "Quick Play rounds climb your Trivia level."],
+    how: ["Answer before the clock runs out.", "Faster right answers score more.", "Quick Play, Daily and Survival climb your Trivia level."],
     grad: ["#F59E0B", "#92400E"], href: "/trivia" },
   { key: "colour-clash", name: "Colour Clash", emoji: "🎨", group: "Speed", tag: "Tap the ink, not the word. Then the rule flips.",
     how: ["A colour word appears in a different ink.", "Follow the rule on top: INK or WORD.", "Wrong taps cost 2 seconds."],

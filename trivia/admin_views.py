@@ -719,7 +719,7 @@ def arcade_insights(request):
             "content": ({**counts.get(key, {}), "per_play": schema["rounds"],
                          "low": counts.get(key, {}).get("live", 0) < schema["rounds"] * 6} if schema else None),
         })
-    # Trivia: its Quick Play rounds climb the same ladder.
+    # Trivia: Quick Play, Daily and Survival rounds climb the same ladder.
     tg = TriviaGame.objects.filter(mode__in=arcade.TRIVIA_LEVEL_MODES, status=TriviaGame.FINISHED, finished_at__gte=week_ago)
     tscores = list(tg.values_list("score", flat=True))
     tprogs = list(ArcadeProgress.objects.filter(game=arcade.TRIVIA, season=season["key"]).values_list("cleared", flat=True))

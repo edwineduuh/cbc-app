@@ -9,6 +9,7 @@ import Toast from "@/components/ui/Toast";
 import { ArrowRight, Eye, EyeOff, CheckCircle } from "lucide-react";
 import { Suspense } from "react";
 import SocialLoginButtons, { OrDivider } from "@/components/SocialLoginButtons";
+import { STUDENT_GRADES } from "@/lib/grades";
 
 function RegisterPage() {
   const searchParams = useSearchParams();
@@ -319,7 +320,7 @@ function RegisterPage() {
                       className={inputCls("grade")}
                     >
                       <option value="">Select your grade</option>
-                      {[4, 5, 6, 7, 8, 9, 10].map((g) => (
+                      {STUDENT_GRADES.map((g) => (
                         <option key={g} value={g}>Grade {g}</option>
                       ))}
                     </select>

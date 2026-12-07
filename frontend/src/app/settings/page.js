@@ -5,6 +5,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { fetchWithAuth } from "@/lib/api";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
+import { STUDENT_GRADES } from "@/lib/grades";
 import {
   User,
   Lock,
@@ -297,7 +298,7 @@ function ProfileSection({ user, showToast }) {
             className="w-full px-4 py-3 border-2 border-gray-200 dark:border-slate-700 rounded-xl text-sm focus:border-teal-500 dark:focus:border-teal-400 focus:outline-none bg-gray-50 dark:bg-slate-700 dark:text-white focus:bg-white dark:focus:bg-slate-600 transition-all"
           >
             <option value="">Select grade</option>
-            {[4, 5, 6, 7, 8, 9, 10].map((g) => (
+            {STUDENT_GRADES.map((g) => (
               <option key={g} value={g}>
                 Grade {g}
               </option>

@@ -133,7 +133,7 @@ export default function TriviaHome() {
                 Play. Discover.<br /><span style={{ background: "linear-gradient(90deg,#20B8A6,#E8B65B)", WebkitBackgroundClip: "text", color: "transparent" }}>Challenge your brain.</span>
               </h1>
               <p className="text-sm sm:text-base mt-3 max-w-md" style={muted}>
-                Quick rounds, surprising facts and badges to collect. Every Quick Play round counts towards your Trivia level in StadiPlay.
+                Quick rounds, surprising facts and badges to collect. Quick Play, the Daily Challenge and Survival all count towards your Trivia level in StadiPlay.
               </p>
               <div className="flex flex-wrap items-center gap-3 mt-5">
                 <motion.button whileTap={{ scale: 0.96 }} whileHover={{ scale: 1.03 }} disabled={!quick?.available || going}

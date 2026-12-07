@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { notify } from "@/lib/notify";
+import { STUDENT_GRADES } from "@/lib/grades";
 
 // Question text may carry <b>/<br> tags: a short preview drops them.
 const plain = (s) => String(s || "").replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "");
@@ -248,7 +249,7 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
                 className="px-3 py-2 border rounded-lg text-sm"
               >
                 <option value="">All Grades</option>
-                {[4, 5, 6, 7, 8, 9, 10].map((g) => (
+                {STUDENT_GRADES.map((g) => (
                   <option key={g} value={g}>
                     Grade {g}
                   </option>
@@ -438,7 +439,7 @@ export default function ExamBuilder({ onSave, initialQuestions = [] }) {
                 className="px-3 py-2 border rounded-lg text-sm"
               >
                 <option value="">Grade *</option>
-                {[4, 5, 6, 7, 8, 9, 10].map((g) => (
+                {STUDENT_GRADES.map((g) => (
                   <option key={g} value={g}>
                     Grade {g}
                   </option>
