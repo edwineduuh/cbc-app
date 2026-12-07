@@ -33,6 +33,8 @@ CLOUDINARY_STORAGE = {
 # Now use environment variables
 ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY')
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
+# Tried when the main Gemini model is busy (503/429), before any other provider.
+GEMINI_SPARE_MODEL = os.environ.get('GEMINI_SPARE_MODEL', 'gemini-3.5-flash-lite')
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
 
 # ── Content generation (teacher tools) ────────────────────────────────────

@@ -596,12 +596,24 @@ def _gemini_chat(system, messages, max_tokens, route):
     started, err, tin, tout = time.time(), "", 0, 0
     try:
         client = genai.Client(api_key=settings.GEMINI_API_KEY)   # keep a reference: a dropped client closes
-        r = client.models.generate_content(
-            model=route.model, contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system, max_output_tokens=max_tokens,
-                # A learner is waiting: no hidden thinking eating the reply's budget.
-                thinking_config=types.ThinkingConfig(thinking_budget=-1 if route.thinking else 0)))
+        # A learner is waiting: no hidden thinking eating the reply's budget.
+        main_cfg = types.GenerateContentConfig(
+            system_instruction=system, max_output_tokens=max_tokens,
+            thinking_config=types.ThinkingConfig(thinking_budget=-1 if route.thinking else 0))
+        spare_cfg = types.GenerateContentConfig(system_instruction=system, max_output_tokens=max_tokens + 4000)
+        spare = getattr(settings, "GEMINI_SPARE_MODEL", "") or route.model
+        # Busy (503/429) clears in seconds: retry, then the spare Gemini model.
+        tries = [(route.model, 0), (route.model, 2), (spare, 0), (route.model, 3), (spare, 3)]
+        for i, (m, wait) in enumerate(tries):
+            time.sleep(wait)
+            try:
+                r = client.models.generate_content(
+                    model=m, contents=contents, config=main_cfg if m.startswith("gemini-2.5") else spare_cfg)
+                break
+            except Exception as busy_err:
+                if i == len(tries) - 1 or not any(
+                        s in str(busy_err) for s in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED")):
+                    raise
         text = (getattr(r, "text", "") or "").strip()
         um = getattr(r, "usage_metadata", None)
         tin = getattr(um, "prompt_token_count", 0) or 0 if um else 0

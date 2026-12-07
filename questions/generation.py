@@ -215,7 +215,26 @@ def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thin
     )
     contents = prompt if not images else [
         types.Part.from_bytes(data=im, mime_type=_image_mime(im)) for im in images] + [prompt]
-    r = client.models.generate_content(model=model, contents=contents, config=cfg)
+    # 'High demand' (503) and rate limits (429) clear in seconds: try again,
+    # then a second Gemini model (its own free quota), before any backup.
+    spare = getattr(settings, "GEMINI_SPARE_MODEL", "") or ""
+    tries = [(model, 0), (model, 2), (spare, 0), (model, 3), (spare, 3)] if spare and spare != model \
+        else [(model, 0), (model, 2), (model, 3), (model, 5)]
+    # Gemini 3.x models reject thinking_budget=0; they get their default thinking.
+    spare_cfg = types.GenerateContentConfig(
+        system_instruction=system or None, max_output_tokens=max_tokens + THINKING_HEADROOM, temperature=0.4,
+        response_mime_type="application/json" if want_json else "text/plain")
+    for i, (m, wait) in enumerate(tries):
+        time.sleep(wait)
+        try:
+            r = client.models.generate_content(model=m, contents=contents,
+                                               config=cfg if m.startswith("gemini-2.5") else spare_cfg)
+            break
+        except Exception as e:
+            busy = any(s in str(e) for s in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "overloaded"))
+            if not busy or i == len(tries) - 1:
+                raise
+            logger.warning("gemini %s busy (%s); trying %s", m, str(e)[:80], tries[i + 1][0])
     # Gemini returns an empty candidate when a safety filter trips. Treat that
     # as an error rather than silently producing nothing - the same failure
     # that got Gemini pulled from grading (commits 4bde1e35, 53b5cfbe).
