@@ -74,6 +74,19 @@ class ChoiceExplanations(TestCase):
         self.assertIn("The learner's answer: Leadership", teach)
         self.assertIn("actually means", teach)
 
+    def test_other_choices_in_point_form_only_when_backed(self):
+        def ai(prompt, *a, **k):
+            self.assertIn("THE OTHER CHOICES (B, C, D)", prompt)
+            return json.dumps({"explanation": "Shells were accepted by everyone.", "others": [
+                {"option": "B", "why": "Goods were still useful in other places.", "from": "teacher"},
+                {"option": "C", "why": "A guess with no source.", "from": ""},
+                {"option": "D", "why": "Languages did not stop trade.", "from": "reference"}]})
+        with mock.patch.object(ai_grading, "_call_ai", side_effect=ai):
+            r = ai_grading.grade_answer(self.q, "A")
+        self.assertIn("The other choices:\n• B) Goods were useless elsewhere: Goods were still useful", r["feedback"])
+        self.assertIn("• D) Different languages: Languages did not stop trade.", r["feedback"])
+        self.assertNotIn("guess", r["feedback"])
+
     def test_marker_gets_the_kicd_design(self):
         from questions.models import Substrand
         Substrand.objects.create(

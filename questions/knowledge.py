@@ -240,9 +240,12 @@ def substrand_terms(substrand=None, topic=None) -> set:
 
 
 def search(*, subject, grade, terms: set, substrand=None, topic=None, kinds=None, limit=6,
-           exclude_ids=()) -> list:
+           exclude_ids=(), focus: set = frozenset()) -> list:
     """Best chunks for these terms in one grade and learning area. A chunk
-    filed under the wanted sub-strand (or strand) gets a head start."""
+    filed under the wanted sub-strand (or strand) gets a head start. Words of
+    the question itself (focus) count three times the strand's words, so a
+    splash-erosion question finds the splash-erosion passage, not just any
+    passage from the same strand."""
     from questions.models import KnowledgeChunk, PaperExemplar
 
     if subject is None:
@@ -262,7 +265,7 @@ def search(*, subject, grade, terms: set, substrand=None, topic=None, kinds=None
         scored = []
         for pk, toks, sid, tid in rows:
             have = set((toks or "").split())
-            s = len(terms & have)
+            s = len(terms & have) + 2 * len(focus & have)
             if want_sub and sid == want_sub:
                 s += 4
             elif want_topic and tid == want_topic:
@@ -343,18 +346,19 @@ def _context_for(*, subject, grade, substrand, topic, query, notes, questions, b
                  max_chars, include_answers):
     from questions.models import KnowledgeChunk
 
-    terms = tokens(query) | substrand_terms(substrand, topic)
+    focus = tokens(query)
+    terms = focus | substrand_terms(substrand, topic)
     used, parts = [], []
     if notes:
         got = search(subject=subject, grade=grade, terms=terms, substrand=substrand, topic=topic,
-                     kinds=[KnowledgeChunk.NOTE], limit=notes)
+                     kinds=[KnowledgeChunk.NOTE], limit=notes, focus=focus)
         if got:
             used += [c.pk for c in got]
             parts.append("CLASS NOTES:\n" + "\n".join(
                 f"- {('(' + c.heading + ') ') if c.heading else ''}{c.text[:700]}" for c in got))
     if questions:
         got = search(subject=subject, grade=grade, terms=terms, substrand=substrand, topic=topic,
-                     kinds=[KnowledgeChunk.QUESTION], limit=questions)
+                     kinds=[KnowledgeChunk.QUESTION], limit=questions, focus=focus)
         if got:
             used += [c.pk for c in got]
             lines = []
