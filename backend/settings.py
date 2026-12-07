@@ -51,6 +51,7 @@ DEEPSEEK_API_KEY = os.environ.get('DEEPSEEK_API_KEY')
 # today's models; AI_PROFILE=deepseek applies the benchmarked routes.
 AI_PROFILE = os.environ.get('AI_PROFILE', '')
 AI_TUTOR_PILOT = os.environ.get('AI_TUTOR_PILOT', 'false').lower() == 'true'
+AI_FALLBACK = os.environ.get('AI_FALLBACK', '')   # e.g. deepseek:deepseek-flash - backup for every service
 AI_ROUTE_OVERRIDES = {s: os.environ.get(f'AI_ROUTE_{s.upper()}', '') for s in (
     'scheme', 'lesson_plan', 'assessment', 'pdf', 'marking', 'marking_kiswahili', 'tutor',
     'tutor_lessons', 'vision')}

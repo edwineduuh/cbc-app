@@ -124,8 +124,10 @@ def route_for(service: str) -> Route | None:
 
 
 def fallback_for(service: str, used: Route | None) -> Route | None:
-    """A different, working route to retry on (None if there is none)."""
-    fb = usable(FALLBACK.get(service))
+    """A different, working route to retry on (None if there is none).
+    AI_FALLBACK=deepseek:deepseek-flash makes that the backup for every
+    service (e.g. while OpenAI, the usual backup, has no credit)."""
+    fb = usable(parse(getattr(settings, "AI_FALLBACK", "")) or FALLBACK.get(service))
     if used and fb == used and used.provider == "openai":
         fb = OFF_OPENAI
     return fb if fb and fb != used else None

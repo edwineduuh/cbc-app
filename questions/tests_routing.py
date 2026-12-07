@@ -222,6 +222,24 @@ class Marking(TestCase):
                                                  kiswahili=True), "ok")
         self.assertEqual(seen["images"][0][:4], b"\x89PNG")
 
+    @override_settings(AI_FALLBACK="deepseek:deepseek-flash",
+                       AI_ROUTE_OVERRIDES={"marking": "gemini:gemini-2.5-flash"})
+    def test_deepseek_backs_up_gemini_when_set(self):
+        from questions import ai_grading
+        seen = []
+
+        def gemini(*a, **k):
+            seen.append("gemini")
+            raise RuntimeError("daily limit")
+
+        def ds(system, prompt, model, max_tokens, want_json, images=None, **kw):
+            seen.append("deepseek")
+            return "marked by deepseek", 1, 1
+        with mock.patch.dict(generation._PROVIDERS, {"gemini": gemini, "deepseek": ds}):
+            self.assertEqual(ai_grading._call_with_fallback("p", None, 400, ai_routing.route_for("marking"),
+                                                            "marking"), "marked by deepseek")
+        self.assertEqual(seen, ["gemini", "deepseek"])
+
     @override_settings(AI_ROUTE_OVERRIDES={"marking": "deepseek:deepseek-flash",
                                            "vision": "gemini:gemini-2.5-flash"})
     def test_photo_goes_to_gemini(self):
