@@ -192,6 +192,18 @@ class BankFromUploads(Fixture):
 
 class ScanReading(TestCase):
     """What OCR does to a two-column CamScanner paper, and how it is repaired."""
+
+    def test_options_two_per_line_and_scan_punctuation(self):
+        from questions.paper_style import _options, _stem
+        block = ("7. An adult male cattle is called?\nA.Cow B. Ram ~\nC. Nanny D. Bull\n"
+                 "3 0f4 AGRICULTURE 6")
+        self.assertEqual(_options(block), {"A": "Cow", "B": "Ram", "C": "Nanny", "D": "Bull"})
+        self.assertEqual(_stem(block), "An adult male cattle is called?")
+        self.assertEqual(_options("2. Which method?\nA, Steaming\nB. Roasting\nC. Baking\nD. Boiling"),
+                         {"A": "Steaming", "B": "Roasting", "C": "Baking", "D": "Boiling"})
+        self.assertEqual(_options("19. Called:\nA. Shading B. Mulching\n_ C. Intercropping D. Cover cropping")["C"],
+                         "Intercropping")
+        self.assertEqual(_options("Name a place. Accra is in Ghana."), {})
     OCR = ("1. Which food can be preserved by salting?\nA. Millet\nB. Oranges\nC. Wheat\nD. Meat\n"
            "_2. Jane prepared the food below.\nA. Steaming\nB. Roasting\nC. Baking\nD. Boiling\n"
            ". Joshua wants to build strong bones and teeth.\nA. Honey\nB. Yoghurt\nC. Milk\nD. Omena\n"

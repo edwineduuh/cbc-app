@@ -565,18 +565,36 @@ def _parts(block: str) -> list[dict]:
     return out
 
 
+# Where the options start: a line opening with "A." / "(A)" / "A," (scans turn
+# dots into commas), maybe after OCR crumbs like "_" or "|".
+_OPTIONS_START = re.compile(r"(?m)^[\s_|\-–—.]*\(?A\s*[.,):]")
+# One option marker anywhere on a line: "A. Gas B. Solid", "A.Cow", "(C) 16".
+_OPT_MARK = re.compile(r"(?:^|(?<=\s))[_|\-–—]?\s*\(?([A-D])\s*[.,):](?=\s*\S)")
+
+
 def _options(block: str) -> dict:
+    """The A-D choices, however a scan laid them out: one per line, two per
+    line ('A. Gas B. Solid'), or all four on one line."""
+    start = _OPTIONS_START.search(block)
+    if not start:
+        return {}
+    tail = block[start.start():]
+    marks = [m for m in _OPT_MARK.finditer(tail)]
+    seq, want = [], "ABCD"
+    for m in marks:                         # keep markers in A, B, C, D order only
+        if len(seq) < 4 and m.group(1) == want[len(seq)]:
+            seq.append(m)
+    if len(seq) < 2:
+        return {}
     opts = {}
-    for ln in block.splitlines():
-        m = _OPTION_LINE.match(ln)
-        if m and m.group(1) not in opts:
-            opts[m.group(1)] = re.sub(r"^\s*\(?[A-D]\s*[.):]\s*", "", ln).strip()
-    if len(opts) < 3:
-        # All four on one line: "A. 12  B. 14  C. 16  D. 18"
-        for ln in block.splitlines():
-            found = re.findall(r"(?:^|\s)\(?([A-D])[.)]\s+(.+?)(?=\s+\(?[A-D][.)]\s|$)", ln)
-            if len({k for k, _ in found}) >= 3 and found[0][0] == "A":
-                return {k: v.strip() for k, v in found}
+    for k, m in enumerate(seq):
+        end = seq[k + 1].start() if k + 1 < len(seq) else len(tail)
+        text = tail[m.end():end]
+        if k + 1 == len(seq):               # the last option ends with its line (page footers follow)
+            text = text.strip().split("\n", 1)[0]
+        text = re.sub(r"\s+", " ", text).strip(" .,;:|_~'’-")
+        if text:
+            opts[m.group(1)] = text
     return opts
 
 
@@ -587,9 +605,9 @@ def _stem(block: str) -> str:
     m = _PART.search(t)
     if m:
         cut = min(cut, m.start())
-    for ln in re.finditer(r"(?m)^\s*\(?[A-D]\s*[.):]\s*\S", t):
+    ln = _OPTIONS_START.search(t)
+    if ln:
         cut = min(cut, ln.start())
-        break
     return t[:cut].strip()
 
 
