@@ -182,6 +182,26 @@ _VERDICT = re.compile(r"^\s*(?:✓\s*)?(Correct!?|Partially correct\.?|Not quite
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'(‘“])")
 
 
+_ADDR_WORDS = (r"(?:(?:my\s+)?(?:dear\s+)?(?:student|learner|pupil|champ)s?|my\s+(?:dear\s+)?friend|"
+               r"(?:mpendwa|mwanafunzi|rafiki|mwanangu)(?:\s+(?:wangu|mpendwa|mzuri|hodari|mpendwa\s+wangu))+|"
+               r"mpendwa|mwanangu)")
+_GREETING = re.compile(r"(^|(?<=[.!?]\s)|(?<=[•\-]\s))(?:hey|hi|hello|habari|jambo)\b[^,.!:\n]{0,25}[,.!:]\s*",
+                       re.I | re.M)
+_ADDR_START = re.compile(r"(^|(?<=[.!?]\s)|(?<=[•\-]\s))" + _ADDR_WORDS + r"\s*[,:!\-–]\s*(\w?)", re.I | re.M)
+_ADDR_MID = re.compile(r",\s*" + _ADDR_WORDS + r"\s*(?=[,.!?;:]|$)", re.I | re.M)
+
+
+def _no_address(text: str) -> str:
+    """Drop greetings and forms of address ("Mwanafunzi wangu,", "my dear
+    student", "Mpendwa wangu") wherever they appear: the feedback and hints
+    just teach."""
+    if not text:
+        return text
+    text = _GREETING.sub(r"\1", text)
+    text = _ADDR_START.sub(lambda m: m.group(1) + m.group(2).upper(), text)
+    return _ADDR_MID.sub("", text)
+
+
 def _is_maths(question) -> bool:
     """A maths question of any type (a math item, or an MCQ in a maths subject)."""
     if getattr(question, "question_type", "") == "math":
@@ -515,7 +535,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v28"  # bump to bust stale cached results (v28: maths MCQs show working only)
+GRADER_VERSION = "v29"  # bump to bust stale cached results (v29: no "Mwanafunzi wangu" / greetings)
 
 
 def _question_content_version(question) -> str:
@@ -1060,6 +1080,7 @@ def _call_gemini_inner(
 _FAIR_READING = """
 
 READ THE STUDENT FAIRLY (these override any stricter rule above):
+- NO GREETINGS OR FORMS OF ADDRESS anywhere: never "my student", "dear learner", "my friend" - just teach.
 - SPELLING: if a misspelt word clearly means the right word IN THIS QUESTION, award the mark and give the correct
   spelling in the feedback (e.g. 'continous' -> continuous; 'Think continous' for a line type -> thin continuous;
   'refree' -> referee). Withhold the mark only when the spelling makes the answer unclear or it could mean a
@@ -1074,6 +1095,8 @@ READ THE STUDENT FAIRLY (these override any stricter rule above):
 _FAIR_READING_SW = """
 
 MSOME MWANAFUNZI KWA HAKI (sheria hizi zinashinda sheria kali zaidi hapo juu):
+- USITUMIE salamu wala maneno ya kumwita mwanafunzi popote: kamwe "Mwanafunzi wangu", "Mpendwa wangu",
+  "Rafiki yangu" - fundisha moja kwa moja.
 - TAHAJIA: neno lililokosewa tahajia likieleweka wazi kuwa ndilo neno sahihi KATIKA SWALI HILI, mpe alama na
   umpe tahajia sahihi katika maoni. Nyima alama tu tahajia ikifanya jibu lisieleweke au liweze kumaanisha jibu jingine.
 - MAANA KULIKO MANENO: jibu fupi lenye wazo sahihi linapata alama hata bila maneno kamili ya jibu linalotarajiwa.
@@ -2263,6 +2286,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
                "Andika sentensi 3 hadi 4 kama mwalimu bora: (1) eleza jibu lake LINAMAANISHA nini hasa; "
                "(2) kwa nini halijibu swali HILI; (3) jibu sahihi linamaanisha nini na kwa nini ndilo linalofaa.")
             + " Tumia maelezo ya mwalimu tu - usibuni kanuni za sarufi. Kiswahili sanifu, rahisi. "
+              "Usitumie salamu wala 'Mwanafunzi wangu'/'Mpendwa wangu' - fundisha moja kwa moja. "
               "Usianze kwa 'Sahihi' au 'Si sahihi'.\n\nJSON: {\"explanation\": \"...\"}")
     else:
         source = (f"TEACHER'S EXPLANATION (your source of facts; do NOT copy it word for word):\n{teacher}\n\n"
@@ -4141,6 +4165,16 @@ def grade_answer(
     if not parts and not _is_maths(question):
         result["feedback"] = _add_spelling(result.get("feedback", ""), student_answer, _key_text(question),
                                            _is_kiswahili(question))
+
+    # No "Mwanafunzi wangu" / "my student" anywhere - every type, every part.
+    for _k in ("feedback", "study_tip", "personalized_message"):
+        if isinstance(result.get(_k), str):
+            result[_k] = _no_address(result[_k])
+    for _p in result.get("part_results") or []:
+        if isinstance(_p, dict):
+            for _k in ("feedback", "study_tip"):
+                if isinstance(_p.get(_k), str):
+                    _p[_k] = _no_address(_p[_k])
 
     # Cache the result (persistent, shared across workers) - but never a
     # result the marker couldn't decide, or it would stick for everyone.

@@ -23,9 +23,23 @@ logger = logging.getLogger("generation")
 HINT_VERSION = "1"
 MAX_HINTS_PER_HOUR = 80          # per student - generous, stops scripted abuse
 
-SYSTEM = ("You are a warm Kenyan CBC teacher. You write ONE hint for a quiz question that "
+SYSTEM = ("You are a Kenyan CBC teacher. You write ONE hint for a quiz question that "
           "nudges the learner toward the idea without ever giving the answer. "
           "Respond with VALID JSON ONLY.")
+
+# Openers like "Mpendwa wangu," / "My dear student," - the hint is just the hint.
+_GREETING = re.compile(r"^\s*(?:hey|hi|hello|habari|jambo|sasa)\b[^,.!:]{0,25}[,.!:]\s*", re.I)
+_ADDRESS = re.compile(
+    r"^\s*(?:(?:my\s+)?(?:dear\s+)?(?:student|learner|friend|pupil|champ)s?|"
+    r"(?:mpendwa|mwanafunzi|rafiki|mwanangu)(?:\s+(?:wangu|mpendwa|mzuri|hodari))*)\s*[,.!:-]\s*",
+    re.I)
+
+
+def _clean(hint: str) -> str:
+    from questions.ai_grading import _no_address
+    hint = _no_address(_ADDRESS.sub("", _GREETING.sub("", hint))).strip()
+    hint = hint[:1].upper() + hint[1:]
+    return re.sub(r"!+$", ".", hint)
 
 
 def content_version(q) -> str:
@@ -160,6 +174,8 @@ Write ONE hint. Rules:
   do not rule options in or out by letter.
 - If students commonly go wrong here, aim the hint at that misunderstanding.
 - Never mention marks, marking schemes, KNEC or past papers.
+- Start straight with the hint: no greeting, no "my student", "dear learner", "Mpendwa wangu",
+  "Mwanafunzi" or any other way of addressing the learner, no cheering, no exclamation marks.
 - {lang}
 
 Return JSON: {{"hint": "..."}}"""
@@ -184,7 +200,7 @@ def _write(q) -> tuple[str, list, str]:
     for _ in range(2):
         try:
             raw = tutor._write_content(SYSTEM, _prompt(q, ref, kicd[:1800], mistakes, reason), 400, task="hint")
-            hint = re.sub(r"\s+", " ", str(tutor._parse_json(raw).get("hint") or "")).strip()
+            hint = _clean(re.sub(r"\s+", " ", str(tutor._parse_json(raw).get("hint") or "")).strip())
         except Exception as e:
             logger.warning("hint for Q%s failed: %s", q.pk, e)
             break
@@ -203,7 +219,7 @@ def hint_for(q) -> str:
     ver = content_version(q)
     stored = QuestionHint.objects.filter(question=q).first()
     if stored and stored.content_version == ver and not leaks(stored.text, q):
-        return stored.text
+        return _clean(stored.text)
     text, used, model = _write(q)
     if model == "fallback":
         return text                         # not stored: a real hint is tried next time

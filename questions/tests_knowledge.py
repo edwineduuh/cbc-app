@@ -8,7 +8,7 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -446,3 +446,14 @@ class FeaturesReadTheBank(QuestionBase):
         self.assertIn("HOMEWORK RULE", seen["system"])
         self.assertIn("insoluble solid", seen["system"])
         self.assertIn("Reference for the tutor, not written by the student", seen["last"])
+
+
+class HintHasNoGreeting(SimpleTestCase):
+    def test_openers_are_removed(self):
+        from questions.hints import _clean
+        self.assertEqual(_clean("Mpendwa wangu, kumbuka kubadilisha viambishi vyote!"),
+                         "Kumbuka kubadilisha viambishi vyote.")
+        self.assertEqual(_clean("My dear student, look at the units."), "Look at the units.")
+        self.assertEqual(_clean("Hello learner! Think about speed."), "Think about speed.")
+        self.assertEqual(_clean("Mwanafunzi, soma swali tena."), "Soma swali tena.")
+        self.assertEqual(_clean("Think about what a student needs."), "Think about what a student needs.")

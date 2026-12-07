@@ -26,3 +26,16 @@ class ShortNumeric(SimpleTestCase):
         self.assertTrue(_short_numeric_correct(q("x = 7"), "7"))
         self.assertTrue(_short_numeric_correct(q("Ksh 1,200"), "1200"))
         self.assertTrue(_short_numeric_correct(q("18 m"), "18m"))
+
+
+class NoAddress(SimpleTestCase):
+    def test_forms_of_address_are_removed_anywhere(self):
+        from questions.ai_grading import _no_address
+        self.assertEqual(_no_address("• Mwanafunzi wangu, jibu lako la chaguo A linamaanisha X."),
+                         "• Jibu lako la chaguo A linamaanisha X.")
+        self.assertEqual(_no_address("Jibu si sahihi. Mpendwa wangu, kumbuka ngeli."),
+                         "Jibu si sahihi. Kumbuka ngeli.")
+        self.assertEqual(_no_address("Good try, my student. Look again."), "Good try. Look again.")
+        self.assertEqual(_no_address("Hello learner! Think about speed."), "Think about speed.")
+        self.assertEqual(_no_address("Mwanafunzi alisoma kitabu."), "Mwanafunzi alisoma kitabu.")
+        self.assertEqual(_no_address("The learner, a girl, ran."), "The learner, a girl, ran.")
