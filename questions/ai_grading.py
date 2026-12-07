@@ -1948,7 +1948,10 @@ def _call_explainer(prompt: str, max_tokens: int, kiswahili: bool = False) -> st
     route), retried once on the routing fallback. Raises if nothing answered."""
     from questions import ai_routing
     service = _marking_service(kiswahili)
-    route = (_marking_route(service) if kiswahili
+    # An AI_ROUTE_MARKING setting moves explanations with marking (e.g. off
+    # OpenAI while its credit is topped up).
+    moved = (getattr(settings, "AI_ROUTE_OVERRIDES", {}) or {}).get("marking")
+    route = (_marking_route(service) if kiswahili or moved
              else ai_routing.Route(EXPLANATION_PROVIDER, EXPLANATION_MODEL))
     return _call_with_fallback(prompt, None, max_tokens, route, service, task="explanation").strip()
 
