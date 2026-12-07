@@ -192,13 +192,83 @@ def _ocr_langs() -> str:
     return "+".join(l for l in ("eng", "swa") if l in have) or "eng"
 
 
-def _ocr_image(img) -> str:
+def _ocr_image(img, psm=None) -> str:
     import pytesseract
     try:
-        return pytesseract.image_to_string(img, lang=_ocr_langs()) or ""
+        return pytesseract.image_to_string(img, lang=_ocr_langs(),
+                                           config=f"--psm {psm}" if psm else "") or ""
     except Exception as e:
         logger.warning("paper_style OCR failed: %s", e)
         return ""
+
+
+def _gutter(img):
+    """x of the blank strip between two printed columns, or None for one column.
+    Looks in the middle of the page for the widest strip with (almost) no ink
+    and cuts down its centre, so no question number on either side is cut."""
+    w, h = img.size
+    px = img.load()
+    y0, y1 = int(h * 0.18), int(h * 0.95)
+    ys = range(y0, y1, 4)
+    xs = range(int(w * 0.33), int(w * 0.67))
+    ink = [sum(1 for y in ys if px[x, y] < 110) for x in xs]
+    # Scan grain leaves a little ink everywhere; a gap has far less than text.
+    limit = max(2, 0.3 * sorted(ink)[len(ink) // 2])
+    band, best = None, None
+    for x, dark in zip(xs, ink):
+        clear = dark <= limit
+        if clear:
+            band = (band[0], x) if band else (x, x)
+            if best is None or band[1] - band[0] > best[1] - best[0]:
+                best = band
+        else:
+            band = None
+    if best and best[1] - best[0] >= w * 0.006:
+        return (best[0] + best[1]) // 2
+    return None
+
+
+def _ocr_page(page) -> str:
+    """OCR one scanned page. Two-column papers are read one column at a time;
+    read whole, tesseract mixes the columns' lines and drops question numbers."""
+    import fitz
+    from PIL import Image
+    pix = page.get_pixmap(dpi=300, colorspace=fitz.csGRAY)
+    img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
+    del pix
+    return _ocr_columns(img)
+
+
+def _ocr_columns(img) -> str:
+    x = _gutter(img)
+    if x is None:
+        return _ocr_image(img)
+    return _ocr_image(img.crop((0, 0, x, img.height)), psm=4) + "\n" + \
+        _ocr_image(img.crop((x, 0, img.width, img.height)), psm=4)
+
+
+_OCR_JUNK_NUM = re.compile(r"^[\s_|‘’'`~\-—–.,:;•·]+(?=\d{1,2}\s*[.,)])")
+_OCR_COMMA_NUM = re.compile(r"^(\s*\d{1,2}),(\s)")
+
+
+def fix_ocr_text(text: str) -> str:
+    """Repair what OCR does to question numbers: '_5.' -> '5.', '19, Which' ->
+    '19. Which', and a number alone on its line joined to the line after it."""
+    lines = text.splitlines()
+    out = []
+    k = 0
+    while k < len(lines):
+        ln = _OCR_COMMA_NUM.sub(r"\1.\2", _OCR_JUNK_NUM.sub("", lines[k]))
+        m = re.match(r"^\s*(\d{1,2})\s*[.,)]?\s*$", ln)
+        if m:
+            nxt = next((j for j in range(k + 1, min(k + 3, len(lines))) if lines[j].strip()), None)
+            if nxt is not None and re.match(r"^\s*[A-Z]", lines[nxt]):
+                out.append(f"{m.group(1)}. {lines[nxt].strip()}")
+                k = nxt + 1
+                continue
+        out.append(ln)
+        k += 1
+    return "\n".join(out)
 
 
 def _figure_count(page) -> int:
@@ -232,10 +302,7 @@ def extract_pdf(path, *, ocr=True) -> dict:
         scanned.append(i)
         texts[i] = ""
         if use_ocr:
-            from PIL import Image
-            pix = page.get_pixmap(dpi=220, colorspace=fitz.csGRAY)
-            img = Image.frombytes("L", (pix.width, pix.height), pix.samples)
-            t = _ocr_image(img)
+            t = fix_ocr_text(_ocr_page(page))
             if len(t.strip()) >= _SCAN_CHARS:
                 texts[i], ocred = t, ocred + 1
     pages = len(doc)
@@ -261,7 +328,7 @@ def extract_image(path, *, ocr=True) -> dict:
     if ocr and tesseract_available():
         from PIL import Image
         with Image.open(str(path)) as im:
-            text = _ocr_image(im.convert("L"))
+            text = fix_ocr_text(_ocr_columns(im.convert("L")))
         ocred = 1 if text.strip() else 0
     return {"pages_text": [text], "pages": 1, "scanned_pages": 1, "ocr_pages": ocred, "figures": 0}
 
@@ -365,13 +432,30 @@ def split_scheme(text: str) -> tuple[str, str]:
     return text, ""
 
 
+_LOST_NUM = re.compile(r"^\s*[.,•·\-–_|]\s*([A-Z][a-z].*)$")
+_LAST_OPTION = re.compile(r"(?:^|\s)\(?[CD]\s*[.):]\s*\S")
+
+
 def _numbered_runs(lines: list[str]) -> list[list[tuple[int, int, str]]]:
-    """Runs of sequentially numbered lines: [(line index, number, rest)]."""
+    """Runs of sequentially numbered lines: [(line index, number, rest)].
+    Scans lose a number now and then, so a run may skip up to 3 numbers, and
+    a line like '. The following...' straight after a question's last option
+    is taken as the question whose number was lost."""
     runs: list[list] = []
+    guessed: set[int] = set()                         # line indexes whose number was inferred
+    prev = ""
     for i, ln in enumerate(lines):
         m = _QNUM.match(ln)
         if not m:
+            lost = _LOST_NUM.match(ln)
+            if lost and runs and len(runs[-1]) >= 2 and _LAST_OPTION.search(prev):
+                r = runs[-1]
+                r.append((i, r[-1][1] + 1, lost.group(1)))
+                guessed.add(i)
+            if ln.strip():
+                prev = ln
             continue
+        prev = ln
         n, rest = int(m.group(1)), m.group(2)
         hit = None
         # The most recently started run wins: questions 1-3 after
@@ -380,9 +464,18 @@ def _numbered_runs(lines: list[str]) -> list[list[tuple[int, int, str]]]:
             if r[-1][1] == n - 1:
                 hit = r
                 break
+            if r[-1][0] in guessed and r[-1][1] == n:  # the guess was wrong: the real one is here
+                r.pop()
+                hit = r
+                break
+        if hit is None:
+            for r in reversed(runs):
+                if len(r) >= 3 and r[-1][1] < n <= r[-1][1] + 4:
+                    hit = r
+                    break
         if hit is not None:
             hit.append((i, n, rest))
-        elif n == 1:
+        elif n == 1 or (n <= 3 and not runs):
             runs.append([(i, n, rest)])
     return runs
 

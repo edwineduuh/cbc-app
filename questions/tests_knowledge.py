@@ -190,6 +190,55 @@ class BankFromUploads(Fixture):
                 self.assertEqual(paper_style.backfill_knowledge(), expected)
 
 
+class ScanReading(TestCase):
+    """What OCR does to a two-column CamScanner paper, and how it is repaired."""
+    OCR = ("1. Which food can be preserved by salting?\nA. Millet\nB. Oranges\nC. Wheat\nD. Meat\n"
+           "_2. Jane prepared the food below.\nA. Steaming\nB. Roasting\nC. Baking\nD. Boiling\n"
+           ". Joshua wants to build strong bones and teeth.\nA. Honey\nB. Yoghurt\nC. Milk\nD. Omena\n"
+           "4, Which tool is not needed during weaving?\nA. Frame\nB. Nail cutter\nC. Hook\nD. Threads\n"
+           "5\nWhich soil is used for modelling?\nA. Clay\nB. Sand\nC. Loam\nD. Gravel\n"
+           "7. An adult male cattle is called?\nA. Cow\nB. Ram\nC. Nanny\nD. Bull\n")
+
+    def test_lost_and_damaged_numbers_still_give_every_question(self):
+        from questions import paper_style as ps
+        items, _ = ps.find_items(ps.fix_ocr_text(self.OCR))
+        self.assertEqual([i["number"] for i in items], [1, 2, 3, 4, 5, 7])
+        self.assertIn("Joshua", items[2]["text"])
+        self.assertIn("modelling", items[4]["text"])
+
+    def test_a_wrong_guess_gives_way_to_the_real_number(self):
+        from questions import paper_style as ps
+        text = ("1. First question here?\nA. a\nB. b\nC. c\nD. d\n2. Second question?\nA. a\nB. b\nC. c\nD. d\n"
+                "- Note: read carefully.\n3. Third question?\nA. a\nB. b\nC. c\nD. d\n")
+        items, _ = ps.find_items(text)
+        self.assertEqual([i["number"] for i in items], [1, 2, 3])
+        self.assertIn("Third", items[2]["text"])
+
+    def test_two_columns_are_found_even_with_grain_and_a_printed_rule(self):
+        import random
+
+        from PIL import Image, ImageDraw
+
+        from questions import paper_style as ps
+        random.seed(1)
+        img = Image.new("L", (1000, 1400), 255)
+        d = ImageDraw.Draw(img)
+        for y in range(260, 1330, 18):                 # text lines in two columns
+            d.rectangle((60, y, 470, y + 9), fill=0)
+            d.rectangle((540, y, 950, y + 9), fill=0)
+        d.line((503, 250, 509, 1330), fill=0, width=3)  # a slightly tilted printed rule
+        for _ in range(4000):                          # scan grain
+            img.putpixel((random.randrange(1000), random.randrange(1400)), 60)
+        x = ps._gutter(img)
+        self.assertIsNotNone(x)
+        self.assertTrue(470 < x < 540, x)
+        one = Image.new("L", (1000, 1400), 255)
+        d = ImageDraw.Draw(one)
+        for y in range(260, 1330, 18):
+            d.rectangle((60, y, 950, y + 9), fill=0)
+        self.assertIsNone(ps._gutter(one))
+
+
 class Splitting(TestCase):
     def test_garbled_text_is_flagged(self):
         self.assertTrue(knowledge.looks_garbled("x ∫ ¶ § ∂ ≈ ∑ q w e r t y u ∆ ∏ ¤ ‡ † µ ∫ ¶ § ∂ ≈ ∑ ∆"))

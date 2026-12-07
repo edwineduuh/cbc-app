@@ -462,7 +462,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v18"  # bump to bust stale cached results
+GRADER_VERSION = "v19"  # bump to bust stale cached results (v19: feedback teaches the missed points)
 
 
 def _question_content_version(question) -> str:
@@ -1498,7 +1498,7 @@ ALAMA ZA JUU: {max_marks}
 
 {{
   "marks_awarded": <nambari kamili kati ya 0 na {max_marks}>,
-  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 1-2 TU zinazothibitisha alichokipata sawa; USIORODHESHE majibu mengine ambayo mwanafunzi hakuhitaji kuandika. (b) SEHEMU au SIFURI - sentensi 3-5 kama mwalimu bora: sema hasa alichopata sawa; pointi dhaifu - eleza KWA NINI haitoshi; fundisha kilichokosekana pamoja na sababu yake (tumia MAREJELEO yakitolewa); malizia kwa kidokezo kimoja cha jinsi ya kujibu swali la aina hii kupata alama zote. USITAJE KNEC wala mpango wa alama. Kwa maswali ya orodha weka kila pointi kwenye MSTARI WAKE MWENYEWE. HARAMU: USINAKILI maneno ya mpango wa alama, wala usiandike 'na nyingine zozote zinazofaa' au orodha ya majibu mbadala ambayo mwanafunzi hakuandika. Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
+  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 1-2 TU zinazothibitisha alichokipata sawa; USIORODHESHE majibu mengine ambayo mwanafunzi hakuhitaji kuandika. (b) SEHEMU au SIFURI - sentensi 3-7 kama mwalimu bora: sema hasa alichopata sawa; kwa kila pointi isiyo sahihi au dhaifu, eleza pointi yake INAMAANISHA nini hasa na KWA NINI haijibu swali hili au haitoshi; kisha FUNDISHA alichokosa - kwa KILA alama aliyokosa, taja pointi MOJA sahihi mahususi na uieleze pamoja na sababu yake kwa maneno yako mwenyewe (tumia MAREJELEO yakitolewa). Usiseme tu 'toa sababu nne' bila kutaja pointi iliyokosekana. Malizia kwa kidokezo kimoja cha jinsi ya kujibu swali la aina hii kupata alama zote. USITAJE KNEC wala mpango wa alama. Kwa maswali ya orodha weka kila pointi kwenye MSTARI WAKE MWENYEWE. HARAMU: kunakili mpango wa alama neno kwa neno; maneno kama 'na nyingine zozote zinazofaa'; na kutaja pointi nyingi kuliko alama alizokosa. Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
   "personalized_message": "<sentensi moja fupi ya kuhamasisha KWA KISWAHILI SANIFU>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<pointi sahihi kwa Kiswahili Sanifu>"],
@@ -1524,7 +1524,7 @@ MAX MARKS: {max_marks}
 {{
   "marks_awarded": <integer between 0 and {max_marks}>,
   "is_correct": <true if marks_awarded == {max_marks}, else false>,
-  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - keep it SHORT, 1 to 2 sentences confirming in your own words what the student got right; do NOT teach the whole topic and do NOT list any extra answers the student did not need to give. They already earned everything. (b) PARTIAL or ZERO - write like a great Kenyan teacher talking to THIS student, 3 to 6 short sentences: say specifically what they got right; where a point is weak or vague say WHY it falls short (too general, missing the reason, wrong idea); teach each missed point TOGETHER WITH the reason behind it so they understand it, not just hear it (use the REFERENCE MATERIAL when given); add an everyday Kenyan example only when it truly helps; end with one short tip on how to answer this kind of question for full marks next time (e.g. what 'explain' asks for). NEVER mention KNEC, marking schemes, 'the expected answer' or 'the teacher's answer'. For list questions put each point on its OWN LINE separated by \\n. HARD BAN - the feedback is about THIS student's answer only; NEVER copy the marking scheme's wording and NEVER write phrases like 'and any other relevant point', 'other possible reasons', 'accept any', 'sample answers', 'any of the following', or a list of alternative answers the student did not write. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
+  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - keep it SHORT, 1 to 2 sentences confirming in your own words what the student got right; do NOT teach the whole topic and do NOT list any extra answers the student did not need to give. They already earned everything. (b) PARTIAL or ZERO - write like a great Kenyan teacher talking to THIS student, 3 to 7 short sentences: say specifically what they got right; for each point that is wrong or weak, say what the student's point actually MEANS (e.g. 'Leadership is guiding and inspiring a group towards a goal') and WHY it does not answer this question or falls short (too general, missing the reason, a different idea); then TEACH what they missed - for EVERY mark they did not get, name ONE specific correct point and explain it with its reason, in your own words (e.g. 'Another reason is that raw materials are found nearby, which keeps costs low.'), using the REFERENCE MATERIAL when given. Never just say 'give four reasons' or 'one mark remains' without naming the missing point. Add an everyday Kenyan example only when it truly helps; end with one short tip on how to answer this kind of question for full marks next time (e.g. what 'explain' asks for). NEVER mention KNEC, marking schemes, 'the expected answer' or 'the teacher's answer'. For list questions put each point on its OWN LINE separated by \\n. BANNED: pasting the marking scheme word for word; phrases like 'and any other relevant point', 'accept any', 'sample answers', 'any of the following'; and listing MORE missing points than the marks the student lost. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<what student got right. Wrap any math in $...$>"],
   "points_missed": ["<what student missed. Wrap any math in $...$>"]
@@ -1807,20 +1807,24 @@ def _grade_fill_blank(question, student_answer: str) -> dict:
         f"Jibu sahihi ni: {raw_correct}." if sw
         else f"The correct answer is: {raw_correct}."
     )
+    # Teach from THIS learner's answer: what it means, why it doesn't fit,
+    # what the right one means. Written once per question and wrong answer.
+    shown_correct = re.split(r"[\n|;]", raw_correct)[0].strip() or raw_correct
+    taught = _choice_explanation(question, None, student_raw, None, shown_correct, {}, sw)
+    verdict = (f"Jibu sahihi ni {shown_correct}." if sw
+               else f"Not quite. The correct answer is {shown_correct}.")
 
     return {
         "marks_awarded":        0,
         "max_marks":            question.max_marks,
-        "feedback":             (
-            f"Jibu sahihi ni {raw_correct}." if sw
-            else f"Not quite. The correct answer is {raw_correct}."
-        ),
+        "feedback":             f"{verdict}\n{taught}" if taught else verdict,
+        "explanation":          taught or "",
         "is_correct":           False,
         "personalized_message": _near_miss(sw),
-        "study_tip":            explanation,
+        "study_tip":            "" if taught else explanation,
         "points_earned":        [],
         "points_missed":        [
-            f"Jibu sahihi: {raw_correct}" if sw else f"Correct answer: {raw_correct}"
+            f"Jibu sahihi: {shown_correct}" if sw else f"Correct answer: {shown_correct}"
         ],
     }
 
@@ -2088,7 +2092,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
     teacher = _strip_html(str(getattr(question, "explanation", "") or "")).strip()
     if sw and not teacher:
         return ""
-    src = hashlib.sha1(json.dumps([question.question_text, options_map, correct_letter, correct_text, teacher],
+    src = hashlib.sha1(json.dumps(["teach-v2", question.question_text, options_map, correct_letter, correct_text, teacher],
                                   ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]
     key = chosen_letter or _normalise(chosen_text)[:60] or "none"
     cache = getattr(question, "cached_ai_explanation", None)
@@ -2108,23 +2112,27 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
             f"Swali: {question.question_text}\n{opts}\n\nJibu sahihi: {correct_label}\n"
             f"Mwanafunzi alichagua: {chosen_label}\n\n"
             f"MAELEZO YA MWALIMU (chanzo pekee cha ukweli; USINAKILI neno kwa neno):\n{teacher}\n\n"
-            + ("Andika sentensi 2 hadi 3 kumweleza kwa nini chaguo lake ni sahihi."
+            + ("Andika sentensi 2 hadi 3 kumweleza kwa nini jibu lake ni sahihi."
                if right else
-               "Andika sentensi 2 hadi 3: kwanza kwa nini chaguo lake si sahihi, kisha kwa nini jibu sahihi ni sahihi.")
+               "Andika sentensi 3 hadi 4 kama mwalimu bora: (1) eleza jibu lake LINAMAANISHA nini hasa; "
+               "(2) kwa nini halijibu swali HILI; (3) jibu sahihi linamaanisha nini na kwa nini ndilo linalofaa.")
             + " Tumia maelezo ya mwalimu tu - usibuni kanuni za sarufi. Kiswahili sanifu, rahisi. "
               "Usianze kwa 'Sahihi' au 'Si sahihi'.\n\nJSON: {\"explanation\": \"...\"}")
     else:
         source = (f"TEACHER'S EXPLANATION (your source of facts; do NOT copy it word for word):\n{teacher}\n\n"
                   if teacher else "")
         prompt = (
-            f"You are a kind Kenyan CBC/CBE teacher. A Grade {grade} learner answered this multiple-choice question.\n\n"
+            f"You are a great Kenyan CBC/CBE teacher. A Grade {grade} learner answered this question.\n\n"
             f"Question: {question.question_text}\n{opts}\n\nCorrect answer: {correct_label}\n"
-            f"The learner chose: {chosen_label}\n\n{source}"
-            + ("Write 2 to 3 short sentences telling the learner why their choice is right."
+            f"The learner's answer: {chosen_label}\n\n{source}"
+            + ("Write 2 to 3 short sentences telling the learner why their answer is right."
                if right else
-               "Write 2 to 3 short sentences: first why the option they chose is not right (the "
-               "misunderstanding behind it), then why the correct answer is right.")
-            + (" Use only facts from the teacher's explanation and the question; do not invent facts."
+               "Write 3 to 4 short sentences that TEACH: (1) say what the learner's answer actually "
+               "means or is (e.g. 'Leadership is guiding and inspiring a group towards a goal.'); "
+               "(2) why that does not answer THIS question; (3) what the correct answer means and why "
+               "it is the one that fits. Never just restate the correct answer.")
+            + (" Use the teacher's explanation as your source for this question; general meanings of "
+               "everyday words and subject terms are fine, but do not invent facts."
                if teacher else " Do not invent facts.")
             + f" Simple words for Grade {grade}. Talk to the learner as 'you'. Do not start with "
               "'Correct' or 'Not quite' - that is added separately.\n\nJSON: {\"explanation\": \"...\"}")
@@ -2136,6 +2144,8 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
         return ""
     if not text:
         return ""
+    if len(by_option) >= 60:                 # typed answers vary; keep the store small
+        by_option.pop(next(iter(by_option)))
     by_option[key] = text
     cache.update(by_option=by_option, by_option_src=src)
     try:
@@ -2893,7 +2903,7 @@ GRADING RULES - follow exactly:
 
 Reply in EXACTLY this format with no extra text:
 MARKS: [integer 0 to {max_marks}]
-FEEDBACK: [1-2 sentences for the student]
+FEEDBACK: [ON ONE LINE. All correct: 1 sentence. Otherwise 2-4 sentences that TEACH: for each wrong entry say what the student's entry actually means and why it does not fit that cell, then what the right entry means. Never mention marking schemes.]
 EARNED: [comma-separated list of what the student got right, e.g. "Input role, Processing name"]
 MISSED: [comma-separated list of what was wrong/missing with the correct answer, e.g. "Output role: should be 'presents results to user'"]"""
 

@@ -26,7 +26,7 @@ class ChoiceExplanations(TestCase):
             option_d="Different languages", correct_answer="A", explanation=TEACHER)
 
     def fake(self, prompt, working_image=None, max_tokens=500, kiswahili=False):
-        chosen = prompt.split("chose: ")[1][:1]
+        chosen = prompt.split("The learner's answer: ")[1][:1]
         self.prompts.append(prompt)
         return json.dumps({"explanation": f"Written for choice {chosen}."})
 
@@ -51,6 +51,28 @@ class ChoiceExplanations(TestCase):
             Question.objects.filter(pk=self.q.pk).update(explanation="Money solved barter's problems.")
             ai_grading.grade_answer(Question.objects.get(pk=self.q.pk), "B")
         self.assertEqual(len(self.prompts), 2)
+
+    def test_wrong_typed_answer_is_taught_from_what_the_learner_wrote(self):
+        q = Question.objects.create(
+            topic=self.q.topic, question_type="fill_blank", max_marks=1,
+            question_text="Assigning tasks to others to improve efficiency is called ____.",
+            correct_answer="Delegation", explanation="Delegation is giving tasks to others.")
+        seen = []
+
+        def ai(prompt, *a, **k):
+            seen.append(prompt)
+            if "TRUE or FALSE" in prompt:
+                return "FALSE"
+            return json.dumps({"explanation": "Leadership is guiding a group towards a goal. "
+                                              "Here the tasks are handed out, which is delegation."})
+        with mock.patch.object(ai_grading, "_call_ai", side_effect=ai):
+            r = ai_grading.grade_answer(q, "Leadership")
+        self.assertEqual(r["marks_awarded"], 0)
+        self.assertIn("Leadership is guiding", r["feedback"])
+        self.assertEqual(r["study_tip"], "")                        # no 'Exam tip' repeating it
+        teach = next(p for p in seen if "explanation" in p and "TRUE or FALSE" not in p)
+        self.assertIn("The learner's answer: Leadership", teach)
+        self.assertIn("actually means", teach)
 
     def test_kiswahili_without_teacher_explanation_gets_no_ai(self):
         sw = Subject.objects.create(name="Kiswahili", slug="kisw")
