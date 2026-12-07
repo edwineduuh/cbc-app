@@ -25,7 +25,7 @@ import {
   CalendarDays, FileText, NotebookPen, LayoutDashboard,
   FileQuestion, ListChecks, ScrollText, BookText, Network, Upload,
   Quote, PanelLeftClose, PanelLeftOpen, UserCircle,
-  UserCog, PlayCircle, Gamepad2, Files,
+  UserCog, PlayCircle, Gamepad2, Files, Code2,
 } from "lucide-react";
 
 const ADMIN_ROLES = ["admin", "superadmin"];
@@ -46,6 +46,7 @@ const NAV = {
         { href: "/explore", label: "Learn", icon: BookOpen, mobile: true, match: ["/explore", "/attempts"] },
         { href: "/tutor", label: "Tutor", icon: GraduationCap, mobile: true },
         { href: "/play", label: "StadiPlay", icon: Gamepad2, mobile: true, match: ["/play", "/trivia"] },
+        { href: "/code", label: "Code", icon: Code2 },
         { href: "/flashcards", label: "Flash cards", icon: Layers },
         { href: "/progress", label: "My progress", icon: BarChart3, mobile: true },
       ]},
@@ -93,6 +94,7 @@ const NAV = {
         { href: "/admin/library", label: "Library", icon: Library },
         { href: "/admin/papers", label: "Sample papers", icon: Files },
         { href: "/admin/play", label: "StadiPlay", icon: Gamepad2 },
+        { href: "/admin/coding", label: "Coding", icon: Code2 },
       ]},
       { title: "Platform", items: [
         { href: "/admin/topics", label: "Curriculum", icon: Network },
@@ -112,7 +114,8 @@ function isChromeless(pathname) {
       .some((p) => pathname === p || pathname.startsWith(p + "/")) ||
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/quizzes/") ||
-    pathname.startsWith("/student/quiz/")
+    pathname.startsWith("/student/quiz/") ||
+    pathname === "/code/lesson" || pathname === "/code/certificate"
   );
 }
 

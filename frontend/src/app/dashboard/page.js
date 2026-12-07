@@ -547,6 +547,23 @@ export default function DashboardPage() {
           </motion.div>
         )}
 
+        {/* StadiSpace Code - learn to code */}
+        <Link href="/code" className="block group">
+          <motion.div whileHover={{ y: -2 }} className="relative rounded-2xl p-6 overflow-hidden text-white shadow-lg"
+            style={{ background: "linear-gradient(120deg, #0A0F1E 0%, #14204A 55%, #2A1660 100%)" }}>
+            <pre aria-hidden="true" className="absolute right-4 top-3 text-[11px] leading-5 opacity-20 hidden sm:block select-none" style={{ fontFamily: "ui-monospace, Consolas, monospace" }}>{"for day in range(30):\n    learn()\n    build()\nprint(\"🚀\")"}</pre>
+            <div className="relative flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="flex -space-x-2 text-2xl">{["🤖", "🐍", "🚀"].map((e) => <span key={e} className="w-12 h-12 rounded-xl flex items-center justify-center border-2 border-[#0A0F1E]" style={{ background: "#1E2A45" }}>{e}</span>)}</div>
+              <div className="flex-1">
+                <p className="text-[11px] font-bold tracking-[0.25em] text-sky-300">NEW · STADISPACE CODE</p>
+                <h3 className="text-xl font-bold">Learn to code - mazes, Python and real websites</h3>
+                <p className="text-sm text-slate-300">Bite-size missions in your browser, a coach that hints, and a certificate at the end. First lessons free.</p>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-xl px-4 py-2.5 font-bold text-[#1A1300] bg-amber-400 group-hover:bg-amber-300 transition-colors whitespace-nowrap">Start coding <ChevronRight className="w-4 h-4" /></span>
+            </div>
+          </motion.div>
+        </Link>
+
         {/* Explore row - study utilities (3-up, no orphan) */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Library Card */}

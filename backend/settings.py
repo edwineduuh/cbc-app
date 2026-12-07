@@ -111,6 +111,7 @@ INSTALLED_APPS = [
     'questions',
     'library',
     'trivia',
+    'coding',
 
     'cloudinary_storage',
     'anymail',
