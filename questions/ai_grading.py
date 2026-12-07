@@ -462,7 +462,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v20"  # bump to bust stale cached results (v20: full marks say why; no generic tips)
+GRADER_VERSION = "v21"  # bump to bust stale cached results (v21: KICD design in the prompt; full marks go further)
 
 
 def _question_content_version(question) -> str:
@@ -1003,6 +1003,30 @@ def _call_gemini_inner(
 #  PROMPT BUILDERS
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _design_block(sub, topic) -> str:
+    """What the KICD design wants learners to know and do here - the depth the
+    feedback teaches to. A question not filed under a sub-strand gets the whole
+    strand's outcomes: guessing by shared words files it under the wrong one
+    ('factors to consider' is in both Financial Goals and starting a business)."""
+    def outcomes(s, n):
+        return [str(o) for o in (s.learning_outcomes or [])[:n]]
+    if sub is not None:
+        lines = [f"KICD DESIGN - {topic.name}, {sub.kicd_code} {sub.name}".strip()]
+        if sub.learning_outcomes:
+            lines.append("By the end of the sub-strand the learner should be able to: "
+                         + "; ".join(outcomes(sub, 6)))
+        if sub.inquiry_questions:
+            lines.append("Key inquiry question: " + "; ".join(str(q) for q in sub.inquiry_questions[:2]))
+        if sub.learning_experiences:
+            lines.append("Learners: " + "; ".join(str(e)[:200] for e in sub.learning_experiences[:4]))
+        return "\n".join(lines)[:1400] if len(lines) > 1 else ""
+    subs = [s for s in topic.substrands.all() if s.learning_outcomes][:6]
+    if not subs:
+        return ""
+    return (f"KICD DESIGN - strand {topic.name} (use only the part this question is about):\n"
+            + "\n".join(f"- {s.kicd_code} {s.name}: " + "; ".join(outcomes(s, 5)) for s in subs))[:1600]
+
+
 def _reference_block(question, sw: bool) -> str:
     """Knowledge-bank material for this question's sub-strand: what the
     feedback teaches from. Empty when there is none. Never raises."""
@@ -1011,10 +1035,13 @@ def _reference_block(question, sw: bool) -> str:
         topic = getattr(question, "topic", None)
         if topic is None:
             return ""
+        sub = getattr(question, "substrand", None)
+        design = _design_block(sub, topic)
         ref, _ = knowledge.context_for(
-            subject=topic.subject, grade=topic.grade, substrand=getattr(question, "substrand", None),
-            topic=topic, query=str(question.question_text or "")[:600], notes=2, questions=1, bank=0,
-            max_chars=1500)
+            subject=topic.subject, grade=topic.grade, substrand=sub,
+            topic=topic, query=str(question.question_text or "")[:600], notes=2, questions=1, bank=1,
+            exclude_question=question, max_chars=1500)
+        ref = "\n\n".join(p for p in (design, ref) if p)
     except Exception:
         return ""
     if not ref:
@@ -1499,7 +1526,7 @@ ALAMA ZA JUU: {max_marks}
 
 {{
   "marks_awarded": <nambari kamili kati ya 0 na {max_marks}>,
-  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 1-3 TU zinazoeleza KWA NINI pointi zake ni sahihi, ukisema moja au mbili zinamaanisha nini; usirudie swali tu ('Umetaja sifa nne' ni HARAMU); USIORODHESHE majibu mengine ambayo mwanafunzi hakuhitaji kuandika. (b) SEHEMU au SIFURI - sentensi 3-7 kama mwalimu bora: sema hasa alichopata sawa; kwa kila pointi isiyo sahihi au dhaifu, eleza pointi yake INAMAANISHA nini hasa na KWA NINI haijibu swali hili au haitoshi; kisha FUNDISHA alichokosa - kwa KILA alama aliyokosa, taja pointi MOJA sahihi mahususi na uieleze pamoja na sababu yake kwa maneno yako mwenyewe (tumia MAREJELEO yakitolewa). Usiseme tu 'toa sababu nne' bila kutaja pointi iliyokosekana. Malizia kwa kidokezo kimoja cha jinsi ya kujibu swali la aina hii kupata alama zote. USITAJE KNEC wala mpango wa alama. Kwa maswali ya orodha weka kila pointi kwenye MSTARI WAKE MWENYEWE. HARAMU: kunakili mpango wa alama neno kwa neno; maneno kama 'na nyingine zozote zinazofaa'; na kutaja pointi nyingi kuliko alama alizokosa. Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
+  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 2-3 zinazompeleka MBELE zaidi ya jibu lake: eleza KWA NINI pointi moja au mbili ni muhimu maishani na matokeo yake ikipuuzwa, kisha ongeza JAMBO MOJA hakuandika linaloongeza uelewa, kutoka KICD DESIGN au MAREJELEO yakitolewa; kurudia maneno yake ni HARAMU ('Umetaja sifa nne' ni HARAMU); USIORODHESHE majibu mengine ambayo mwanafunzi hakuhitaji kuandika. (b) SEHEMU au SIFURI - sentensi 3-7 kama mwalimu bora: sema hasa alichopata sawa; kwa kila pointi isiyo sahihi au dhaifu, eleza pointi yake INAMAANISHA nini hasa na KWA NINI haijibu swali hili au haitoshi; kisha FUNDISHA alichokosa - kwa KILA alama aliyokosa, taja pointi MOJA sahihi mahususi na uieleze pamoja na sababu yake kwa maneno yako mwenyewe (tumia MAREJELEO yakitolewa). Usiseme tu 'toa sababu nne' bila kutaja pointi iliyokosekana. Malizia kwa kidokezo kimoja cha jinsi ya kujibu swali la aina hii kupata alama zote. USITAJE KNEC wala mpango wa alama. Kwa maswali ya orodha weka kila pointi kwenye MSTARI WAKE MWENYEWE. HARAMU: kunakili mpango wa alama neno kwa neno; maneno kama 'na nyingine zozote zinazofaa'; na kutaja pointi nyingi kuliko alama alizokosa. Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
   "personalized_message": "<sentensi moja fupi ya kuhamasisha KWA KISWAHILI SANIFU>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<pointi sahihi kwa Kiswahili Sanifu>"],
@@ -1528,7 +1555,7 @@ MAX MARKS: {max_marks}
 {{
   "marks_awarded": <integer between 0 and {max_marks}>,
   "is_correct": <true if marks_awarded == {max_marks}, else false>,
-  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - keep it SHORT, 1 to 3 sentences that confirm WHY the student's own points are right, saying what one or two of them mean in this topic (e.g. 'Innovative means coming up with new ideas, which keeps a business ahead of its competitors.'). Do NOT just restate the question ('You have named four characteristics' is BANNED). Do NOT teach the whole topic and do NOT list any extra answers the student did not need to give. (b) PARTIAL or ZERO - write like a great Kenyan teacher talking to THIS student, 3 to 7 short sentences: say specifically what they got right; for each point that is wrong or weak, say what the student's point actually MEANS (e.g. 'Leadership is guiding and inspiring a group towards a goal') and WHY it does not answer this question or falls short (too general, missing the reason, a different idea); then TEACH what they missed - for EVERY mark they did not get, name ONE specific correct point and explain it with its reason, in your own words (e.g. 'Another reason is that raw materials are found nearby, which keeps costs low.'), using the REFERENCE MATERIAL when given. Never just say 'give four reasons' or 'one mark remains' without naming the missing point. Add an everyday Kenyan example only when it truly helps; end with one short tip on how to answer this kind of question for full marks next time (e.g. what 'explain' asks for). NEVER mention KNEC, marking schemes, 'the expected answer' or 'the teacher's answer'. For list questions put each point on its OWN LINE separated by \\n. BANNED: pasting the marking scheme word for word; phrases like 'and any other relevant point', 'accept any', 'sample answers', 'any of the following'; and listing MORE missing points than the marks the student lost. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
+  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - 2 to 3 sentences that take the student FURTHER than their answer: say WHY one or two of their points matter in real life, the consequence if it is ignored (e.g. 'Market demand comes first: if nobody nearby wants the product, Anne will be left with unsold stock however much capital she has.'), and add ONE thing they did not write that deepens understanding, drawn from the KICD DESIGN or REFERENCE MATERIAL when given (a link between their points, a real Kenyan example, or what the design wants learners to be able to do with this). Repeating or relabelling the student's own words is BANNED ('You have named four characteristics', 'Infrastructure is also a valid factor', 'X covers X'). Do NOT list the other acceptable answers and do NOT teach the whole topic. (b) PARTIAL or ZERO - write like a great Kenyan teacher talking to THIS student, 3 to 7 short sentences: say specifically what they got right; for each point that is wrong or weak, say what the student's point actually MEANS (e.g. 'Leadership is guiding and inspiring a group towards a goal') and WHY it does not answer this question or falls short (too general, missing the reason, a different idea); then TEACH what they missed - for EVERY mark they did not get, name ONE specific correct point and explain it with its reason, in your own words (e.g. 'Another reason is that raw materials are found nearby, which keeps costs low.'), using the REFERENCE MATERIAL when given. Never just say 'give four reasons' or 'one mark remains' without naming the missing point. Add an everyday Kenyan example only when it truly helps; end with one short tip on how to answer this kind of question for full marks next time (e.g. what 'explain' asks for). NEVER mention KNEC, marking schemes, 'the expected answer' or 'the teacher's answer'. For list questions put each point on its OWN LINE separated by \\n. BANNED: pasting the marking scheme word for word; phrases like 'and any other relevant point', 'accept any', 'sample answers', 'any of the following'; and listing MORE missing points than the marks the student lost. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<what student got right. Wrap any math in $...$>"],
   "points_missed": ["<what student missed. Wrap any math in $...$>"]
@@ -2096,7 +2123,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
     teacher = _strip_html(str(getattr(question, "explanation", "") or "")).strip()
     if sw and not teacher:
         return ""
-    src = hashlib.sha1(json.dumps(["teach-v2", question.question_text, options_map, correct_letter, correct_text, teacher],
+    src = hashlib.sha1(json.dumps(["teach-v3", question.question_text, options_map, correct_letter, correct_text, teacher],
                                   ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]
     key = chosen_letter or _normalise(chosen_text)[:60] or "none"
     cache = getattr(question, "cached_ai_explanation", None)
@@ -2125,11 +2152,16 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
     else:
         source = (f"TEACHER'S EXPLANATION (your source of facts; do NOT copy it word for word):\n{teacher}\n\n"
                   if teacher else "")
+        ref = _reference_block(question, False).strip()
+        if ref:
+            source += ref + "\n\n"
         prompt = (
             f"You are a great Kenyan CBC/CBE teacher. A Grade {grade} learner answered this question.\n\n"
             f"Question: {question.question_text}\n{opts}\n\nCorrect answer: {correct_label}\n"
             f"The learner's answer: {chosen_label}\n\n{source}"
-            + ("Write 2 to 3 short sentences telling the learner why their answer is right."
+            + ("Write 2 to 3 short sentences that take the learner FURTHER: why this answer is right, "
+               "why it matters in real life, and ONE thing they may not know that deepens it (from the "
+               "KICD design or reference material when given). Never just repeat the answer."
                if right else
                "Write 3 to 4 short sentences that TEACH: (1) say what the learner's answer actually "
                "means or is (e.g. 'Leadership is guiding and inspiring a group towards a goal.'); "

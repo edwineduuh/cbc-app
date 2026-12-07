@@ -74,6 +74,19 @@ class ChoiceExplanations(TestCase):
         self.assertIn("The learner's answer: Leadership", teach)
         self.assertIn("actually means", teach)
 
+    def test_marker_gets_the_kicd_design(self):
+        from questions.models import Substrand
+        Substrand.objects.create(
+            topic=self.q.topic, name="Money and trade", kicd_code="2.1",
+            learning_outcomes=["explain why traders moved from barter to money"],
+            inquiry_questions=["Why do people use money?"])
+        self.assertIn("barter to money", ai_grading._reference_block(self.q, False))   # whole strand
+        self.q.substrand = Substrand.objects.get(kicd_code="2.1")
+        ref = ai_grading._reference_block(self.q, False)
+        self.assertIn("KICD DESIGN - Trade, 2.1 Money and trade", ref)
+        self.assertIn("barter to money", ref)
+        self.assertIn("Why do people use money?", ref)
+
     def test_kiswahili_without_teacher_explanation_gets_no_ai(self):
         sw = Subject.objects.create(name="Kiswahili", slug="kisw")
         t = Topic.objects.create(subject=sw, grade=7, name="Sarufi", slug="sarufi")
