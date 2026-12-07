@@ -182,6 +182,15 @@ _VERDICT = re.compile(r"^\s*(?:✓\s*)?(Correct!?|Partially correct\.?|Not quite
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+(?=[A-Z\"'(‘“])")
 
 
+def _is_maths(question) -> bool:
+    """A maths question of any type (a math item, or an MCQ in a maths subject)."""
+    if getattr(question, "question_type", "") == "math":
+        return True
+    topic = getattr(question, "topic", None)
+    subject = getattr(getattr(topic, "subject", None), "name", "") or ""
+    return "math" in subject.lower()
+
+
 def _as_points(text: str) -> str:
     """Feedback as short bullet points, one idea per line, instead of one
     long paragraph. The opener ('Partially correct.') and the 'Not quite. The
@@ -506,7 +515,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v27"  # bump to bust stale cached results (v27: spelling check on every type, other correct answers)
+GRADER_VERSION = "v28"  # bump to bust stale cached results (v28: maths MCQs show working only)
 
 
 def _question_content_version(question) -> str:
@@ -2206,9 +2215,10 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
     import hashlib
 
     teacher = _strip_html(str(getattr(question, "explanation", "") or "")).strip()
-    if sw and not teacher:
+    maths = _is_maths(question)
+    if sw and not teacher and not maths:
         return ""
-    src = hashlib.sha1(json.dumps(["teach-v4", question.question_text, options_map, correct_letter, correct_text, teacher],
+    src = hashlib.sha1(json.dumps(["teach-m1" if maths else "teach-v4", question.question_text, options_map, correct_letter, correct_text, teacher],
                                   ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]
     key = chosen_letter or _normalise(chosen_text)[:60] or "none"
     cache = getattr(question, "cached_ai_explanation", None)
@@ -2226,7 +2236,23 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
     # The choices the learner neither picked nor needed: taught in point form,
     # but only from the teacher's text, the design or the notes - never guessed.
     others = [k for k, v in options_map.items() if v and k not in (chosen_letter, correct_letter)]
-    if sw:
+    if maths:
+        # Maths: only the working to the right answer, plus a shortcut if a
+        # real one exists. No talk about the other or wrong choices.
+        others = []
+        teacher_src = (f"TEACHER'S WORKING (follow it; do not copy word for word):\n{teacher}\n\n"
+                       if teacher else "")
+        prompt = (
+            f"You are a Kenyan maths teacher. A Grade {grade} learner answered this question.\n\n"
+            f"Question: {question.question_text}\n\nCorrect answer: {correct_text}\n\n{teacher_src}"
+            "Show the WORKING to the correct answer as short numbered steps (at most 5), one step per "
+            "line, maths in $...$ LaTeX. Then, ONLY if there is a genuine quick shortcut or trick for "
+            "this kind of question, add one final line starting 'Hack:'. Otherwise no hack line. "
+            "Do NOT mention, compare or explain any other option or the learner's choice. No praise, "
+            "no real-life facts, no padding. Do not start with 'Correct' or 'Not quite'."
+            + (" Write in simple standard Kiswahili." if sw else "")
+            + "\n\nJSON: {\"explanation\": \"...\"}")
+    elif sw:
         prompt = (
             f"Wewe ni mwalimu mpole wa Kiswahili nchini Kenya. Mwanafunzi wa Gredi {grade} amejibu swali hili.\n\n"
             f"Swali: {question.question_text}\n{opts}\n\nJibu sahihi: {correct_label}\n"
@@ -2277,7 +2303,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
             prompt += "\n\nJSON: {\"explanation\": \"...\"}"
     try:
         data = _parse_json_response(_call_ai(prompt, None, 700 if others else 500, kiswahili=sw)) or {}
-        text = str(data.get("explanation") or "").strip()
+        text = str(data.get("explanation") or "").replace("\\n", "\n").strip()
     except Exception as e:
         _log.warning(f"⚠ choice explanation failed for Q{getattr(question, 'id', '?')}: {e}")
         return ""
@@ -2395,7 +2421,23 @@ def _short_numeric_correct(question, student_answer: str) -> bool:
     if extra and isinstance(extra, list):
         correct += [str(a).strip() for a in extra if a and str(a).strip()]
     for ca in correct:
-        for tok in re.findall(r"-?\d+\.?\d*", ca):
+        # A fraction, root or power is ONE value: "3" must never match the 3
+        # inside "-1/3". Compare the whole value, never its digits.
+        if re.search(r"\\d?frac|\\sqrt|\^|/|\\div|\\times|\\cdot", ca):
+            plain = re.sub(r"\\d?frac\{([^{}]*)\}\{([^{}]*)\}", r"((\1)/(\2))", ca.replace("$", ""))
+            plain = plain.replace(r"\sqrt", "sqrt").replace(r"\times", "*").replace(r"\cdot", "*")
+            plain = plain.replace(r"\div", "/").replace("^", "**").replace("{", "(").replace("}", ")")
+            expr = _parse_math_expr(plain.split("=")[-1].strip())
+            try:
+                if expr is not None and abs(s_num - float(expr.evalf())) < 1e-9:
+                    return True
+            except (TypeError, ValueError):
+                pass
+            continue
+        toks = set(re.findall(r"-?\d+\.?\d*", re.sub(r"(?<=\d),(?=\d{3}\b)", "", ca)))
+        if len(toks) != 1 or re.search(r"[+*=<>]|\s-\s", ca.split("=", 1)[-1]):
+            continue                         # several numbers or an expression: not one value
+        for tok in toks:
             try:
                 if abs(s_num - float(tok)) < 1e-9:
                     return True
@@ -4001,7 +4043,7 @@ def _augment_feedback(question, result: dict) -> dict:
 
     # Point form, never one long paragraph (maths working keeps its layout).
     # Multi-part results are formatted part by part in _grade_multipart.
-    if getattr(question, "question_type", "") != "math" and not result.get("part_results"):
+    if not _is_maths(question) and not result.get("part_results"):
         result["feedback"] = _as_points(result.get("feedback", ""))
 
     if not (result.get("personalized_message") or "").strip():
@@ -4096,7 +4138,7 @@ def grade_answer(
     result = _augment_feedback(question, result)
     # Spelling is corrected the same way for every question type (parts are
     # corrected one by one in _grade_multipart).
-    if not parts and question.question_type != "math":
+    if not parts and not _is_maths(question):
         result["feedback"] = _add_spelling(result.get("feedback", ""), student_answer, _key_text(question),
                                            _is_kiswahili(question))
 

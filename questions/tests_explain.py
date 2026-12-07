@@ -87,6 +87,27 @@ class ChoiceExplanations(TestCase):
         self.assertIn("• D) Different languages: Languages did not stop trade.", r["feedback"])
         self.assertNotIn("guess", r["feedback"])
 
+    def test_maths_mcq_shows_working_not_other_choices(self):
+        subj = Subject.objects.create(name="Mathematics", slug="maths")
+        topic = Topic.objects.create(subject=subj, grade=9, name="Lines", slug="lines")
+        q = Question.objects.create(
+            topic=topic, question_type="mcq", max_marks=1,
+            question_text="Write $5y - 2x = 20$ in the form $y = mx + c$.",
+            option_a="$y = 2.5x + 4$", option_b="$y = 0.4x + 4$", option_c="$y = -0.4x + 4$",
+            option_d="$y = 0.4x + 20$", correct_answer="B")
+        seen = []
+
+        def ai(prompt, *a, **k):
+            seen.append(prompt)
+            return json.dumps({"explanation": "1. $5y = 2x + 20$\n2. $y = 0.4x + 4$",
+                               "others": [{"option": "A", "why": "wrong", "from": "teacher"}]})
+        with mock.patch.object(ai_grading, "_call_ai", side_effect=ai):
+            r = ai_grading.grade_answer(q, "C")
+        self.assertIn("WORKING", seen[0])
+        self.assertNotIn("THE OTHER CHOICES", seen[0])
+        self.assertNotIn("other choices", r["feedback"].lower())
+        self.assertIn("1. $5y = 2x + 20$\n2. $y = 0.4x + 4$", r["feedback"])
+
     def test_answer_matching_the_key_is_still_taught(self):
         q = Question.objects.create(
             topic=self.q.topic, question_type="structured", max_marks=1,
