@@ -114,6 +114,16 @@ class ChoiceExplanations(TestCase):
         self.assertEqual(f("Correct! Well done."), "Correct!\nWell done.")      # one idea: no bullet
         self.assertEqual(f("$$x = 2$$ so the answer is 4. Check it."), "$$x = 2$$ so the answer is 4. Check it.")
 
+    def test_spelling_is_corrected_on_every_answer(self):
+        key = "Line A: Thick continuous line. Line B: Thin continuous line. Hidden edges, centre lines."
+        self.assertEqual(ai_grading._spelling_lines("Thick continous / Thin continous / Dashed / Chain", key),
+                         ["Spelling: 'continous' is spelt continuous."])
+        self.assertEqual(ai_grading._spelling_lines("Lines show edge and centres", key), [])   # plurals are fine
+        fb = ai_grading._add_spelling("Correct!\n• All four lines named.", {"r1": "Thick continous"}, key)
+        self.assertTrue(fb.endswith("Spelling: 'continous' is spelt continuous."))
+        self.assertEqual(ai_grading._add_spelling("Spelling: 'continous' is spelt continuous.", "continous", key),
+                         "Spelling: 'continous' is spelt continuous.")                     # not twice
+
     def test_marker_gets_the_kicd_design(self):
         from questions.models import Substrand
         Substrand.objects.create(

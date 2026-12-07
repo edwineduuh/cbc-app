@@ -195,7 +195,7 @@ def _as_points(text: str) -> str:
         if line[:1] in "•-*":
             items.append(("idea", line[1:].strip()))
             continue
-        if re.match(r"(the other choices|exam tip)\b", line, re.I):
+        if re.match(r"(the other choices|exam tip|other correct answers|majibu mengine sahihi)\b", line, re.I):
             items.append(("fixed", line))
             continue
         m = _VERDICT.match(line)
@@ -506,7 +506,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v26"  # bump to bust stale cached results (v26: spelling always corrected)
+GRADER_VERSION = "v27"  # bump to bust stale cached results (v27: spelling check on every type, other correct answers)
 
 
 def _question_content_version(question) -> str:
@@ -1605,7 +1605,7 @@ ALAMA ZA JUU: {max_marks}
 
 {{
   "marks_awarded": <nambari kamili kati ya 0 na {max_marks}>,
-  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 2-3 zinazompeleka MBELE zaidi ya jibu lake, bila kuhamia wazo jingine; ikiwa jibu linalotarajiwa au maelezo ya mwalimu yanatoa MAJINA MENGINE ya kitu hicho hicho, yataje; eleza KWA NINI pointi moja au mbili ni muhimu maishani na matokeo yake ikipuuzwa, kisha ongeza JAMBO MOJA hakuandika linaloongeza uelewa, kutoka KICD DESIGN au MAREJELEO yakitolewa; kurudia maneno yake ni HARAMU ('Umetaja sifa nne' ni HARAMU); USIORODHESHE majibu mengine ambayo mwanafunzi hakuhitaji kuandika. (b) SEHEMU au SIFURI - sentensi 3-7 kama mwalimu bora: sema hasa alichopata sawa; kwa kila pointi isiyo sahihi au dhaifu, eleza pointi yake INAMAANISHA nini hasa na KWA NINI haijibu swali hili au haitoshi; kisha FUNDISHA alichokosa - kwa KILA alama aliyokosa, taja pointi MOJA sahihi mahususi na uieleze pamoja na sababu yake kwa maneno yako mwenyewe (tumia MAREJELEO yakitolewa). Usiseme tu 'toa sababu nne' bila kutaja pointi iliyokosekana. Malizia kwa kidokezo kimoja cha jinsi ya kujibu swali la aina hii kupata alama zote. USITAJE KNEC wala mpango wa alama. Weka KILA wazo kwenye MSTARI WAKE MWENYEWE - pointi fupi, si aya ndefu; usirudie jambo. HARAMU: kunakili mpango wa alama neno kwa neno; maneno kama 'na nyingine zozote zinazofaa'; na kutaja pointi nyingi kuliko alama alizokosa. Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
+  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 2-3 zinazompeleka MBELE zaidi ya jibu lake, bila kuhamia wazo jingine; ikiwa jibu linalotarajiwa au maelezo ya mwalimu yanatoa MAJINA MENGINE ya kitu hicho hicho, yataje; eleza KWA NINI pointi moja au mbili ni muhimu maishani na matokeo yake ikipuuzwa, kisha ongeza JAMBO MOJA hakuandika linaloongeza uelewa, kutoka KICD DESIGN au MAREJELEO yakitolewa; kurudia maneno yake ni HARAMU ('Umetaja sifa nne' ni HARAMU); malizia kwa 'Majibu mengine sahihi:' na pointi nyingine kutoka maelezo ya mwalimu, mpango wa alama, maelezo au KICD tu, kwa maneno rahisi. (b) SEHEMU au SIFURI - sentensi 3-7 kama mwalimu bora: sema hasa alichopata sawa; kwa kila pointi isiyo sahihi au dhaifu, eleza pointi yake INAMAANISHA nini hasa na KWA NINI haijibu swali hili au haitoshi; kisha FUNDISHA alichokosa - kwa KILA alama aliyokosa, taja pointi MOJA sahihi mahususi na uieleze pamoja na sababu yake kwa maneno yako mwenyewe (tumia MAREJELEO yakitolewa). Usiseme tu 'toa sababu nne' bila kutaja pointi iliyokosekana. Malizia kwa kidokezo kimoja cha jinsi ya kujibu swali la aina hii kupata alama zote. USITAJE KNEC wala mpango wa alama. Weka KILA wazo kwenye MSTARI WAKE MWENYEWE - pointi fupi, si aya ndefu; usirudie jambo. HARAMU: kunakili mpango wa alama neno kwa neno; maneno kama 'na nyingine zozote zinazofaa';. MWISHONI, ikiwa maelezo ya mwalimu, mpango wa alama, MAREJELEO au KICD DESIGN yanatoa pointi nyingine sahihi ambazo mwanafunzi hakuandika, ongeza mstari 'Majibu mengine sahihi:' na kila moja kwenye mstari wake kwa maneno rahisi (kutoka vyanzo hivyo tu, usibuni). Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
   "personalized_message": "<sentensi moja fupi ya kuhamasisha KWA KISWAHILI SANIFU>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<pointi sahihi kwa Kiswahili Sanifu>"],
@@ -1635,7 +1635,7 @@ MAX MARKS: {max_marks}
 {{
   "marks_awarded": <integer between 0 and {max_marks}>,
   "is_correct": <true if marks_awarded == {max_marks}, else false>,
-  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - 2 to 3 sentences that take the student FURTHER than their answer, staying on the SAME idea the question asks about (never drift to a different process or topic from the notes). First link their answer to the clues in the question (e.g. 'Raindrops hitting bare soil and leaving tiny craters is exactly what spatter erosion does.'). If the expected answer, the TEACHER'S EXPLANATION or the notes give OTHER NAMES for the same thing, tell the student those names (e.g. 'It is also called splash or raindrop erosion.'). For list answers, say WHY one or two of their points matter in real life, the consequence if it is ignored (e.g. 'Market demand comes first: if nobody nearby wants the product, Anne will be left with unsold stock however much capital she has.'), and add ONE thing they did not write that deepens understanding, drawn from the KICD DESIGN or REFERENCE MATERIAL when given (a link between their points, a real Kenyan example, or what the design wants learners to be able to do with this). Repeating or relabelling the student's own words is BANNED ('You have named four characteristics', 'Infrastructure is also a valid factor', 'X covers X'). Do NOT list the other acceptable answers and do NOT teach the whole topic. (b) PARTIAL or ZERO - write like a great Kenyan teacher talking to THIS student, 3 to 7 short sentences: say specifically what they got right; for each point that is wrong or weak, say what the student's point actually MEANS (e.g. 'Leadership is guiding and inspiring a group towards a goal') and WHY it does not answer this question or falls short (too general, missing the reason, a different idea); then TEACH what they missed - for EVERY mark they did not get, name ONE specific correct point and explain it with its reason, in your own words (e.g. 'Another reason is that raw materials are found nearby, which keeps costs low.'), using the REFERENCE MATERIAL when given. Never just say 'give four reasons' or 'one mark remains' without naming the missing point. Add an everyday Kenyan example only when it truly helps; end with one short tip on how to answer this kind of question for full marks next time (e.g. what 'explain' asks for). NEVER mention KNEC, marking schemes, 'the expected answer' or 'the teacher's answer'. Put EACH idea on its OWN LINE separated by \\n - short points, never one long paragraph; never say the same thing twice. BANNED: pasting the marking scheme word for word; phrases like 'and any other relevant point', 'accept any', 'sample answers', 'any of the following'; and listing MORE missing points than the marks the student lost. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
+  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - 2 to 3 sentences that take the student FURTHER than their answer, staying on the SAME idea the question asks about (never drift to a different process or topic from the notes). First link their answer to the clues in the question (e.g. 'Raindrops hitting bare soil and leaving tiny craters is exactly what spatter erosion does.'). If the expected answer, the TEACHER'S EXPLANATION or the notes give OTHER NAMES for the same thing, tell the student those names (e.g. 'It is also called splash or raindrop erosion.'). For list answers, say WHY one or two of their points matter in real life, the consequence if it is ignored (e.g. 'Market demand comes first: if nobody nearby wants the product, Anne will be left with unsold stock however much capital she has.'), and add ONE thing they did not write that deepens understanding, drawn from the KICD DESIGN or REFERENCE MATERIAL when given (a link between their points, a real Kenyan example, or what the design wants learners to be able to do with this). Repeating or relabelling the student's own words is BANNED ('You have named four characteristics', 'Infrastructure is also a valid factor', 'X covers X'). Do NOT teach the whole topic. If the teacher's explanation, scheme, notes or KICD design give other correct points the student did not need to write, end with 'Other correct answers:' and each one on its own line in simple words (only from those sources, never invented). (b) PARTIAL or ZERO - write like a great Kenyan teacher talking to THIS student, 3 to 7 short sentences: say specifically what they got right; for each point that is wrong or weak, say what the student's point actually MEANS (e.g. 'Leadership is guiding and inspiring a group towards a goal') and WHY it does not answer this question or falls short (too general, missing the reason, a different idea); then TEACH what they missed - for EVERY mark they did not get, name ONE specific correct point and explain it with its reason, in your own words (e.g. 'Another reason is that raw materials are found nearby, which keeps costs low.'), using the REFERENCE MATERIAL when given. Never just say 'give four reasons' or 'one mark remains' without naming the missing point. Add an everyday Kenyan example only when it truly helps; end with one short tip on how to answer this kind of question for full marks next time (e.g. what 'explain' asks for). NEVER mention KNEC, marking schemes, 'the expected answer' or 'the teacher's answer'. Put EACH idea on its OWN LINE separated by \\n - short points, never one long paragraph; never say the same thing twice. BANNED: pasting the marking scheme word for word; phrases like 'and any other relevant point', 'accept any', 'sample answers', 'any of the following';. AFTER the teaching, if the TEACHER'S EXPLANATION, marking scheme, REFERENCE MATERIAL or KICD DESIGN gives other correct points the student did not write, add a line 'Other correct answers:' followed by each one on its own line, rewritten in simple words a Grade learner understands (short, clean, no scheme jargon, no mark counts). Only points from those sources - never invent one. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<what student got right. Wrap any math in $...$>"],
   "points_missed": ["<what student missed. Wrap any math in $...$>"]
@@ -3053,7 +3053,7 @@ GRADING RULES - follow exactly:
 
 Reply in EXACTLY this format with no extra text:
 MARKS: [integer 0 to {max_marks}]
-FEEDBACK: [ON ONE LINE, short points separated by " || ". If ANY entry is misspelt (even when you gave the mark), you MUST include one point that corrects it, e.g. "Spelling: 'continous' is spelt continuous." All correct: 1-2 points that take the student further, plus the spelling point if needed. Otherwise TEACH, one point per idea: for each wrong or blank entry say what the student's entry means (if any) and why it does not fit, then give the right entry with its meaning - for EVERY mark lost there must be one point that names and explains the missing entry (e.g. a blank description: 'Cross-hatching: two sets of parallel lines crossing to make darker tone.'). Never repeat a point. Never mention marking schemes.]
+FEEDBACK: [ON ONE LINE, short points separated by " || ". If ANY entry is misspelt (even when you gave the mark), you MUST include one point that corrects it, e.g. "Spelling: 'continous' is spelt continuous." All correct: 1-2 points that take the student further, plus the spelling point if needed. Otherwise TEACH, one point per idea: for each wrong or blank entry say what the student's entry means (if any) and why it does not fit, then give the right entry with its meaning - for EVERY mark lost there must be one point that names and explains the missing entry (e.g. a blank description: 'Cross-hatching: two sets of parallel lines crossing to make darker tone.'). Never repeat a point. If the correct answers above give other acceptable entries the student did not write, add a point "Other correct answers: X, Y" in simple words (only from the correct answers given). Never mention marking schemes.]
 EARNED: [comma-separated list of what the student got right, e.g. "Input role, Processing name"]
 MISSED: [comma-separated list of what was wrong/missing with the correct answer, e.g. "Output role: should be 'presents results to user'"]"""
 
@@ -3869,7 +3869,8 @@ def _grade_multipart(question, student_answer, working_image=None) -> dict:
         if part_obj is not None:
             result = _ensure_lost_marks_reason(result, _PartProxy(part_obj), str(raw_answer or ""), sw)
             if part_obj.question_type != "math":
-                result = {**result, "feedback": _as_points(result.get("feedback", ""))}
+                result = {**result, "feedback": _add_spelling(_as_points(result.get("feedback", "")),
+                                                              raw_answer, _key_text(part_obj), sw)}
         total_marks += result["marks_awarded"]
         total_max   += result["max_marks"]
 
@@ -3915,6 +3916,58 @@ def _grade_multipart(question, student_answer, working_image=None) -> dict:
 # ─────────────────────────────────────────────────────────────────────────────
 #  PUBLIC API
 # ─────────────────────────────────────────────────────────────────────────────
+
+def _flat_text(value) -> str:
+    """Every string inside an answer or key (str, dict, list, JSON), joined."""
+    if value is None:
+        return ""
+    if isinstance(value, dict):
+        return " ".join(_flat_text(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return " ".join(_flat_text(v) for v in value)
+    return _strip_html(str(value))
+
+
+def _key_text(q) -> str:
+    """Everything the teacher wrote as the answer for a question or part."""
+    fields = ("correct_answer", "correct_answers", "explanation", "marking_scheme", "option_a", "option_b",
+              "option_c", "option_d", "table_data", "table_answers", "answer_key", "worked_solution")
+    return " ".join(_flat_text(getattr(q, f, None)) for f in fields)
+
+
+def _spelling_lines(student, key, sw=False) -> list:
+    """'Spelling: X is spelt Y.' for every word the learner misspelt that the
+    teacher's answer spells properly. No AI - the same check on every question
+    type and every part, so a close spelling earns the mark AND is corrected."""
+    import difflib
+    vocab = {w.lower() for w in re.findall(r"[A-Za-z]{4,}", key or "")}
+    if not vocab:
+        return []
+    out, seen = [], set()
+    for w in re.findall(r"[A-Za-z]{4,}", student or ""):
+        lw = w.lower()
+        if lw in vocab or lw in seen:
+            continue
+        seen.add(lw)
+        hit = difflib.get_close_matches(lw, vocab, n=1, cutoff=0.8)
+        if not hit:
+            continue
+        right = hit[0]
+        # Plurals and word endings are other forms, not misspellings.
+        endings = ("s", "es", "ed", "d", "ing", "er", "ly")
+        if right[0] != lw[0] or any(lw == right + e or right == lw + e for e in endings):
+            continue
+        out.append(f"Tahajia: '{w}' huandikwa {right}." if sw else f"Spelling: '{w}' is spelt {right}.")
+    return out
+
+
+def _add_spelling(feedback: str, student, key, sw=False) -> str:
+    """Append spelling corrections the feedback does not already make."""
+    low = (feedback or "").lower()
+    lines = [l for l in _spelling_lines(_flat_text(student), key, sw)
+             if f"'{l.split(chr(39))[1].lower()}'" not in low]
+    return (feedback.rstrip() + "\n" + "\n".join(lines)) if lines else feedback
+
 
 def _augment_feedback(question, result: dict) -> dict:
     """Make every result feel premium, not bare:
@@ -4041,6 +4094,11 @@ def grade_answer(
 
     # Always surface the admin explanation + an acknowledgement (premium feel)
     result = _augment_feedback(question, result)
+    # Spelling is corrected the same way for every question type (parts are
+    # corrected one by one in _grade_multipart).
+    if not parts and question.question_type != "math":
+        result["feedback"] = _add_spelling(result.get("feedback", ""), student_answer, _key_text(question),
+                                           _is_kiswahili(question))
 
     # Cache the result (persistent, shared across workers) - but never a
     # result the marker couldn't decide, or it would stick for everyone.
