@@ -29,18 +29,21 @@ class Arcade(TestCase):
         ArcadePlay.objects.filter(pk=pid).update(started_at=timezone.now() - datetime.timedelta(seconds=ago))
         return self.c.post("/api/trivia/arcade/finish/", {"play_id": pid, "score": score}, format="json").json()
 
-    def test_free_players_get_a_daily_allowance_spent_at_start(self):
-        save_config({"arcade": {"free_plays_per_day": 2}})
-        self.assertEqual(self.start()["plays_left"], 1)
-        self.start()                                   # quitting never refunds it
-        r = self.start(code=402)
+    def test_free_players_get_one_round_of_each_game_a_day(self):
+        self.assertEqual(self.start("fuse")["plays_left"], 0)
+        r = self.start("fuse", code=402)               # quitting never refunds it
         self.assertIn("Premium", r["error"])
+        self.start("rush-sums")                        # every other game still has its round
+        left = {g["key"]: g["left"] for g in self.c.get("/api/trivia/arcade/").json()["games"]}
+        self.assertEqual(left["fuse"], 0)
+        self.assertEqual(left["colour-clash"], 1)
 
-    def test_premium_is_unlimited(self):
-        save_config({"arcade": {"free_plays_per_day": 1}})
+    def test_premium_is_capped_too(self):
         with mock.patch("library.entitlements.has_student_premium", return_value=True):
-            for _ in range(4):
-                self.assertIsNone(self.start()["plays_left"])
+            for i in range(5):
+                self.assertEqual(self.start("fuse")["plays_left"], 4 - i)
+            r = self.start("fuse", code=429)
+            self.assertIn("midnight", r["error"])
 
     def test_score_is_clamped_to_time_and_ceiling_and_pays_xp_once(self):
         pid = self.start()["play_id"]
@@ -53,6 +56,7 @@ class Arcade(TestCase):
         self.assertEqual(TriviaProfile.objects.get(user=self.kid).xp, r["xp"])
 
     def test_new_best_and_streak(self):
+        save_config({"arcade": {"free_plays_per_game": 3}})
         r1 = self.finish(self.start()["play_id"], 1000)
         self.assertTrue(r1["first_play"])
         self.assertEqual(r1["streak"], 1)

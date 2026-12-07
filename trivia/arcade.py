@@ -1,8 +1,9 @@
 """Arcade: quick brain games that run in the browser.
 
 The server's job is everything a player could cheat or that has to be fair:
-  - the daily allowance (free accounts get a few plays a day, premium is
-    unlimited) - spent when a game STARTS, so quitting never refunds it;
+  - the daily cap - every game has its own (free: one round of each game a
+    day, premium: a few more) - spent when a round STARTS, so quitting never
+    refunds it;
   - the clock - a play is opened and closed once, and a score is clamped to
     the game's ceiling and to what is possible in the time that passed;
   - XP into the one app-wide profile (capped per day), personal bests, the
@@ -56,21 +57,32 @@ def enabled_games(cfg=None) -> list:
     return [k for k in GAMES if k not in off]
 
 
-def plays_allowed(user, cfg=None):
-    """Plays a day for this player; None = unlimited."""
+def is_premium(user) -> bool:
     from library.entitlements import has_student_premium
+    return has_student_premium(user)
+
+
+def plays_allowed(user, cfg=None) -> int:
+    """Rounds of EACH game this player gets per day. Every game has a cap."""
     a = cfg_arcade(cfg)
-    n = int(a.get("premium_plays_per_day" if has_student_premium(user) else "free_plays_per_day") or 0)
-    return None if n <= 0 else n
+    key = "premium_plays_per_game" if is_premium(user) else "free_plays_per_game"
+    return max(1, int(a.get(key) or 1))
 
 
-def plays_left(user, cfg=None):
+def plays_left_by_game(user, cfg=None) -> dict:
     cfg = cfg or get_config()
     allowed = plays_allowed(user, cfg)
-    if allowed is None:
-        return None
-    used = ArcadePlay.objects.filter(user=user, day=engine.local_today(cfg)).count()
-    return max(0, allowed - used)
+    used = dict(ArcadePlay.objects.filter(user=user, day=engine.local_today(cfg))
+                .values_list("game").annotate(n=Count("id")))
+    return {g: max(0, allowed - used.get(g, 0)) for g in enabled_games(cfg)}
+
+
+def plays_left(user, game, cfg=None) -> int:
+    return plays_left_by_game(user, cfg).get(game, 0)
+
+
+def plays_allowed_premium(cfg=None) -> int:
+    return max(1, int(cfg_arcade(cfg).get("premium_plays_per_game") or 1))
 
 
 def daily_mix(day: datetime.date, cfg=None) -> list:
@@ -109,12 +121,16 @@ def start(user, game: str) -> dict:
         raise ArcadeError("That game isn't available.", 404)
     with transaction.atomic():
         engine.profile_for(user)
-        left = plays_left(user, cfg)
-        if left is not None and left <= 0:
-            raise ArcadeError("You've used today's free games. Go Premium for unlimited games "
-                              "and every quiz, or come back tomorrow.", 402)
+        left = plays_left(user, game, cfg)
+        if left <= 0:
+            name = GAMES[game][0]
+            if is_premium(user):
+                raise ArcadeError(f"That's all your {name} rounds for today. Try another game - "
+                                  f"{name} is back at midnight.", 429)
+            raise ArcadeError(f"That's today's free round of {name}. Go Premium for "
+                              f"{plays_allowed_premium(cfg)} rounds of every game a day, plus every quiz.", 402)
         play = ArcadePlay.objects.create(user=user, game=game, day=engine.local_today(cfg))
-    return {"play_id": play.pk, "plays_left": None if left is None else left - 1}
+    return {"play_id": play.pk, "plays_left": left - 1}
 
 
 def finish(user, play_id, score, level=0, stats=None) -> dict:
@@ -185,7 +201,8 @@ def result(play, cfg, prev_best=None, mix_bonus=0, already=False) -> dict:
         "week_rank": rank, "week_players": len(week),
         "level": level_for(prof.xp, cfg), "streak": day_streak(user, engine.local_today(cfg)),
         "mix": {"games": mix, "done": [g for g in mix if g in done]},
-        "plays_left": plays_left(user, cfg),
+        "plays_left": plays_left(user, play.game, cfg),
+        "premium": is_premium(user),
     }
 
 
@@ -198,14 +215,17 @@ def hub(user) -> dict:
     done = set(ArcadePlay.objects.filter(user=user, day=today, status=ArcadePlay.FINISHED, game__in=mix)
                .values_list("game", flat=True))
     prof = engine.profile_for(user)
+    left = plays_left_by_game(user, cfg)
     return {
         "enabled": cfg_arcade(cfg).get("enabled", True),
         "games": [{"key": k, "name": GAMES[k][0], "best": mine.get(k, {}).get("best", 0),
-                   "plays": mine.get(k, {}).get("plays", 0)} for k in enabled_games(cfg)],
+                   "plays": mine.get(k, {}).get("plays", 0), "left": left.get(k, 0)} for k in enabled_games(cfg)],
         "mix": {"games": mix, "done": [g for g in mix if g in done],
                 "bonus": int(cfg_arcade(cfg).get("daily_mix_bonus", 60))},
         "streak": day_streak(user, today),
-        "plays_left": plays_left(user, cfg), "plays_per_day": plays_allowed(user, cfg),
+        "plays_per_game": plays_allowed(user, cfg), "premium": is_premium(user),
+        "premium_plays_per_game": plays_allowed_premium(cfg),
+        "rounds_left": sum(left.values()),
         "level": level_for(prof.xp, cfg), "grade": getattr(user, "grade", None),
     }
 

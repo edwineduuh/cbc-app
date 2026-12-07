@@ -77,11 +77,14 @@ export default function ArcadeHome() {
                   className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: hub.streak ? "#FF9F5A" : "#14243A", color: hub.streak ? "#080F1D" : "#A9B9CC" }}>
                   🔥 {hub.streak} day streak
                 </motion.span>
-                {hub.plays_left == null ? (
-                  <span className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: "#E8B65B", color: "#080F1D" }}><Crown className="inline w-4 h-4 -mt-0.5" /> Unlimited</span>
+                <span className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: "#14243A", color: hub.rounds_left ? "#F5F7FA" : "#F07178" }}>
+                  🎮 {hub.rounds_left} round{hub.rounds_left === 1 ? "" : "s"} left today
+                </span>
+                {hub.premium ? (
+                  <span className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: "#E8B65B", color: "#080F1D" }}><Crown className="inline w-4 h-4 -mt-0.5" /> Premium · {hub.plays_per_game} per game</span>
                 ) : (
-                  <Link href="/subscribe" className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: "#14243A", color: hub.plays_left ? "#F5F7FA" : "#F07178" }}>
-                    🎮 {hub.plays_left}/{hub.plays_per_day} free today · <span style={{ color: "#E8B65B" }}>Go unlimited</span>
+                  <Link href="/subscribe" className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: "linear-gradient(90deg,#E8B65B,#FF9F5A)", color: "#080F1D" }}>
+                    <Crown className="inline w-4 h-4 -mt-0.5" /> {hub.premium_plays_per_game} rounds of every game with Premium
                   </Link>
                 )}
               </div>
@@ -145,6 +148,9 @@ export default function ArcadeHome() {
                         <p className="text-xs mt-0.5 line-clamp-2" style={{ color: "#A9B9CC" }}>{g.tag}</p>
                         <p className="text-xs font-black mt-2" style={{ color: s.best ? "#E8B65B" : "#3CCB8B" }}>
                           {s.best ? `🏆 ${s.best.toLocaleString()}` : "NEW · Play now"}
+                        </p>
+                        <p className="text-[11px] font-bold mt-1" style={{ color: s.left ? "#A9B9CC" : "#F07178" }}>
+                          {s.left ? `${s.left} round${s.left === 1 ? "" : "s"} left today` : "✓ Done today · back at midnight"}
                         </p>
                       </button>
                       {s.plays > 0 && (

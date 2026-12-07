@@ -65,7 +65,7 @@ function Countdown({ onDone }) {
   );
 }
 
-function Paywall({ onClose }) {
+function Paywall({ onClose, perGame = 5, name }) {
   return (
     <motion.div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-6"
       style={{ background: "rgba(4,10,20,0.85)" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -74,27 +74,27 @@ function Paywall({ onClose }) {
         <motion.div animate={{ rotate: [0, -8, 8, 0] }} transition={{ repeat: Infinity, duration: 2 }} className="text-6xl mb-2">👑</motion.div>
         <h2 className="text-2xl font-black mb-1">You&apos;re on a roll!</h2>
         <p className="text-sm mb-5" style={{ color: "#A9B9CC" }}>
-          That&apos;s today&apos;s free games. Go Premium for <b style={{ color: "#F5F7FA" }}>unlimited games</b> plus every quiz,
-          AI marking and revision tools that push your real marks up.
+          That was today&apos;s free round of {name}. Go Premium for <b style={{ color: "#F5F7FA" }}>{perGame} rounds of every game a day</b>,
+          plus every quiz, marking and revision tools that push your real marks up.
         </p>
         <Link href="/subscribe" className="block w-full rounded-2xl py-4 text-lg font-black mb-2"
           style={{ background: "linear-gradient(90deg,#E8B65B,#FF9F5A)", color: "#080F1D" }}>
-          <Crown className="inline w-5 h-5 -mt-1 mr-1" /> Unlock unlimited
+          <Crown className="inline w-5 h-5 -mt-1 mr-1" /> Go Premium
         </Link>
-        <button onClick={onClose} className="w-full rounded-2xl py-3 text-sm font-bold" style={{ color: "#A9B9CC" }}>Come back tomorrow</button>
+        <button onClick={onClose} className="w-full rounded-2xl py-3 text-sm font-bold" style={{ color: "#A9B9CC" }}>Play another game</button>
       </motion.div>
     </motion.div>
   );
 }
 
-function Results({ meta, res, local, onAgain, onPick }) {
+function Results({ meta, res, local, onAgain, onPick, perGame }) {
   const best = res?.new_best;
   useEffect(() => { if (best) sfx.best(); else sfx.end(); }, [best]);
   useEffect(() => {
-    const h = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onAgain(); } };
+    const h = (e) => { if ((e.key === "Enter" || e.key === " ") && res?.plays_left !== 0) { e.preventDefault(); onAgain(); } };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [onAgain]);
+  }, [onAgain, res]);
   const score = res?.score ?? local.score;
   const nextMix = res?.mix?.games?.find((g) => !res.mix.done.includes(g) && g !== meta.key);
   const suggestion = GAME_BY_KEY[nextMix] || GAMES.filter((g) => g.key !== meta.key)[Math.floor((score / 7) % (GAMES.length - 1))];
@@ -149,23 +149,44 @@ function Results({ meta, res, local, onAgain, onPick }) {
         </div>
       )}
 
-      <motion.button whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.02 }} onClick={onAgain}
-        animate={{ boxShadow: ["0 0 0 rgba(32,184,166,0)", "0 0 30px rgba(32,184,166,0.6)", "0 0 0 rgba(32,184,166,0)"] }}
-        transition={{ repeat: Infinity, duration: 1.6 }}
-        className="w-full rounded-2xl py-5 text-2xl font-black mb-3 flex items-center justify-center gap-2"
-        style={{ background: "linear-gradient(90deg,#20B8A6,#3CCB8B)", color: "#080F1D" }}>
-        <RotateCcw className="w-6 h-6" /> {best ? "Go again" : gap ? "Beat your best" : "Play again"}
-      </motion.button>
-      {suggestion && (
-        <button onClick={() => onPick(suggestion.key)} className="w-full rounded-2xl py-3.5 font-extrabold mb-3 flex items-center justify-center gap-2"
-          style={{ background: "#14243A" }}>
-          {nextMix ? "Next in Daily Mix:" : "Try"} {suggestion.emoji} {suggestion.name}
-        </button>
-      )}
-      {res && res.plays_left != null && res.plays_left <= 2 && (
-        <Link href="/subscribe" className="block text-sm font-bold rounded-2xl py-3 mb-2" style={{ background: "rgba(232,182,91,0.12)", color: "#E8B65B" }}>
-          {res.plays_left === 0 ? "No free games left today" : `${res.plays_left} free game${res.plays_left === 1 ? "" : "s"} left today`} · Go unlimited 👑
-        </Link>
+      {res?.plays_left === 0 ? (
+        <>
+          {suggestion && (
+            <motion.button whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.02 }} onClick={() => onPick(suggestion.key)}
+              animate={{ boxShadow: ["0 0 0 rgba(32,184,166,0)", "0 0 30px rgba(32,184,166,0.6)", "0 0 0 rgba(32,184,166,0)"] }}
+              transition={{ repeat: Infinity, duration: 1.6 }}
+              className="w-full rounded-2xl py-5 text-xl font-black mb-3 flex items-center justify-center gap-2"
+              style={{ background: "linear-gradient(90deg,#20B8A6,#3CCB8B)", color: "#080F1D" }}>
+              {nextMix ? "Next in Daily Mix:" : "Play"} {suggestion.emoji} {suggestion.name}
+            </motion.button>
+          )}
+          {res.premium ? (
+            <p className="text-sm font-bold rounded-2xl py-3 mb-2" style={{ background: "#14243A", color: "#A9B9CC" }}>
+              That&apos;s all your {meta.name} rounds today · back at midnight
+            </p>
+          ) : (
+            <Link href="/subscribe" className="block text-sm font-black rounded-2xl py-3.5 mb-2" style={{ background: "linear-gradient(90deg,#E8B65B,#FF9F5A)", color: "#080F1D" }}>
+              👑 Want another go at {meta.name}? Premium gets {perGame} rounds of every game a day
+            </Link>
+          )}
+        </>
+      ) : (
+        <>
+          <motion.button whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.02 }} onClick={onAgain}
+            animate={{ boxShadow: ["0 0 0 rgba(32,184,166,0)", "0 0 30px rgba(32,184,166,0.6)", "0 0 0 rgba(32,184,166,0)"] }}
+            transition={{ repeat: Infinity, duration: 1.6 }}
+            className="w-full rounded-2xl py-5 text-2xl font-black mb-1 flex items-center justify-center gap-2"
+            style={{ background: "linear-gradient(90deg,#20B8A6,#3CCB8B)", color: "#080F1D" }}>
+            <RotateCcw className="w-6 h-6" /> {best ? "Go again" : gap ? "Beat your best" : "Play again"}
+          </motion.button>
+          {res && <p className="text-xs font-bold mb-3" style={{ color: "#A9B9CC" }}>{res.plays_left} round{res.plays_left === 1 ? "" : "s"} of {meta.name} left today</p>}
+          {suggestion && (
+            <button onClick={() => onPick(suggestion.key)} className="w-full rounded-2xl py-3.5 font-extrabold mb-3 flex items-center justify-center gap-2"
+              style={{ background: "#14243A" }}>
+              {nextMix ? "Next in Daily Mix:" : "Try"} {suggestion.emoji} {suggestion.name}
+            </button>
+          )}
+        </>
       )}
       <Link href="/trivia/arcade" className="inline-flex items-center gap-1 text-sm font-bold py-2" style={{ color: "#A9B9CC" }}>
         <Trophy className="w-4 h-4" /> All games
@@ -190,11 +211,18 @@ function Arcade() {
   const [starting, setStarting] = useState(false);
   const [sound, setSnd] = useState(true);
   const [best, setBest] = useState(null);
+  const [left, setLeft] = useState(null);
+  const [perGame, setPerGame] = useState(5);
+  const [premium, setPremium] = useState(false);
   const fx = useFx();
   const endedRun = useRef(-1);
 
   useEffect(() => {
-    triviaApi("arcade/").then((h) => { setSnd(soundOn()); setBest(h.games.find((g) => g.key === key)?.best ?? 0); }).catch(() => {});
+    triviaApi("arcade/").then((h) => {
+      const g = h.games.find((x) => x.key === key);
+      setSnd(soundOn()); setBest(g?.best ?? 0); setLeft(g?.left ?? null);
+      setPerGame(h.premium_plays_per_game || 5); setPremium(!!h.premium);
+    }).catch(() => {});
   }, [key]);
 
   const begin = useCallback(async () => {
@@ -202,10 +230,10 @@ function Arcade() {
     setStarting(true); setError("");
     try {
       const r = await triviaApi("arcade/start/", { method: "POST", body: { game: key } });
-      setPlayId(r.play_id); setRes(null); setLocal(null);
+      setPlayId(r.play_id); setRes(null); setLocal(null); setLeft(r.plays_left);
       setRun((n) => n + 1); setPhase("count");
     } catch (e) {
-      if (e.status === 402) setPaywall(true); else setError(e.message);
+      if (e.status === 402) setPaywall(true); else { setError(e.message); setLeft(0); }
     } finally { setStarting(false); }
   }, [key, starting]);
 
@@ -254,8 +282,19 @@ function Arcade() {
               ))}
             </div>
             {best > 0 && <p className="text-sm font-bold mb-3" style={{ color: "#E8B65B" }}>🏆 Your best: {best.toLocaleString()}</p>}
-            <motion.button whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.03 }} onClick={begin} disabled={starting}
-              className="w-full rounded-2xl py-5 text-2xl font-black flex items-center justify-center gap-2"
+            {left != null && (
+              <p className="text-sm font-bold mb-3" style={{ color: left ? "#A9B9CC" : "#F07178" }}>
+                {left ? `${left} round${left === 1 ? "" : "s"} left today` : premium ? "No rounds left today · back at midnight" : "Today's free round is used"}
+              </p>
+            )}
+            {left === 0 && !premium && (
+              <Link href="/subscribe" className="block w-full rounded-2xl py-4 text-lg font-black mb-3"
+                style={{ background: "linear-gradient(90deg,#E8B65B,#FF9F5A)", color: "#080F1D" }}>
+                👑 Premium: {perGame} rounds of every game a day
+              </Link>
+            )}
+            <motion.button whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.03 }} onClick={begin} disabled={starting || left === 0}
+              className="w-full rounded-2xl py-5 text-2xl font-black flex items-center justify-center gap-2 disabled:opacity-40"
               style={{ background: `linear-gradient(90deg, ${meta.grad[0]}, ${meta.grad[1]})`, color: "#080F1D" }}>
               {starting ? <Loader2 className="w-6 h-6 animate-spin" /> : <Play className="w-6 h-6" fill="currentColor" />} PLAY
             </motion.button>
@@ -271,11 +310,11 @@ function Arcade() {
         )}
 
         {phase === "done" && local && (
-          <Results meta={meta} res={res} local={local} onAgain={begin}
+          <Results meta={meta} res={res} local={local} onAgain={begin} perGame={perGame}
             onPick={(k) => { setPhase("intro"); router.push(`/trivia/arcade/play?g=${k}`); }} />
         )}
       </div>
-      <AnimatePresence>{paywall && <Paywall onClose={() => { setPaywall(false); router.push("/trivia/arcade"); }} />}</AnimatePresence>
+      <AnimatePresence>{paywall && <Paywall perGame={perGame} name={meta.name} onClose={() => { setPaywall(false); router.push("/trivia/arcade"); }} />}</AnimatePresence>
     </div>
   );
 }
