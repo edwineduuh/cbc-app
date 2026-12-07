@@ -470,7 +470,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v22"  # bump to bust stale cached results (v22: on-topic notes, other names, other choices)
+GRADER_VERSION = "v23"  # bump to bust stale cached results (v23: key-matched right answers are taught)
 
 
 def _question_content_version(question) -> str:
