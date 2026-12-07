@@ -53,7 +53,7 @@ AI_PROFILE = os.environ.get('AI_PROFILE', '')
 AI_TUTOR_PILOT = os.environ.get('AI_TUTOR_PILOT', 'false').lower() == 'true'
 AI_ROUTE_OVERRIDES = {s: os.environ.get(f'AI_ROUTE_{s.upper()}', '') for s in (
     'scheme', 'lesson_plan', 'assessment', 'pdf', 'marking', 'marking_kiswahili', 'tutor',
-    'tutor_lessons')}
+    'tutor_lessons', 'vision')}
 
 # Validate SECRET_KEY
 from django.core.exceptions import ImproperlyConfigured

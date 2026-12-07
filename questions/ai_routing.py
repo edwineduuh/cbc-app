@@ -106,6 +106,12 @@ def usable(route: Route | None) -> Route | None:
     return route
 
 
+def vision() -> Route:
+    """Who reads pictures (photos of working, tutor attachments): DeepSeek
+    cannot. AI_ROUTE_VISION=gemini:gemini-2.5-flash moves it off OpenAI."""
+    return usable(parse((getattr(settings, "AI_ROUTE_OVERRIDES", {}) or {}).get("vision"))) or TERRA
+
+
 def route_for(service: str) -> Route | None:
     """The route for a service right now (None = generation default)."""
     override = parse((getattr(settings, "AI_ROUTE_OVERRIDES", {}) or {}).get(service))

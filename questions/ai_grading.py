@@ -785,10 +785,11 @@ def _call_marker(prompt, working_image, max_tokens, route, task):
 
 
 def _route_for_image(route, working_image):
-    """A photo of working is read by OpenAI, never DeepSeek."""
+    """A photo of working is read by the vision route (OpenAI, or Gemini when
+    AI_ROUTE_VISION says so), never DeepSeek."""
     from questions import ai_routing
     if working_image and route and route.provider == "deepseek":
-        return ai_routing.TERRA
+        return ai_routing.vision()
     return route
 
 

@@ -198,16 +198,20 @@ def _call_anthropic(system, prompt, model, max_tokens, want_json, images=None, t
     return text, r.usage.input_tokens, r.usage.output_tokens
 
 
-def _call_gemini(system, prompt, model, max_tokens, want_json, images=None):
+def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thinking=False):
     from google import genai
     from google.genai import types
 
     client = genai.Client(api_key=settings.GEMINI_API_KEY)
+    # Gemini 2.5's hidden thinking is paid out of max_output_tokens: left on
+    # with a tight budget it returns nothing (why Gemini was once pulled from
+    # grading). Off unless the route asks for it; then it gets its own room.
     cfg = types.GenerateContentConfig(
-        system_instruction=system,
-        max_output_tokens=max_tokens,
+        system_instruction=system or None,
+        max_output_tokens=max_tokens + (THINKING_HEADROOM if thinking else 0),
         temperature=0.4,
         response_mime_type="application/json" if want_json else "text/plain",
+        thinking_config=types.ThinkingConfig(thinking_budget=-1 if thinking else 0),
     )
     contents = prompt if not images else [
         types.Part.from_bytes(data=im, mime_type=_image_mime(im)) for im in images] + [prompt]
@@ -311,7 +315,7 @@ def _attempt(prov, mdl, thinking, system, prompt, max_tokens, want_json, images,
     kw = {}
     if images:
         kw["images"] = images
-    if prov in ("deepseek", "anthropic"):
+    if prov in ("deepseek", "anthropic", "gemini"):
         kw["thinking"] = thinking
     if prov == "openai" and reasoning_effort:
         kw["reasoning_effort"] = reasoning_effort

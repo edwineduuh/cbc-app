@@ -222,6 +222,21 @@ class Marking(TestCase):
                                                  kiswahili=True), "ok")
         self.assertEqual(seen["images"][0][:4], b"\x89PNG")
 
+    @override_settings(AI_ROUTE_OVERRIDES={"marking": "deepseek:deepseek-flash",
+                                           "vision": "gemini:gemini-2.5-flash"})
+    def test_photo_goes_to_gemini(self):
+        from questions import ai_grading
+        seen = []
+
+        def gemini(system, prompt, model, max_tokens, want_json, images=None, **kw):
+            seen.append(("gemini", bool(images)))
+            return "read by gemini", 1, 1
+        img = "data:image/png;base64,iVBORw0KGgo="
+        with mock.patch.dict(generation._PROVIDERS, {"gemini": gemini}):
+            self.assertEqual(ai_grading._call_with_fallback("p", img, 400, ai_routing.route_for("marking"),
+                                                            "marking"), "read by gemini")
+        self.assertEqual(seen, [("gemini", True)])
+
     @override_settings(AI_PROFILE="deepseek")
     def test_english_photo_of_working_skips_deepseek(self):
         from questions import ai_grading

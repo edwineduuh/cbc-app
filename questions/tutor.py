@@ -543,9 +543,10 @@ def tutor_chat(topic, history: list, attachment: dict = None, max_tokens: int = 
                                    "cache_control": {"type": "ephemeral"}}
 
     route = ai_routing.usable(ai_routing.route_for("tutor") or ai_routing.CURRENT["tutor"])
-    # Attachments (images and PDFs) are read by OpenAI, never DeepSeek.
+    # Attachments (images and PDFs) are read by the vision route (OpenAI, or
+    # Gemini when AI_ROUTE_VISION says so), never DeepSeek.
     if block and route.provider == "deepseek":
-        route = ATTACHMENT_ROUTE
+        route = ai_routing.vision()
     fb = ai_routing.fallback_for("tutor", route)
     if fb and block and fb.provider == "deepseek":
         fb = None
@@ -563,7 +564,57 @@ def _chat_on(route, system, messages, max_tokens):
         return _call_claude(system, messages, max_tokens=max_tokens, model=route.model, task="tutor")
     if route.provider == "deepseek":
         return _deepseek_chat(system, messages, max_tokens, route)
+    if route.provider == "gemini":
+        return _gemini_chat(system, messages, max_tokens, route)
     return _openai_chat(system, messages, max_tokens, route)
+
+
+def _gemini_chat(system, messages, max_tokens, route):
+    """The tutor conversation on Gemini (reads images and PDFs), logged."""
+    import base64
+
+    from google import genai
+    from google.genai import types
+
+    from questions.generation import _log_call
+
+    def parts(content):
+        if isinstance(content, str):
+            return [types.Part.from_text(text=content)]
+        out = []
+        for b in content:
+            if b.get("type") == "text":
+                out.append(types.Part.from_text(text=b["text"]))
+            elif b.get("type") in ("image", "document"):
+                src = b["source"]
+                out.append(types.Part.from_bytes(data=base64.b64decode(src["data"]),
+                                                 mime_type=src.get("media_type") or "application/pdf"))
+        return out
+
+    contents = [types.Content(role="model" if m["role"] == "assistant" else "user", parts=parts(m["content"]))
+                for m in messages]
+    started, err, tin, tout = time.time(), "", 0, 0
+    try:
+        client = genai.Client(api_key=settings.GEMINI_API_KEY)   # keep a reference: a dropped client closes
+        r = client.models.generate_content(
+            model=route.model, contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=system, max_output_tokens=max_tokens,
+                # A learner is waiting: no hidden thinking eating the reply's budget.
+                thinking_config=types.ThinkingConfig(thinking_budget=-1 if route.thinking else 0)))
+        text = (getattr(r, "text", "") or "").strip()
+        um = getattr(r, "usage_metadata", None)
+        tin = getattr(um, "prompt_token_count", 0) or 0 if um else 0
+        tout = getattr(um, "candidates_token_count", 0) or 0 if um else 0
+        if not text:
+            raise RuntimeError("Gemini returned an empty reply")
+        return text
+    except Exception as e:
+        err = str(e)[:300]
+        raise
+    finally:
+        _log_call(task="tutor", provider="gemini", model=route.model, user=None, tokens_in=tin,
+                  tokens_out=tout, error=err, ms=int((time.time() - started) * 1000))
 
 
 def _openai_messages(system, messages):
