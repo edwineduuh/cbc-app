@@ -426,8 +426,8 @@ class QuizListSerializer(serializers.ModelSerializer):
         return quiz_strands(obj)
 
     def get_kind(self, obj):
-        """'exam' (CAT, exam, assessment... by title or type), 'mixed' (several
-        strands) or 'strand' (one strand)."""
+        """'strand' (all questions from one strand) or 'exam' - an integrated
+        assessment: several strands, or CAT/exam/assessment... by title or type."""
         return quiz_kind(obj, quiz_strands(obj))
 
     def get_attempt_status(self, obj):
@@ -480,7 +480,7 @@ def quiz_kind(quiz, strands):
     if quiz.quiz_type == "exam" or _EXAM_TITLE.search(quiz.title or ""):
         return "exam"
     names = {(s["name"] or "").strip().lower() for s in strands}
-    return "mixed" if len(names) > 1 else "strand"
+    return "exam" if len(names) > 1 else "strand"     # not one strand = integrated
 
 
 def set_quiz_questions(quiz, questions):

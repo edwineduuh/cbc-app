@@ -13,19 +13,17 @@ const API =
 const QUIZ_TYPE_TABS = [
   { id: "all", label: "All" },
   { id: "strand", label: "Strand quizzes" },
-  { id: "mixed", label: "Mixed exercises" },
   { id: "exam", label: "Integrated assessments" },
 ];
 
 const KIND_STYLE = {
   strand: { label: "Strand quiz", bg: "rgba(32,184,166,0.14)", color: "#20B8A6" },
-  mixed: { label: "Mixed exercise", bg: "rgba(245,166,35,0.16)", color: "#F5A623" },
   exam: { label: "Integrated assessment", bg: "rgba(155,140,255,0.16)", color: "#B4A9FF" },
 };
-const KIND_ORDER = { strand: 0, mixed: 1, exam: 2 };
+const KIND_ORDER = { strand: 0, exam: 1 };
 
-// Older API responses have no "kind": fall back to the stored type.
-const kindOf = (q) => q.kind || (q.quiz_type === "exam" ? "exam" : "strand");
+// Not from one strand = integrated. Older API responses have no "kind".
+const kindOf = (q) => (q.kind === "strand" || (!q.kind && q.quiz_type !== "exam") ? "strand" : "exam");
 const norm = (s) => (s || "").trim().toLowerCase();
 // A quiz is in a strand when any of its questions is - matched by id, or by
 // name for questions filed under the same strand of another grade.
@@ -158,8 +156,8 @@ function QuizzesContent() {
 
   const ofTab = quizzes.filter((q) => selectedTab === "all" || kindOf(q) === selectedTab);
   const countFor = (strand) => ofTab.filter((q) => inStrand(q, strand)).length;
-  // A strand shows its own quizzes first, then the mixed exercises and
-  // assessments that include it.
+  // A strand shows its own quizzes first, then the integrated assessments
+  // that include it.
   const filteredQuizzes = ofTab
     .filter((q) => !selectedStrand || inStrand(q, selectedStrand))
     .map((q, i) => ({ q, i }))

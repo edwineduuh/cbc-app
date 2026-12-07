@@ -25,7 +25,7 @@ class QuizStrandMapping(TestCase):
         data = {d["title"]: d for d in APIClient().get(f"/api/quizzes/?grade=7&subject={self.subj.pk}").json()}
         self.assertEqual(data["Algebra - 1"]["kind"], "strand")
         self.assertEqual([s["name"] for s in data["Algebra - 1"]["strands"]], ["Algebra"])
-        self.assertEqual(data["Revision mix"]["kind"], "mixed")
+        self.assertEqual(data["Revision mix"]["kind"], "exam")
         self.assertEqual([s["name"] for s in data["Revision mix"]["strands"]], ["Measurements", "Algebra"])
         self.assertEqual(data["CAT 1"]["kind"], "exam")
         self.assertEqual(data["End Term 2 Exam"]["kind"], "exam")
