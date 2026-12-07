@@ -506,7 +506,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v25"  # bump to bust stale cached results (v25: parts in point form too)
+GRADER_VERSION = "v26"  # bump to bust stale cached results (v26: spelling always corrected)
 
 
 def _question_content_version(question) -> str:
@@ -1058,7 +1058,9 @@ READ THE STUDENT FAIRLY (these override any stricter rule above):
 - MEANING OVER WORDING: a short answer that gives the right idea earns the mark even without the exact words of the
   expected answer (e.g. 'Diameter of 20' for what does Ø20 mean -> full mark; mention 'in millimetres' as a tip).
   Do not demand extra words such as 'line' or a unit unless the question itself asks for them.
-- CHECK BEFORE YOU CLAIM: never say a word or idea is missing if it is in the student's answer. Read it again."""
+- CHECK BEFORE YOU CLAIM: never say a word or idea is missing if it is in the student's answer. Read it again.
+- ALWAYS CORRECT SPELLING: if any word in the student's answer is misspelt - even when you award full marks - the
+  feedback MUST include one line that corrects it, e.g. "Spelling: 'continous' is spelt continuous." """
 
 _FAIR_READING_SW = """
 
@@ -1066,7 +1068,9 @@ MSOME MWANAFUNZI KWA HAKI (sheria hizi zinashinda sheria kali zaidi hapo juu):
 - TAHAJIA: neno lililokosewa tahajia likieleweka wazi kuwa ndilo neno sahihi KATIKA SWALI HILI, mpe alama na
   umpe tahajia sahihi katika maoni. Nyima alama tu tahajia ikifanya jibu lisieleweke au liweze kumaanisha jibu jingine.
 - MAANA KULIKO MANENO: jibu fupi lenye wazo sahihi linapata alama hata bila maneno kamili ya jibu linalotarajiwa.
-- HAKIKISHA KABLA YA KUDAI: usiseme neno au wazo limekosekana ikiwa liko katika jibu la mwanafunzi."""
+- HAKIKISHA KABLA YA KUDAI: usiseme neno au wazo limekosekana ikiwa liko katika jibu la mwanafunzi.
+- SAHIHISHA TAHAJIA DAIMA: neno lolote likikosewa tahajia - hata akipata alama zote - maoni LAZIMA yawe na mstari
+  mmoja unaolisahihisha, k.m. "Tahajia: 'mwalim' huandikwa mwalimu." """
 
 
 def _design_block(sub, topic) -> str:
@@ -3049,7 +3053,7 @@ GRADING RULES - follow exactly:
 
 Reply in EXACTLY this format with no extra text:
 MARKS: [integer 0 to {max_marks}]
-FEEDBACK: [ON ONE LINE, short points separated by " || ". All correct: 1-2 points that take the student further. Otherwise TEACH, one point per idea: for each wrong or blank entry say what the student's entry means (if any) and why it does not fit, then give the right entry with its meaning - for EVERY mark lost there must be one point that names and explains the missing entry (e.g. a blank description: 'Cross-hatching: two sets of parallel lines crossing to make darker tone.'). Never repeat a point. Never mention marking schemes.]
+FEEDBACK: [ON ONE LINE, short points separated by " || ". If ANY entry is misspelt (even when you gave the mark), you MUST include one point that corrects it, e.g. "Spelling: 'continous' is spelt continuous." All correct: 1-2 points that take the student further, plus the spelling point if needed. Otherwise TEACH, one point per idea: for each wrong or blank entry say what the student's entry means (if any) and why it does not fit, then give the right entry with its meaning - for EVERY mark lost there must be one point that names and explains the missing entry (e.g. a blank description: 'Cross-hatching: two sets of parallel lines crossing to make darker tone.'). Never repeat a point. Never mention marking schemes.]
 EARNED: [comma-separated list of what the student got right, e.g. "Input role, Processing name"]
 MISSED: [comma-separated list of what was wrong/missing with the correct answer, e.g. "Output role: should be 'presents results to user'"]"""
 
