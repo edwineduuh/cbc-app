@@ -1,5 +1,5 @@
 "use client";
-/* Admin: Arcade games, their levels and the content behind them. */
+/* Admin: StadiPlay games (Trivia included), their levels and the content behind them. */
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Check, Loader2, Pencil, Plus, Search, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
 import { GAMES } from "@/components/arcade/games";
@@ -22,7 +22,7 @@ function passColor(r) {
 }
 
 /* ───────────── Games & levels ───────────── */
-export function ArcadeGames({ goContent }) {
+export function ArcadeGames({ goContent, only, openGame }) {
   const [d, setD] = useState(null);
   const [cfg, setCfg] = useState(null);
   const [err, setErr] = useState("");
@@ -55,22 +55,22 @@ export function ArcadeGames({ goContent }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid sm:grid-cols-4 gap-3">
+      {!only && <div className="grid sm:grid-cols-4 gap-3">
         {[["Season", d.season.name], ["Ends in", `${d.season.days_left} days`], ["Levels per game", d.levels], ["Free players stop at", `Level ${d.free_cap}`]].map(([l, v]) => (
           <div key={l} className="rounded-2xl p-4" style={C.card}>
             <p className="text-xs uppercase tracking-wide font-semibold" style={C.muted}>{l}</p>
             <p className="text-xl font-bold mt-1">{v}</p>
           </div>
         ))}
-      </div>
+      </div>}
 
       <div className="rounded-2xl p-4 flex flex-wrap items-center gap-3" style={C.card}>
-        <Field label="Featured game (pinned on the Arcade home)" className="w-72">
+        {!only && <Field label="Featured game (pinned on the StadiPlay home)" className="w-72">
           <select value={cfg.featured || ""} onChange={(e) => setCfg({ ...cfg, featured: e.target.value })} className={input} style={C.field}>
             <option value="">None</option>
             {GAMES.map((g) => <option key={g.key} value={g.key}>{g.emoji} {g.name}</option>)}
           </select>
-        </Field>
+        </Field>}
         <div className="flex-1" />
         <button onClick={autotune} disabled={busy} className={btn} style={C.field}><Wand2 className="w-4 h-4" /> Auto-tune targets</button>
         <button onClick={save} disabled={busy} className={btn} style={primary}>{busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />} Save</button>
@@ -83,8 +83,8 @@ export function ArcadeGames({ goContent }) {
         <span style={{ color: "#3CCB8B" }}> green</span> = about right. Targets rise evenly from level 1 to level {d.levels}.
       </p>
 
-      <div className="grid lg:grid-cols-2 gap-3">
-        {d.games.map((g) => {
+      <div className={`grid gap-3 ${only ? "" : "lg:grid-cols-2"}`}>
+        {d.games.filter((g) => !only || g.key === only).map((g) => {
           const m = META[g.key] || {};
           const t = cfg.targets[g.key] || [g.target_1, g.target_max];
           const on = !disabled.has(g.key);
@@ -93,7 +93,7 @@ export function ArcadeGames({ goContent }) {
               <div className="flex items-center gap-3 mb-3">
                 <span className="w-11 h-11 rounded-xl flex items-center justify-center text-2xl" style={{ background: `linear-gradient(135deg, ${m.grad?.[0]}, ${m.grad?.[1]})` }}>{m.emoji}</span>
                 <div className="flex-1 min-w-0">
-                  <p className="font-bold">{g.name}</p>
+                  {openGame && !only ? <button onClick={() => openGame(g.key)} className="font-bold hover:underline">{g.name}</button> : <p className="font-bold">{g.name}</p>}
                   <p className="text-xs" style={C.muted}>{g.plays_7d} rounds · {g.players_7d} players this week</p>
                 </div>
                 <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
@@ -126,7 +126,8 @@ export function ArcadeGames({ goContent }) {
                     {g.content.live} live · {g.content.draft} drafts{g.content.low ? " · running low" : ""} →
                   </button>
                 )}
-                {!g.content && <span>Rounds are generated - never runs out</span>}
+                {g.trivia && <button onClick={() => goContent(g.key)} className="font-semibold" style={{ color: "#20B8A6" }}>{g.questions} published questions · Quick Play rounds climb the levels →</button>}
+                {!g.content && !g.trivia && <span>Rounds are generated - never runs out</span>}
               </div>
             </div>
           );
@@ -298,7 +299,7 @@ function AIDraft({ game, schema, onClose, onDone }) {
   );
 }
 
-export function ArcadeContent({ initialGame }) {
+export function ArcadeContent({ initialGame, lockGame }) {
   const [game, setGame] = useState(initialGame || "emoji-riddle");
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
@@ -332,7 +333,7 @@ export function ArcadeContent({ initialGame }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      {!lockGame && <div className="flex gap-2 overflow-x-auto pb-1">
         {Object.keys(d?.schemas || { [game]: 1 }).map((k) => {
           const c = d?.counts?.[k]; const m = META[k] || {};
           const low = c && d.schemas[k] && c.live < d.schemas[k].rounds * 6;
@@ -344,7 +345,7 @@ export function ArcadeContent({ initialGame }) {
             </button>
           );
         })}
-      </div>
+      </div>}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">
@@ -436,10 +437,10 @@ export function ArcadeSettings() {
   return (
     <div className="space-y-4 max-w-3xl">
       <label className="rounded-2xl p-4 flex items-center gap-3 text-sm font-semibold cursor-pointer" style={C.card}>
-        <input type="checkbox" checked={a.enabled !== false} onChange={(e) => set("enabled", e.target.checked)} /> Arcade is open to students
+        <input type="checkbox" checked={a.enabled !== false} onChange={(e) => set("enabled", e.target.checked)} /> Brain games are open (switch single games, Trivia included, off on their own page)
       </label>
       <div className="rounded-2xl p-4" style={C.card}>
-        <p className="font-semibold mb-3">Daily rounds (per game)</p>
+        <p className="font-semibold mb-1">Daily rounds of each brain game</p><p className="text-xs mb-3" style={C.muted}>Trivia counts questions instead: its daily allowance is in Trivia → Game settings.</p>
         <div className="grid sm:grid-cols-2 gap-3">
           <Field label="Free students" hint="Rounds of each game a day"><input type="number" min={1} value={a.free_plays_per_game} onChange={num("free_plays_per_game")} className={input} style={C.field} /></Field>
           <Field label="Premium students" hint="Rounds of each game a day"><input type="number" min={1} value={a.premium_plays_per_game} onChange={num("premium_plays_per_game")} className={input} style={C.field} /></Field>
@@ -469,7 +470,7 @@ export function ArcadeSettings() {
         </div>
       </div>
       <ErrorLine text={err} /><Saved text={msg} />
-      <button onClick={save} className={btn} style={primary}>Save Arcade settings</button>
+      <button onClick={save} className={btn} style={primary}>Save settings</button>
     </div>
   );
 }

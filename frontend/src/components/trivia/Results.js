@@ -76,6 +76,8 @@ export default function Results({ res, onPlayAgain }) {
     : res.mode === "survival" ? `You survived ${res.correct} question${res.correct === 1 ? "" : "s"}!`
     : stars === 3 ? "Outstanding!" : stars === 2 ? "Great game!" : stars === 1 ? "Nice try!" : "Keep practising!";
   const record = res.records?.best_score || res.records?.best_survival;
+  const lr = res.level_result;                     // Quick Play climbs the Trivia level ladder
+  const shownStars = lr ? lr.stars : stars;
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6 sm:py-10">
@@ -91,15 +93,25 @@ export default function Results({ res, onPlayAgain }) {
         <p className="text-xs font-extrabold tracking-[0.25em]" style={{ color: "#20B8A6" }}>{res.mode_label?.toUpperCase()}{res.category ? ` · ${res.category.toUpperCase()}` : ""}</p>
         <h1 className="text-3xl sm:text-4xl font-extrabold mt-2">{headline}</h1>
         {res.mode !== "survival" && res.status !== "abandoned" && (
-          <div className="flex justify-center gap-2 mt-3 text-4xl" aria-label={`${stars} of 3 stars`}>
+          <div className="flex justify-center gap-2 mt-3 text-4xl" aria-label={`${shownStars} of 3 stars`}>
             {[0, 1, 2].map((i) => (
               <motion.span key={i} initial={{ scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: 0 }}
-                transition={{ delay: 0.3 + i * 0.18, type: "spring" }} style={{ filter: i < stars ? "none" : "grayscale(1) opacity(0.25)" }}>⭐</motion.span>
+                transition={{ delay: 0.3 + i * 0.18, type: "spring" }} style={{ filter: i < shownStars ? "none" : "grayscale(1) opacity(0.25)" }}>⭐</motion.span>
             ))}
           </div>
         )}
         <p className="text-6xl sm:text-7xl font-extrabold mt-4" style={{ color: "#F5F7FA" }}><CountUp to={res.score} /></p>
         <p className="text-sm" style={muted}>points</p>
+        {lr && (
+          <div className="mt-4 rounded-2xl p-3" style={{ background: "rgba(8,19,33,0.5)" }}>
+            <p className="font-extrabold">
+              {lr.up && lr.levels.mastered ? "👑 Trivia mastered!" : lr.passed ? (lr.up ? `Level ${lr.played} cleared!` : `${lr.stars}★ on level ${lr.played}`) : `Level ${lr.played}: ${lr.target.toLocaleString()} to pass`}
+            </p>
+            <p className="text-xs mt-0.5" style={muted}>
+              {lr.levels.locked ? `Levels ${lr.levels.free_cap + 1}+ are Premium` : `Next: level ${lr.levels.next} · ${lr.levels.tier}`} · {lr.levels.cleared}/{lr.levels.max} cleared · ★ {lr.levels.stars}
+            </p>
+          </div>
+        )}
 
         <div className="grid grid-cols-4 gap-2 mt-6">
           {[["Correct", res.correct, "#3CCB8B"], ["Wrong", res.wrong, "#F07178"], ["Accuracy", `${res.accuracy}%`, "#4D8DDA"], ["Time", `${Math.round(res.seconds)}s`, "#B48EF5"]].map(([l, v, c]) => (
@@ -153,8 +165,8 @@ export default function Results({ res, onPlayAgain }) {
         <button onClick={() => setShowReview((s) => !s)} className="rounded-2xl py-3.5 font-bold flex items-center justify-center gap-2" style={card}>
           <ListChecks className="w-4 h-4" /> {showReview ? "Hide answers" : "Review answers"}
         </button>
-        <Link href="/trivia" className="rounded-2xl py-3.5 font-bold flex items-center justify-center gap-2" style={card}>
-          <Home className="w-4 h-4" /> Trivia home
+        <Link href="/play" className="rounded-2xl py-3.5 font-bold flex items-center justify-center gap-2" style={card}>
+          <Home className="w-4 h-4" /> StadiPlay
         </Link>
       </div>
       {showReview && <div className="mt-5"><Review items={res.review} /></div>}

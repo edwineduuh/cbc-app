@@ -82,7 +82,7 @@ class Arcade(TestCase):
     def test_hub_and_board(self):
         self.finish(self.start()["play_id"], 1500)
         h = self.c.get("/api/trivia/arcade/").json()
-        self.assertEqual(len(h["games"]), len(arcade.GAMES))
+        self.assertEqual(len(h["games"]), len(arcade.GAMES) + 1)          # + Trivia
         self.assertEqual(next(g for g in h["games"] if g["key"] == "colour-clash")["best"], 1500)
         self.assertEqual(len(h["mix"]["games"]), 3)
         b = self.c.get("/api/trivia/arcade/board/?game=colour-clash").json()

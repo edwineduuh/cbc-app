@@ -78,6 +78,7 @@ DEFAULTS = {
             "secret-word": [1200, 4500], "word-ladder": [1000, 4000], "grid-hunt": [1500, 5000],
             "emoji-riddle": [2000, 6000], "who-am-i": [2000, 5500], "whats-next": [2000, 6000],
             "higher-lower": [1000, 4000], "map-drop": [1500, 5000], "closest-wins": [2000, 5000],
+            "trivia": [900, 2600],             # a 10-question Quick Play
         },
     },
 }

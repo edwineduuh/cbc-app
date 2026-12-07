@@ -691,9 +691,15 @@ def finish(game: TriviaGame, *, abandoned=False, request=None) -> dict:
         TriviaGame.objects.filter(pk=game.pk).update(xp_earned=total_xp)
         game.xp_earned = total_xp
 
+    level_result = None
+    if first_close and game.status == TriviaGame.FINISHED:
+        from .arcade import record_trivia
+        level_result = record_trivia(game, cfg)
+
     prof.refresh_from_db()
     after = level_for(prof.xp, cfg)
     return results(game, request=request, extra={
+        "level_result": level_result,
         "xp_breakdown": xp_parts, "new_badges": new_badges, "records": record,
         "level_before": before, "level": after, "level_up": after["level"] > before["level"],
         "earned_powerups": earned_powerups,

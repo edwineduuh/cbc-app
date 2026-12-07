@@ -719,6 +719,22 @@ def arcade_insights(request):
             "content": ({**counts.get(key, {}), "per_play": schema["rounds"],
                          "low": counts.get(key, {}).get("live", 0) < schema["rounds"] * 6} if schema else None),
         })
+    # Trivia: its Quick Play rounds climb the same ladder.
+    tg = TriviaGame.objects.filter(mode__in=arcade.TRIVIA_LEVEL_MODES, status=TriviaGame.FINISHED, finished_at__gte=week_ago)
+    tscores = list(tg.values_list("score", flat=True))
+    tprogs = list(ArcadeProgress.objects.filter(game=arcade.TRIVIA, season=season["key"]).values_list("cleared", flat=True))
+    passed = sum(1 for sc in tscores if sc >= arcade.target(arcade.TRIVIA, 1, cfg))
+    out.insert(0, {
+        "key": arcade.TRIVIA, "name": "Trivia", "enabled": arcade.trivia_enabled(cfg),
+        "plays_7d": len(tscores), "players_7d": tg.values("user").distinct().count(),
+        "median": _pct(tscores, 50), "p90": _pct(tscores, 90),
+        "pass_rate": round(100 * passed / len(tscores)) if tscores else None,
+        "target_1": arcade.target(arcade.TRIVIA, 1, cfg), "target_max": arcade.target(arcade.TRIVIA, n, cfg),
+        "climbers": len(tprogs), "reached": {str(m): sum(1 for c in tprogs if c >= m) for m in (5, 10, 20, n)},
+        "stuck_at_free_cap": sum(1 for c in tprogs if c >= arcade.free_cap(cfg)),
+        "content": None, "trivia": True,
+        "questions": TriviaQuestion.objects.filter(status=TriviaQuestion.PUBLISHED).count(),
+    })
     return Response({"season": season, "levels": n, "free_cap": arcade.free_cap(cfg), "games": out})
 
 

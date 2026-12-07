@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Trophy, Medal, Play, X, Volume2, VolumeX, ChevronRight, Loader2, CalendarCheck } from "lucide-react";
+import { ArrowLeft, Trophy, Medal, Play, X, Volume2, VolumeX, ChevronRight, Loader2, CalendarCheck } from "lucide-react";
 import { DIFF, LevelRing, XPBar, card, muted, play, setSound, soundOn, triviaApi } from "@/components/trivia/shared";
 
 const fade = { initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 } };
@@ -119,6 +119,9 @@ export default function TriviaHome() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8" style={{ color: "#F5F7FA" }}>
+        <Link href="/play" className="inline-flex items-center gap-1.5 text-sm font-bold mb-4" style={{ color: "#20B8A6" }}>
+          <ArrowLeft className="w-4 h-4" /> StadiPlay
+        </Link>
         {/* ── Hero ── */}
         <motion.section {...fade} className="relative overflow-hidden rounded-3xl p-5 sm:p-8 mb-6"
           style={{ background: "radial-gradient(120% 140% at 0% 0%, #1B4B5A 0%, #14243A 45%, #1A1840 100%)", border: "1px solid #26384F" }}>
@@ -130,7 +133,7 @@ export default function TriviaHome() {
                 Play. Discover.<br /><span style={{ background: "linear-gradient(90deg,#20B8A6,#E8B65B)", WebkitBackgroundClip: "text", color: "transparent" }}>Challenge your brain.</span>
               </h1>
               <p className="text-sm sm:text-base mt-3 max-w-md" style={muted}>
-                Quick rounds, surprising facts and badges to collect. Separate from your school marks - this one&apos;s just for fun.
+                Quick rounds, surprising facts and badges to collect. Every Quick Play round counts towards your Trivia level in StadiPlay.
               </p>
               <div className="flex flex-wrap items-center gap-3 mt-5">
                 <motion.button whileTap={{ scale: 0.96 }} whileHover={{ scale: 1.03 }} disabled={!quick?.available || going}
@@ -165,21 +168,6 @@ export default function TriviaHome() {
           </div>
         </motion.section>
 
-
-        {/* ── Arcade ── */}
-        <Link href="/trivia/arcade" className="block mb-6">
-          <motion.section {...fade} transition={{ delay: 0.02 }} whileHover={{ y: -3 }} whileTap={{ scale: 0.98 }}
-            className="relative overflow-hidden rounded-3xl p-5 flex items-center gap-4"
-            style={{ background: "linear-gradient(110deg,#3A1D5C,#14243A 55%,#0E3A3A)", border: "1px solid #B48EF566" }}>
-            <motion.div animate={{ rotate: [0, -8, 8, 0] }} transition={{ repeat: Infinity, duration: 2.4 }} className="text-5xl">🕹️</motion.div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-black tracking-widest" style={{ color: "#B48EF5" }}>NEW · ARCADE</p>
-              <p className="text-lg sm:text-xl font-black">15 quick brain games</p>
-              <p className="text-sm truncate" style={{ color: "#A9B9CC" }}>Colour Clash · Secret Word · Fuse · Map Drop · Rush Sums…</p>
-            </div>
-            <span className="rounded-2xl px-4 py-3 font-black text-sm shrink-0" style={{ background: "#B48EF5", color: "#080F1D" }}>Play</span>
-          </motion.section>
-        </Link>
 
         {/* ── Power-ups ── */}
         {data.powerups && data.powerups.items.length > 0 && (

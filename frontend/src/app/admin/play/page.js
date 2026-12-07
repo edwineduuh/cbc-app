@@ -3,9 +3,10 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search, Upload, X, Pencil, Trash2, Download, Loader2, Check, RefreshCw,
-  Award, BarChart3, FolderTree, Gamepad2, Library, ListChecks, Settings2, SlidersHorizontal } from "lucide-react";
+  Gamepad2, Settings2 } from "lucide-react";
 import { C, ErrorLine, Field, Modal, api, input } from "./ui";
 import { ArcadeContent, ArcadeGames, ArcadeSettings } from "./arcade";
+import { GAMES, GAME_BY_KEY } from "@/components/arcade/games";
 
 const TYPES = { mcq: "Multiple choice", true_false: "True or false", picture: "Picture", short: "Type the answer" };
 const DIFFS = ["easy", "medium", "hard", "expert"];
@@ -749,93 +750,99 @@ function Settings() {
 }
 
 /* ───────────────────────── Page ───────────────────────── */
-const NAV = [
-  { group: "Quiz trivia", items: [
-    ["overview", "Overview", BarChart3, "How Trivia is doing"],
-    ["questions", "Questions", ListChecks, "Write, import and publish"],
-    ["categories", "Categories", FolderTree, "Topics players pick"],
-    ["badges", "Badges", Award, "Achievements to earn"],
-    ["settings", "Game settings", SlidersHorizontal, "Modes, timers, points, XP"],
-  ] },
-  { group: "Arcade", items: [
-    ["arcade", "Games & levels", Gamepad2, "Health, targets, on/off"],
-    ["arcade-content", "Content", Library, "Riddles, facts, clues…"],
-    ["arcade-settings", "Arcade settings", Settings2, "Rounds, levels, stars"],
-  ] },
-];
-const ALL = NAV.flatMap((g) => g.items);
+// One panel for every StadiPlay game. Trivia is a game like the others; its
+// content is questions, categories and badges, theirs is riddles, facts, clues.
+const CONTENT_GAMES = new Set(["emoji-riddle", "who-am-i", "closest-wins", "fuse", "higher-lower", "grid-hunt"]);
+const TRIVIA_TABS = [["stats", "Stats & levels"], ["analytics", "Analytics"], ["questions", "Questions"], ["categories", "Categories"],
+  ["badges", "Badges"], ["settings", "Game settings"]];
+const tabsFor = (key) => (key === "trivia" ? TRIVIA_TABS : [["stats", "Stats & levels"], ...(CONTENT_GAMES.has(key) ? [["content", "Content"]] : [])]);
+
+function NavBtn({ active, onClick, children, dim }) {
+  return (
+    <button onClick={onClick} aria-current={active ? "page" : undefined}
+      className="w-full flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold mb-0.5 text-left"
+      style={active ? { background: "#20B8A6", color: "#080F1D" } : { color: dim ? "#6F829A" : "#C9D6E3" }}>{children}</button>
+  );
+}
 
 function Panel() {
   const params = useSearchParams();
   const router = useRouter();
-  const tab = ALL.some(([k]) => k === params.get("tab")) ? params.get("tab") : "overview";
-  const contentGame = params.get("game") || undefined;
+  const game = GAME_BY_KEY[params.get("game")] ? params.get("game") : null;
+  const view = game ? null : params.get("view") === "settings" ? "settings" : "all";
+  const tabs = game ? tabsFor(game) : [];
+  const tab = tabs.some(([k]) => k === params.get("tab")) ? params.get("tab") : tabs[0]?.[0];
   const [cats, setCats] = useState([]);
+  const [off, setOff] = useState([]);
   const loadCats = useCallback(() => api("categories/").then(setCats).catch(() => {}), []);
   useEffect(() => { loadCats(); }, [loadCats]);
-  const pick = (k, extra = "") => router.replace(`/admin/trivia?tab=${k}${extra}`, { scroll: false });
-  const cur = ALL.find(([k]) => k === tab);
+  useEffect(() => { api("settings/").then((d) => setOff(d.config.arcade?.disabled || [])).catch(() => {}); }, [game, view]);
+  const go = (q) => router.replace(`/admin/play?${q}`, { scroll: false });
+  const openGame = (k, t) => go(`game=${k}${t ? `&tab=${t}` : ""}`);
+  const meta = game ? GAME_BY_KEY[game] : null;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 lg:py-8" style={{ color: "#F5F7FA" }}>
-      <div className="lg:grid lg:grid-cols-[230px_1fr] lg:gap-8">
-        {/* Desktop sidebar */}
+      <div className="lg:grid lg:grid-cols-[240px_1fr] lg:gap-8">
         <aside className="hidden lg:block">
-          <div className="sticky top-6">
-            <h1 className="font-display text-3xl mb-5">Trivia</h1>
-            {NAV.map((g) => (
-              <nav key={g.group} className="mb-5" aria-label={g.group}>
-                <p className="text-[11px] font-bold uppercase tracking-[0.2em] mb-2 px-3" style={{ color: "#7F93AB" }}>{g.group}</p>
-                {g.items.map(([k, l, Icon]) => (
-                  <button key={k} onClick={() => pick(k)} aria-current={tab === k ? "page" : undefined}
-                    className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold mb-0.5 transition-colors"
-                    style={tab === k ? { background: "#20B8A6", color: "#080F1D" } : { color: "#C9D6E3" }}>
-                    <Icon className="w-4 h-4 shrink-0" /> {l}
-                  </button>
-                ))}
-              </nav>
+          <div className="sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto pr-1">
+            <h1 className="font-display text-3xl mb-5">Stadi<span style={{ color: "#E8B65B" }}>Play</span></h1>
+            <NavBtn active={view === "all"} onClick={() => go("view=all")}><Gamepad2 className="w-4 h-4" /> All games</NavBtn>
+            <NavBtn active={view === "settings"} onClick={() => go("view=settings")}><Settings2 className="w-4 h-4" /> Shared settings</NavBtn>
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] mt-5 mb-2 px-3" style={{ color: "#7F93AB" }}>Games</p>
+            {GAMES.map((g) => (
+              <NavBtn key={g.key} active={game === g.key} onClick={() => openGame(g.key)} dim={off.includes(g.key)}>
+                <span className="w-5 text-center">{g.emoji}</span> <span className="flex-1 truncate">{g.name}</span>
+                {off.includes(g.key) && <span className="text-[10px] uppercase">off</span>}
+              </NavBtn>
             ))}
           </div>
         </aside>
 
         <main className="min-w-0">
-          {/* Phone / tablet: one scrollable strip with both groups */}
           <div className="lg:hidden mb-4">
-            <h1 className="font-display text-3xl mb-3">Trivia</h1>
-            <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-              {NAV.map((g, gi) => [
-                gi > 0 && <span key={`s${gi}`} className="shrink-0 w-px my-1.5" style={{ background: "#26384F" }} />,
-                ...g.items.map(([k, l, Icon]) => (
-                  <button key={k} onClick={() => pick(k)} className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold"
-                    style={tab === k ? { background: "#20B8A6", color: "#080F1D" } : C.card}>
-                    <Icon className="w-3.5 h-3.5" /> {l}
-                  </button>
-                )),
-              ])}
-            </div>
+            <h1 className="font-display text-3xl mb-3">Stadi<span style={{ color: "#E8B65B" }}>Play</span></h1>
+            <select value={game || `view:${view}`} onChange={(e) => (e.target.value.startsWith("view:") ? go(`view=${e.target.value.slice(5)}`) : openGame(e.target.value))}
+              className={input} style={C.field} aria-label="Go to">
+              <option value="view:all">All games</option>
+              <option value="view:settings">Shared settings</option>
+              {GAMES.map((g) => <option key={g.key} value={g.key}>{g.emoji} {g.name}{off.includes(g.key) ? " (off)" : ""}</option>)}
+            </select>
           </div>
 
-          <header className="mb-5">
-            <p className="text-xs font-bold uppercase tracking-[0.2em]" style={{ color: "#20B8A6" }}>{NAV.find((g) => g.items.includes(cur))?.group}</p>
-            <h2 className="text-2xl font-bold">{cur[1]}</h2>
-            <p className="text-sm" style={C.muted}>{cur[3]}</p>
+          <header className="mb-4 flex items-center gap-3">
+            {meta && <span className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl" style={{ background: `linear-gradient(135deg, ${meta.grad[0]}, ${meta.grad[1]})` }}>{meta.emoji}</span>}
+            <div>
+              <h2 className="text-2xl font-bold">{meta ? meta.name : view === "settings" ? "Shared settings" : "All games"}</h2>
+              <p className="text-sm" style={C.muted}>{meta ? meta.tag : view === "settings" ? "Rounds, levels, stars and XP for every game" : "Every StadiPlay game at a glance: health, pass rates, where players stall"}</p>
+            </div>
           </header>
 
-          {tab === "overview" && <Overview />}
-          {tab === "questions" && <Questions cats={cats} />}
-          {tab === "categories" && <Categories cats={cats} reload={loadCats} />}
-          {tab === "badges" && <Badges cats={cats} />}
-          {tab === "settings" && <Settings />}
-          {tab === "arcade" && <ArcadeGames goContent={(g) => pick("arcade-content", `&game=${g}`)} />}
-          {tab === "arcade-content" && <ArcadeContent key={contentGame} initialGame={contentGame} />}
-          {tab === "arcade-settings" && <ArcadeSettings />}
+          {game && tabs.length > 1 && (
+            <div className="flex gap-1 overflow-x-auto mb-5 p-1 rounded-2xl w-fit max-w-full" style={C.card}>
+              {tabs.map(([k, l]) => (
+                <button key={k} onClick={() => openGame(game, k)} className="shrink-0 rounded-xl px-4 py-2 text-sm font-semibold"
+                  style={tab === k ? { background: "#20B8A6", color: "#080F1D" } : { color: "#A9B9CC" }}>{l}</button>
+              ))}
+            </div>
+          )}
+
+          {view === "all" && <ArcadeGames openGame={openGame} goContent={(k) => openGame(k, k === "trivia" ? "questions" : "content")} />}
+          {view === "settings" && <ArcadeSettings />}
+          {game && tab === "stats" && <ArcadeGames key={game} only={game} goContent={(k) => openGame(k, k === "trivia" ? "questions" : "content")} />}
+          {game && tab === "content" && <ArcadeContent key={game} initialGame={game} lockGame />}
+          {game === "trivia" && tab === "analytics" && <Overview />}
+          {game === "trivia" && tab === "questions" && <Questions cats={cats} />}
+          {game === "trivia" && tab === "categories" && <Categories cats={cats} reload={loadCats} />}
+          {game === "trivia" && tab === "badges" && <Badges cats={cats} />}
+          {game === "trivia" && tab === "settings" && <Settings />}
         </main>
       </div>
     </div>
   );
 }
 
-export default function AdminTriviaPage() {
+export default function AdminPlayPage() {
   return (
     <Suspense fallback={<div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin" /></div>}>
       <Panel />

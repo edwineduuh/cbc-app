@@ -128,7 +128,8 @@ function Results({ meta, res, local, onAgain, onPick, perGame }) {
   }, [onAgain, res]);
   const score = res?.score ?? local.score;
   const nextMix = res?.mix?.games?.find((g) => !res.mix.done.includes(g) && g !== meta.key);
-  const suggestion = GAME_BY_KEY[nextMix] || GAMES.filter((g) => g.key !== meta.key)[Math.floor((score / 7) % (GAMES.length - 1))];
+  const others = GAMES.filter((g) => g.key !== meta.key && g.C);
+  const suggestion = GAME_BY_KEY[nextMix] || others[Math.floor((score / 7) % others.length)];
   const gap = res && res.best > score ? res.best - score : 0;
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center">
@@ -225,7 +226,7 @@ function Results({ meta, res, local, onAgain, onPick, perGame }) {
           )}
         </>
       )}
-      <Link href="/trivia/arcade" className="inline-flex items-center gap-1 text-sm font-semibold py-2" style={{ color: "rgba(255,255,255,0.85)" }}>
+      <Link href="/play" className="inline-flex items-center gap-1 text-sm font-semibold py-2" style={{ color: "rgba(255,255,255,0.85)" }}>
         <Trophy className="w-4 h-4" /> All games
       </Link>
     </motion.div>
@@ -266,6 +267,8 @@ function Arcade() {
     }).catch(() => {});
   }, [key]);
 
+  useEffect(() => { if (meta?.href) router.replace(meta.href); }, [meta, router]);
+
   const begin = useCallback(async () => {
     if (starting) return;
     setStarting(true); setError("");
@@ -288,9 +291,10 @@ function Arcade() {
       .catch((e) => setError(e.message));
   }, [playId, run]);
 
-  if (!meta) {
+  if (meta?.href) return null;                       // e.g. Trivia: it has its own pages
+  if (!meta || !meta.C) {
     return <div className="max-w-md mx-auto px-4 py-16 text-center"><p className="mb-4">That game wasn&apos;t found.</p>
-      <Link href="/trivia/arcade" className="font-bold" style={{ color: "#20B8A6" }}>All games</Link></div>;
+      <Link href="/play" className="font-bold" style={{ color: "#20B8A6" }}>All games</Link></div>;
   }
   const G = meta.C;
 
@@ -298,7 +302,7 @@ function Arcade() {
     <div className="fixed inset-0 z-[70] overflow-y-auto" style={{ ...playfield(meta.grad), color: "#FFFFFF" }}>
       <div className="max-w-xl mx-auto px-4 py-4 min-h-full">
         <div className="flex items-center justify-between mb-5">
-          <button onClick={() => (phase === "play" ? setQuitAsk(true) : router.push("/trivia/arcade"))}
+          <button onClick={() => (phase === "play" ? setQuitAsk(true) : router.push("/play"))}
             className="w-11 h-11 rounded-full flex items-center justify-center" style={{ background: PANEL }} aria-label="Back">
             {phase === "play" ? <X className="w-5 h-5" /> : <ArrowLeft className="w-5 h-5" />}
           </button>
@@ -377,7 +381,7 @@ function Arcade() {
 
         {phase === "done" && local && (
           <Results meta={meta} res={res} local={local} onAgain={begin} perGame={perGame}
-            onPick={(k) => { setPhase("intro"); router.push(`/trivia/arcade/play?g=${k}`); }} />
+            onPick={(k) => { setPhase("intro"); router.push(`/play/game?g=${k}`); }} />
         )}
       </div>
       <AnimatePresence>
@@ -392,13 +396,13 @@ function Arcade() {
               <p className="text-sm mb-5" style={{ color: "rgba(27,19,64,0.65)" }}>Your score won&apos;t count, and the round is still used up.</p>
               <button onClick={() => setQuitAsk(false)} className="w-full rounded-[20px] py-4 text-lg font-bold mb-2"
                 style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>Keep playing</button>
-              <button onClick={() => router.push("/trivia/arcade")} className="w-full rounded-[20px] py-3 font-semibold"
+              <button onClick={() => router.push("/play")} className="w-full rounded-[20px] py-3 font-semibold"
                 style={{ color: "#C23349" }}>Leave</button>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
-      <AnimatePresence>{paywall && <Paywall perGame={perGame} name={meta.name} cap={card?.free_cap} onClose={() => { setPaywall(false); router.push("/trivia/arcade"); }} />}</AnimatePresence>
+      <AnimatePresence>{paywall && <Paywall perGame={perGame} name={meta.name} cap={card?.free_cap} onClose={() => { setPaywall(false); router.push("/play"); }} />}</AnimatePresence>
     </div>
   );
 }

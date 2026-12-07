@@ -45,7 +45,7 @@ const NAV = {
         { href: "/dashboard", label: "Home", icon: Home, mobile: true },
         { href: "/explore", label: "Learn", icon: BookOpen, mobile: true, match: ["/explore", "/attempts"] },
         { href: "/tutor", label: "Tutor", icon: GraduationCap, mobile: true },
-        { href: "/trivia", label: "Trivia", icon: Gamepad2, mobile: true },
+        { href: "/play", label: "StadiPlay", icon: Gamepad2, mobile: true, match: ["/play", "/trivia"] },
         { href: "/flashcards", label: "Flash cards", icon: Layers },
         { href: "/progress", label: "My progress", icon: BarChart3, mobile: true },
       ]},
@@ -92,7 +92,7 @@ const NAV = {
       { title: "Content", items: [
         { href: "/admin/library", label: "Library", icon: Library },
         { href: "/admin/papers", label: "Sample papers", icon: Files },
-        { href: "/admin/trivia", label: "Trivia", icon: Gamepad2 },
+        { href: "/admin/play", label: "StadiPlay", icon: Gamepad2 },
       ]},
       { title: "Platform", items: [
         { href: "/admin/topics", label: "Curriculum", icon: Network },

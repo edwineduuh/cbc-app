@@ -41,6 +41,10 @@ GAMES = {
     "rush-sums":      ("Rush Sums", 80000, 900),
     "closest-wins":   ("Closest Wins", 20000, 900),
 }
+# Trivia is one of the StadiPlay games too. It runs on its own engine (modes,
+# categories, the Daily Challenge); its Quick Play rounds climb the same levels.
+TRIVIA = "trivia"
+TRIVIA_LEVEL_MODES = ("quick",)
 XP_PER_POINTS = 100          # 1 XP for every 100 points
 XP_PER_PLAY_MAX = 60
 
@@ -161,6 +165,49 @@ def level_card(user, game, cfg, premium, prog=None) -> dict:
             "tier": tier(lv, cfg), "target": target(game, lv, cfg), "thresholds": thresholds(game, lv, cfg),
             "stars": sum(int(v) for v in stars.values()), "stars_max": n * 3,
             "mastered": cleared >= n, "level_stars": {str(k): int(v) for k, v in stars.items()}}
+
+
+def trivia_enabled(cfg=None) -> bool:
+    return TRIVIA not in set(cfg_arcade(cfg).get("disabled") or [])
+
+
+def record_trivia(game, cfg=None) -> dict | None:
+    """A finished Trivia Quick Play counts as a round of the Trivia level
+    ladder: stars against the level's target, passing moves you up."""
+    if game.mode not in TRIVIA_LEVEL_MODES or game.status != "finished":
+        return None
+    cfg = cfg or get_config()
+    user = game.user
+    premium = is_premium(user)
+    day = engine.local_today(cfg)
+    with transaction.atomic():
+        prog = ArcadeProgress.objects.select_for_update().get_or_create(user=user, game=TRIVIA, season=season_key(day))[0]
+        lv, _ = level_to_play(prog.cleared, premium, cfg)
+        stars = stars_for(game.score, TRIVIA, lv, cfg)
+        before = prog.cleared
+        if stars:
+            prog.stars[str(lv)] = max(stars, int(prog.stars.get(str(lv), 0)))
+            if lv == prog.cleared + 1:
+                prog.cleared = lv
+                if lv >= max_levels(cfg) and not prog.mastered_at:
+                    prog.mastered_at = timezone.now()
+            prog.save()
+    return {"played": lv, "stars": stars, "passed": stars > 0, "up": prog.cleared > before,
+            "target": target(TRIVIA, lv, cfg), "thresholds": thresholds(TRIVIA, lv, cfg),
+            "levels": level_card(user, TRIVIA, cfg, premium, prog)}
+
+
+def trivia_tile(user, cfg, premium, progs, mastered) -> dict:
+    from .models import TriviaGame
+    prof = engine.profile_for(user)
+    today = engine.local_today(cfg)
+    left = engine.questions_left_today(user, cfg)
+    daily = TriviaGame.objects.filter(user=user, mode=TriviaGame.DAILY, daily_date=today,
+                                      status=TriviaGame.FINISHED).exists()
+    return {"key": TRIVIA, "name": "Trivia", "best": prof.best_score, "plays": prof.games_played,
+            "left": left if left is not None else 999, "questions_left": left, "daily_done": daily,
+            "levels": level_card(user, TRIVIA, cfg, premium, progs.get(TRIVIA) or False),
+            "crowns": mastered.get(TRIVIA, 0)}
 
 
 def daily_mix(day: datetime.date, cfg=None) -> list:
@@ -328,10 +375,12 @@ def hub(user) -> dict:
               "plays": mine.get(k, {}).get("plays", 0), "left": left.get(k, 0),
               "levels": level_card(user, k, cfg, premium, progs.get(k) or False),
               "crowns": mastered.get(k, 0)} for k in enabled_games(cfg)]
+    if trivia_enabled(cfg):
+        games.insert(0, trivia_tile(user, cfg, premium, progs, mastered))
     return {
         "enabled": cfg_arcade(cfg).get("enabled", True),
         "games": games, "season": season,
-        "featured": featured if featured in enabled_games(cfg) else "",
+        "featured": featured if featured in [g["key"] for g in games] else "",
         "season_stars": sum(g["levels"]["stars"] for g in games),
         "season_cleared": sum(g["levels"]["cleared"] for g in games),
         "mix": {"games": mix, "done": [g for g in mix if g in done],
@@ -340,6 +389,7 @@ def hub(user) -> dict:
         "plays_per_game": plays_allowed(user, cfg), "premium": premium,
         "premium_plays_per_game": plays_allowed_premium(cfg),
         "rounds_left": sum(left.values()),
+        "trivia_enabled": trivia_enabled(cfg),
         "level": level_for(prof.xp, cfg), "grade": getattr(user, "grade", None),
     }
 
@@ -349,7 +399,7 @@ def board(user, game: str, scope: str = "week") -> dict:
     from .models import TriviaProfile
     from .views import display_name
     cfg = get_config()
-    if game not in GAMES:
+    if game not in GAMES and game != TRIVIA:
         raise ArcadeError("Unknown game.", 404)
     hidden = set(TriviaProfile.objects.filter(show_on_leaderboard=False).values_list("user_id", flat=True))
     if scope == "season":           # furthest up the levels this season, stars break ties
@@ -360,6 +410,13 @@ def board(user, game: str, scope: str = "week") -> dict:
         pairs = [(u, c * 1000 + st) for u, c, st in ranked if u not in hidden or u == user.pk]
     else:
         pairs = None
+    if pairs is None and game == TRIVIA:      # weekly: best Quick Play score
+        from .models import TriviaGame
+        pairs = [(r["user_id"], r["b"]) for r in
+                 TriviaGame.objects.filter(mode__in=TRIVIA_LEVEL_MODES, status=TriviaGame.FINISHED,
+                                           finished_at__gte=_week_start(cfg))
+                 .values("user_id").annotate(b=Max("score")).order_by("-b")
+                 if r["user_id"] not in hidden or r["user_id"] == user.pk]
     pairs = pairs if pairs is not None else [(r["user_id"], r["b"]) for r in
              ArcadePlay.objects.filter(game=game, status=ArcadePlay.FINISHED, finished_at__gte=_week_start(cfg))
              .values("user_id").annotate(b=Max("score")).order_by("-b")
@@ -373,4 +430,4 @@ def board(user, game: str, scope: str = "week") -> dict:
                          **({"level": b // 1000, "stars": b % 1000} if scope == "season" else {})})
         if uid == user.pk:
             you = {"rank": i, "value": b, **({"level": b // 1000, "stars": b % 1000} if scope == "season" else {})}
-    return {"game": game, "name": GAMES[game][0], "rows": rows, "you": you, "scope": scope}
+    return {"game": game, "name": GAMES[game][0] if game in GAMES else "Trivia", "rows": rows, "you": you, "scope": scope}

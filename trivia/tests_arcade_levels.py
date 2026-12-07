@@ -143,7 +143,7 @@ class AdminArcade(TestCase):
         lst = self.c.get("/api/admin/trivia/arcade/items/?game=who-am-i&status=draft&q=zebra").json()
         self.assertEqual(lst["total"], 1)
         ins = self.c.get("/api/admin/trivia/arcade/insights/").json()
-        self.assertEqual(len(ins["games"]), len(arcade.GAMES))
+        self.assertEqual(len(ins["games"]), len(arcade.GAMES) + 1)      # + Trivia
         r = self.c.post("/api/admin/trivia/arcade/autotune/", {}, format="json").json()
         self.assertIn("fuse", r["skipped"])
         self.assertEqual(self.c.delete(f"/api/admin/trivia/arcade/items/{pid}/").status_code, 204)
@@ -154,3 +154,28 @@ class AdminArcade(TestCase):
             r = self.c.post("/api/admin/trivia/arcade/items/draft/", {"game": "fuse", "n": 3}, format="json").json()
         self.assertEqual(r["created"], 1)
         self.assertEqual(r["items"][0]["status"], "draft")
+
+
+from .tests import Base as TriviaBase  # noqa: E402
+
+
+class TriviaIsOneOfTheGames(TriviaBase):
+    def test_quick_play_climbs_the_trivia_ladder_and_shows_in_the_hub(self):
+        save_config({"arcade": {"targets": {"trivia": [500, 2000]}}})
+        _, last = self.play(right=True)                       # 10 easy right = 1000+ points
+        lr = last["results"]["level_result"]
+        self.assertTrue(lr["passed"])
+        self.assertEqual(lr["played"], 1)
+        self.assertTrue(lr["up"])
+        _, last = self.play(right=False)
+        self.assertFalse(last["results"]["level_result"]["passed"])
+        hub = self.c.get("/api/trivia/arcade/").json()
+        self.assertEqual(hub["games"][0]["key"], "trivia")
+        self.assertEqual(hub["games"][0]["levels"]["cleared"], 1)
+        b = self.c.get("/api/trivia/arcade/board/?game=trivia").json()
+        self.assertTrue(b["rows"][0]["you"])
+
+    def test_admin_can_switch_trivia_off_in_the_hub(self):
+        save_config({"arcade": {"disabled": ["trivia"]}})
+        hub = self.c.get("/api/trivia/arcade/").json()
+        self.assertNotIn("trivia", [g["key"] for g in hub["games"]])

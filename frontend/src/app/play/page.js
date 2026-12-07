@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { ArrowLeft, Check, Crown, Play, Trophy, X } from "lucide-react";
+import { Check, Crown, Play, Trophy, X } from "lucide-react";
 import { LevelRing, XPBar, triviaApi } from "@/components/trivia/shared";
 import { GAMES, GAME_BY_KEY, GROUPS } from "@/components/arcade/games";
 import { INK, PANEL, chunky } from "@/components/arcade/kit";
@@ -89,7 +89,7 @@ function GameTile({ g, s, premium, onPlay, onBoard, i }) {
         <SeasonBar cleared={lv.cleared} max={lv.max} />
         <div className="flex items-center justify-between mt-2 text-[11px] font-semibold" style={{ color: "rgba(255,255,255,0.85)" }}>
           <span className="inline-flex items-center gap-1"><Stars n={3} size={9} gap={0} /> {lv.stars}/{lv.stars_max}</span>
-          <span>{s.left ? `${s.left} left today` : "✓ back at midnight"}</span>
+          <span>{g.key === "trivia" ? (s.daily_done ? "✓ Daily done" : "Daily Challenge ready") : s.left ? `${s.left} left today` : "✓ back at midnight"}</span>
         </div>
       </button>
       {s.plays > 0 && (
@@ -123,7 +123,7 @@ export default function ArcadeHome() {
   }
   const stats = Object.fromEntries(hub.games.map((g) => [g.key, g]));
   const available = GAMES.filter((g) => stats[g.key]);
-  const go = (k) => router.push(`/trivia/arcade/play?g=${k}`);
+  const go = (k) => router.push(GAME_BY_KEY[k]?.href || `/play/game?g=${k}`);
   const mixDone = hub.mix.done.length;
   const maxStars = hub.games.reduce((a, g) => a + g.levels.stars_max, 0);
   // "Continue": the game you've climbed furthest in that still has rounds today.
@@ -137,9 +137,7 @@ export default function ArcadeHome() {
       <div className="min-h-screen text-white" style={WORLD}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
           <div className="flex items-center justify-between mb-4">
-            <Link href="/trivia" className="inline-flex items-center gap-1.5 text-sm font-bold rounded-full px-3 py-2" style={{ background: PANEL }}>
-              <ArrowLeft className="w-4 h-4" /> Trivia
-            </Link>
+            <p className="text-2xl font-bold tracking-tight">Stadi<span style={{ color: "#FFC83D" }}>Play</span></p>
             <div className="flex items-center gap-2">
               <motion.span animate={hub.streak ? { scale: [1, 1.08, 1] } : {}} transition={{ repeat: Infinity, duration: 1.4 }}>
                 <Pill style={hub.streak ? { ...chunky("#FFB36B", "#C4621B"), color: "#4A1D00" } : {}}>🔥 {hub.streak}</Pill>

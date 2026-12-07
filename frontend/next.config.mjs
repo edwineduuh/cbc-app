@@ -18,6 +18,14 @@ const nextConfig = {
   // The browser keeps the real address; the page reads the ID from it with
   // useRouteParams (lib/routeParams.js). IDs are numbers, so /quizzes/create
   // and the like are never caught.
+  // StadiPlay: the games hub moved out from under Trivia (Trivia is one of its games).
+  async redirects() {
+    return [
+      { source: "/trivia/arcade", destination: "/play", permanent: true },
+      { source: "/trivia/arcade/play", destination: "/play/game", permanent: true },
+      { source: "/admin/trivia", destination: "/admin/play", permanent: true },
+    ];
+  },
   async rewrites() {
     const id = ":id(\\d+)";
     return [

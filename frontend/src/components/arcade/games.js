@@ -1,10 +1,15 @@
 "use client";
-/* The Arcade catalogue. Each game loads only when it is played. */
+/* The StadiPlay catalogue. Each game loads only when it is played. Trivia is
+   one of the games; it has its own pages (modes, categories, Daily Challenge),
+   so its tile links there instead of loading a component. */
 import dynamic from "next/dynamic";
 
 const load = (fn) => dynamic(fn, { ssr: false, loading: () => <div className="h-96 rounded-3xl animate-pulse" style={{ background: "#14243A" }} /> });
 
 export const GAMES = [
+  { key: "trivia", name: "Trivia", emoji: "🧠", group: "Brain", tag: "Quick rounds, wild facts, a Daily Challenge.",
+    how: ["Answer before the clock runs out.", "Faster right answers score more.", "Quick Play rounds climb your Trivia level."],
+    grad: ["#F59E0B", "#92400E"], href: "/trivia" },
   { key: "colour-clash", name: "Colour Clash", emoji: "🎨", group: "Speed", tag: "Tap the ink, not the word. Then the rule flips.",
     how: ["A colour word appears in a different ink.", "Follow the rule on top: INK or WORD.", "Wrong taps cost 2 seconds."],
     grad: ["#7C3AED", "#4C1D95"], C: load(() => import("./games/ColourClash")) },
