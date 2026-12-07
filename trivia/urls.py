@@ -15,6 +15,10 @@ urlpatterns = [
     path("trivia/achievements/", views.achievements, name="trivia-achievements"),
     path("trivia/leaderboard/", views.leaderboard, name="trivia-leaderboard"),
     path("trivia/profile/", views.profile, name="trivia-profile"),
+    path("trivia/arcade/", views.arcade_hub, name="arcade-hub"),
+    path("trivia/arcade/start/", views.arcade_start, name="arcade-start"),
+    path("trivia/arcade/finish/", views.arcade_finish, name="arcade-finish"),
+    path("trivia/arcade/board/", views.arcade_board, name="arcade-board"),
     # Admin
     path("admin/trivia/categories/", admin_views.categories, name="trivia-admin-categories"),
     path("admin/trivia/categories/<int:pk>/", admin_views.category_detail, name="trivia-admin-category"),

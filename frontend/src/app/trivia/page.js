@@ -166,6 +166,21 @@ export default function TriviaHome() {
         </motion.section>
 
 
+        {/* ── Arcade ── */}
+        <Link href="/trivia/arcade" className="block mb-6">
+          <motion.section {...fade} transition={{ delay: 0.02 }} whileHover={{ y: -3 }} whileTap={{ scale: 0.98 }}
+            className="relative overflow-hidden rounded-3xl p-5 flex items-center gap-4"
+            style={{ background: "linear-gradient(110deg,#3A1D5C,#14243A 55%,#0E3A3A)", border: "1px solid #B48EF566" }}>
+            <motion.div animate={{ rotate: [0, -8, 8, 0] }} transition={{ repeat: Infinity, duration: 2.4 }} className="text-5xl">🕹️</motion.div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-black tracking-widest" style={{ color: "#B48EF5" }}>NEW · ARCADE</p>
+              <p className="text-lg sm:text-xl font-black">15 quick brain games</p>
+              <p className="text-sm truncate" style={{ color: "#A9B9CC" }}>Colour Clash · Secret Word · Fuse · Map Drop · Rush Sums…</p>
+            </div>
+            <span className="rounded-2xl px-4 py-3 font-black text-sm shrink-0" style={{ background: "#B48EF5", color: "#080F1D" }}>Play</span>
+          </motion.section>
+        </Link>
+
         {/* ── Power-ups ── */}
         {data.powerups && data.powerups.items.length > 0 && (
           <motion.section {...fade} transition={{ delay: 0.03 }} className="rounded-3xl p-4 sm:p-5 mb-6" style={card}>

@@ -57,6 +57,15 @@ DEFAULTS = {
     "daily_questions": 20,
     "daily_questions_premium": 50,            # students with a paid subscription
     "avoid_repeat_last": 300,                  # skip a player's last N questions when the bank allows
+    # Arcade mini-games. Plays are counted when a game starts. 0 = unlimited.
+    "arcade": {
+        "enabled": True,
+        "free_plays_per_day": 6,
+        "premium_plays_per_day": 0,
+        "xp_daily_cap": 600,                   # most XP a player can earn from Arcade games per day
+        "daily_mix_bonus": 60,                 # XP for finishing all three of today's Daily Mix games
+        "disabled": [],                        # game keys switched off by the admin
+    },
 }
 
 

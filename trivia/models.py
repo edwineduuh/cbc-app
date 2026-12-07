@@ -255,3 +255,30 @@ class TriviaXP(models.Model):
     class Meta:
         db_table = "trivia_xp"
         ordering = ["-created_at"]
+
+
+class ArcadePlay(models.Model):
+    """One round of an Arcade mini-game (Colour Clash, Secret Word...).
+
+    The games run in the browser, so the server keeps the clock: a play is
+    opened by /arcade/start/ (which is where the free daily allowance is
+    spent) and closed once by /arcade/finish/, whose score is checked against
+    the game's ceiling and the time the server saw pass."""
+    STARTED, FINISHED = "started", "finished"
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="arcade_plays")
+    game = models.CharField(max_length=24, db_index=True)
+    status = models.CharField(max_length=10, default=STARTED)
+    day = models.DateField(db_index=True)                 # the player's local day (Nairobi)
+    score = models.PositiveIntegerField(default=0)
+    level = models.PositiveIntegerField(default=0)
+    stats = models.JSONField(default=dict, blank=True)
+    xp = models.PositiveIntegerField(default=0)
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        db_table = "trivia_arcade_plays"
+        ordering = ["-started_at"]
+        indexes = [models.Index(fields=["user", "day"], name="arcade_user_day"),
+                   models.Index(fields=["game", "status", "finished_at"], name="arcade_board")]

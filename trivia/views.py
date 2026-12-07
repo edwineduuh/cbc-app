@@ -329,3 +329,48 @@ def leaderboard(request):
     rows, mine = _rank_rows(pairs, me, users)
     return Response({"board": board, "title": title, "unit": unit, "rows": rows, "you": mine,
                      "hidden": me in hidden})
+
+
+# ── Arcade ────────────────────────────────────────────────────
+
+from . import arcade  # noqa: E402
+
+
+def _arcade_err(e):
+    return Response({"error": str(e)}, status=e.status)
+
+
+@api_view(["GET"])
+@permission_classes([CanPlay])
+def arcade_hub(request):
+    return Response(arcade.hub(request.user))
+
+
+@api_view(["POST"])
+@permission_classes([CanPlay])
+@throttle_classes([TriviaThrottle])
+def arcade_start(request):
+    try:
+        return Response(arcade.start(request.user, str((request.data or {}).get("game") or "")), status=201)
+    except engine.GameError as e:
+        return _arcade_err(e)
+
+
+@api_view(["POST"])
+@permission_classes([CanPlay])
+@throttle_classes([TriviaThrottle])
+def arcade_finish(request):
+    d = request.data or {}
+    try:
+        return Response(arcade.finish(request.user, d.get("play_id"), d.get("score"), d.get("level"), d.get("stats")))
+    except engine.GameError as e:
+        return _arcade_err(e)
+
+
+@api_view(["GET"])
+@permission_classes([CanPlay])
+def arcade_board(request):
+    try:
+        return Response(arcade.board(request.user, str(request.query_params.get("game") or "")))
+    except engine.GameError as e:
+        return _arcade_err(e)
