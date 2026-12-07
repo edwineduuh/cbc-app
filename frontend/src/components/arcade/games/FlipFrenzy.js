@@ -2,7 +2,7 @@
 import { useCallback, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { FLIP_SET } from "../data";
-import { Hud, comboMult, gradeT, sample, sfx, shuffle, useClock } from "../kit";
+import { Hud, INK, chunky, comboMult, gradeT, sample, sfx, shuffle, useClock } from "../kit";
 
 const LEVELS = [[4, 3], [4, 4], [5, 4], [6, 4], [6, 5]];
 
@@ -14,8 +14,8 @@ function deal(level) {
 
 /* Match the pairs before the clock runs out. Clearing a board adds time and
    deals a bigger one. Back-to-back matches build the combo. */
-export default function FlipFrenzy({ grade, fx, onEnd }) {
-  const t = gradeT(grade);
+export default function FlipFrenzy({ grade, level: stage, fx, onEnd }) {
+  const t = gradeT(grade, stage);
   const SECONDS = Math.round(70 - t * 15);
   const [level, setLevel] = useState(0);
   const [board, setBoard] = useState(() => deal(0));
@@ -74,8 +74,8 @@ export default function FlipFrenzy({ grade, fx, onEnd }) {
             initial={{ rotateY: 180, opacity: 0 }} animate={{ rotateY: c.open || c.gone ? 0 : 180, opacity: c.gone ? 0.15 : 1, scale: c.gone ? 0.85 : 1 }}
             transition={{ duration: 0.25 }}
             className="aspect-square rounded-xl flex items-center justify-center text-3xl sm:text-4xl select-none"
-            style={{ background: c.open || c.gone ? "#1F3350" : "linear-gradient(135deg,#20B8A6,#4D8DDA)", boxShadow: "0 3px 0 rgba(0,0,0,0.35)" }}>
-            {c.open || c.gone ? c.p : ""}
+            style={{ ...chunky(c.open || c.gone ? "#FFFFFF" : "#FFC83D", c.open || c.gone ? "rgba(0,0,0,0.25)" : "#C7901A"), color: INK }}>
+            {c.open || c.gone ? c.p : <span className="text-2xl font-bold opacity-60">?</span>}
           </motion.button>
         ))}
       </div>

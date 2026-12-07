@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Hud, gradeT, rand, sfx } from "../kit";
+import { Hud, gradeT, rand, sfx, PANEL } from "../kit";
 
 const TONES = [392, 440, 494, 523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319, 1397, 1568, 1760];
-const HUES = ["#4D8DDA", "#B48EF5", "#20B8A6", "#FF9F5A", "#F07178", "#E8B65B", "#3CCB8B", "#5AC8FA", "#FF6FB5"];
+const HUES = ["#4D8DDA", "#B48EF5", "#20B8A6", "#FF9F5A", "#F07178", "#FFE07A", "#3CCB8B", "#5AC8FA", "#FF6FB5"];
 
 function beep(i) {
   try {
@@ -20,8 +20,8 @@ function beep(i) {
 
 /* Tiles light up in a trail. Repeat it. Every level adds one more step, the
    playback gets quicker and, later, the board gets bigger. */
-export default function LightTrail({ grade, fx, onEnd }) {
-  const t = gradeT(grade);
+export default function LightTrail({ grade, level: stage, fx, onEnd }) {
+  const t = gradeT(grade, stage);
   const [level, setLevel] = useState(1);
   const size = level >= 9 || t > 0.8 ? 4 : 3;
   const [seq, setSeq] = useState(() => Array.from({ length: 2 + Math.round(t) }, () => rand(0, 8)));
@@ -77,7 +77,7 @@ export default function LightTrail({ grade, fx, onEnd }) {
   return (
     <div>
       <Hud score={score} lives={lives} maxLives={2} label={`Level ${level}`} />
-      <p className="text-center font-black tracking-widest text-sm mb-3" style={{ color: phase === "watch" ? "#E8B65B" : "#3CCB8B" }}>
+      <p className="text-center font-bold tracking-widest text-sm mb-3" style={{ color: phase === "watch" ? "#FFE07A" : "#3CCB8B" }}>
         {phase === "watch" ? "WATCH…" : `YOUR TURN · ${pos}/${seq.length}`}
       </p>
       <div className="grid gap-2.5 mx-auto" style={{ gridTemplateColumns: `repeat(${size}, 1fr)`, maxWidth: 380 }}>
@@ -86,7 +86,7 @@ export default function LightTrail({ grade, fx, onEnd }) {
             animate={{ scale: lit === k ? 1.06 : 1 }}
             className="aspect-square rounded-2xl"
             style={{
-              background: lit === k ? HUES[k % HUES.length] : "#14243A",
+              background: lit === k ? HUES[k % HUES.length] : PANEL,
               boxShadow: lit === k ? `0 0 30px ${HUES[k % HUES.length]}` : "0 4px 0 rgba(0,0,0,0.35)",
               border: `2px solid ${HUES[k % HUES.length]}44`, transition: "background 0.08s",
             }} />

@@ -371,6 +371,7 @@ def arcade_finish(request):
 @permission_classes([CanPlay])
 def arcade_board(request):
     try:
-        return Response(arcade.board(request.user, str(request.query_params.get("game") or "")))
+        return Response(arcade.board(request.user, str(request.query_params.get("game") or ""),
+                                         "season" if request.query_params.get("scope") == "season" else "week"))
     except engine.GameError as e:
         return _arcade_err(e)

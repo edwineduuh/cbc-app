@@ -282,3 +282,57 @@ class ArcadePlay(models.Model):
         ordering = ["-started_at"]
         indexes = [models.Index(fields=["user", "day"], name="arcade_user_day"),
                    models.Index(fields=["game", "status", "finished_at"], name="arcade_board")]
+
+
+class ArcadeItem(models.Model):
+    """One piece of Arcade content the admin owns: an emoji riddle, a Who Am I?
+    card, a Closest Wins question, a Fuse fact, a Higher or Lower set or a
+    Grid Hunt theme. `data` holds the game's fields (see arcade_content.SCHEMAS)."""
+    DRAFT, LIVE = "draft", "live"
+
+    game = models.CharField(max_length=24, db_index=True)
+    kind = models.CharField(max_length=24, blank=True, default="")     # e.g. animal / place / person
+    data = models.JSONField(default=dict)
+    min_grade = models.PositiveSmallIntegerField(null=True, blank=True)
+    max_grade = models.PositiveSmallIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=8, default=LIVE, db_index=True)
+    source = models.CharField(max_length=12, default="admin")           # builtin / admin / ai / import
+    times_served = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "trivia_arcade_items"
+        ordering = ["game", "-created_at"]
+        indexes = [models.Index(fields=["game", "status"], name="arcade_item_game")]
+
+
+class ArcadeSeen(models.Model):
+    """Which items a player has already been served, so they don't repeat
+    until the whole pool for that game has been used."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    item = models.ForeignKey(ArcadeItem, on_delete=models.CASCADE, related_name="+")
+    game = models.CharField(max_length=24)
+    seen_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "trivia_arcade_seen"
+        constraints = [models.UniqueConstraint(fields=["user", "item"], name="arcade_seen_once")]
+        indexes = [models.Index(fields=["user", "game"], name="arcade_seen_user_game")]
+
+
+class ArcadeProgress(models.Model):
+    """A player's climb through one game's levels in one season (a month).
+    `stars` maps level number -> best stars (1-3) earned on it."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="arcade_progress")
+    game = models.CharField(max_length=24)
+    season = models.CharField(max_length=7)                             # "2026-12"
+    cleared = models.PositiveSmallIntegerField(default=0)               # highest level passed
+    stars = models.JSONField(default=dict, blank=True)
+    mastered_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "trivia_arcade_progress"
+        constraints = [models.UniqueConstraint(fields=["user", "game", "season"], name="arcade_progress_once")]
+        indexes = [models.Index(fields=["game", "season"], name="arcade_progress_board")]

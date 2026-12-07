@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Hud, NumPad, comboMult, gradeT, pick, rand, useClock } from "../kit";
+import { Hud, NumPad, comboMult, gradeT, pick, rand, useClock, PANEL } from "../kit";
 
 const SECONDS = 60;
 
@@ -24,8 +24,8 @@ function makeSum(t, n) {
 
 /* As many sums as you can in 60 seconds. Right answers add time and build
    the multiplier; one slip breaks it. */
-export default function RushSums({ grade, fx, onEnd }) {
-  const t = gradeT(grade);
+export default function RushSums({ grade, level, items, fx, onEnd }) {
+  const t = gradeT(grade, level);
   const [n, setN] = useState(0);
   const [sum, setSum] = useState(() => makeSum(t, 0));
   const [val, setVal] = useState("");
@@ -57,7 +57,7 @@ export default function RushSums({ grade, fx, onEnd }) {
     <div>
       <Hud score={score} combo={combo} time={time} total={SECONDS} />
       <motion.div key={n} initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }}
-        className="text-center text-5xl font-black py-6 mb-2 rounded-3xl tabular-nums" style={{ background: "#0B1729" }}>
+        className="text-center text-5xl font-bold py-6 mb-2 rounded-3xl tabular-nums" style={{ background: PANEL }}>
         {sum.text}
       </motion.div>
       <NumPad value={val} onChange={setVal} onSubmit={submit} />

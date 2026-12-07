@@ -7,10 +7,16 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ArrowLeft, Crown, Loader2, Play, RotateCcw, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { LevelRing, XPBar, setSound, soundOn, triviaApi } from "@/components/trivia/shared";
-import { FxLayer, sfx, useFx } from "@/components/arcade/kit";
+import { FxLayer, INK, PANEL, chunky, sfx, useFx } from "@/components/arcade/kit";
 import { GAMES, GAME_BY_KEY } from "@/components/arcade/games";
+import { LevelRoad, SeasonBar, Stars, TierBadge } from "@/components/arcade/levels";
 
-const BG = "#080F1D";
+/** The game's own playfield: its colour, deepened, with a soft dot texture. */
+const playfield = (g) => ({
+  backgroundColor: g[1],
+  backgroundImage: `radial-gradient(rgba(255,255,255,0.10) 1.2px, transparent 1.2px), radial-gradient(120% 90% at 50% 0%, ${g[0]} 0%, ${g[1]} 75%)`,
+  backgroundSize: "22px 22px, 100% 100%",
+});
 
 function Confetti() {
   const bits = Array.from({ length: 60 }, (_, i) => i);
@@ -57,7 +63,7 @@ function Countdown({ onDone }) {
       <AnimatePresence mode="popLayout">
         <motion.span key={n} initial={{ scale: 2.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.3, opacity: 0 }}
           transition={{ type: "spring", stiffness: 400, damping: 20 }}
-          className="text-[120px] font-black" style={{ color: n ? "#F5F7FA" : "#3CCB8B" }}>
+          className="text-[130px] font-bold" style={{ color: n ? "#FFFFFF" : "#FFC83D", textShadow: "0 8px 0 rgba(0,0,0,0.25)" }}>
           {n || "GO!"}
         </motion.span>
       </AnimatePresence>
@@ -65,30 +71,55 @@ function Countdown({ onDone }) {
   );
 }
 
-function Paywall({ onClose, perGame = 5, name }) {
+function Paywall({ onClose, perGame = 5, name, cap }) {
   return (
     <motion.div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-6"
       style={{ background: "rgba(4,10,20,0.85)" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <motion.div initial={{ y: 80 }} animate={{ y: 0 }} className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-6 text-center"
-        style={{ background: "linear-gradient(160deg,#1B3B5A,#14243A 60%)", border: "1px solid #E8B65B66" }}>
+        style={{ ...chunky(), color: INK }}>
         <motion.div animate={{ rotate: [0, -8, 8, 0] }} transition={{ repeat: Infinity, duration: 2 }} className="text-6xl mb-2">👑</motion.div>
-        <h2 className="text-2xl font-black mb-1">You&apos;re on a roll!</h2>
-        <p className="text-sm mb-5" style={{ color: "#A9B9CC" }}>
-          That was today&apos;s free round of {name}. Go Premium for <b style={{ color: "#F5F7FA" }}>{perGame} rounds of every game a day</b>,
+        <h2 className="text-2xl font-bold mb-1">You&apos;re on a roll!</h2>
+        <p className="text-sm mb-5" style={{ color: "rgba(27,19,64,0.7)" }}>
+          That was today&apos;s free round of {name}. Premium gets you <b>{perGame} rounds of every game a day</b>,{cap ? ` every level past ${cap},` : ""}
           plus every quiz, marking and revision tools that push your real marks up.
         </p>
-        <Link href="/subscribe" className="block w-full rounded-2xl py-4 text-lg font-black mb-2"
-          style={{ background: "linear-gradient(90deg,#E8B65B,#FF9F5A)", color: "#080F1D" }}>
+        <Link href="/subscribe" className="block w-full rounded-[20px] py-4 text-lg font-bold mb-2"
+          style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
           <Crown className="inline w-5 h-5 -mt-1 mr-1" /> Go Premium
         </Link>
-        <button onClick={onClose} className="w-full rounded-2xl py-3 text-sm font-bold" style={{ color: "#A9B9CC" }}>Play another game</button>
+        <button onClick={onClose} className="w-full rounded-2xl py-3 text-sm font-semibold" style={{ color: "rgba(27,19,64,0.6)" }}>Play another game</button>
       </motion.div>
+    </motion.div>
+  );
+}
+
+function LevelOutcome({ res }) {
+  const lr = res.level_result, lv = res.levels;
+  if (!lr || !lv) return null;
+  const mastered = lr.mastered_now;
+  return (
+    <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: 0.15 }}
+      className="rounded-[26px] p-4 mb-4" style={{ ...chunky(), color: INK }}>
+      <div className="flex justify-center mb-1"><Stars n={lr.stars} size={40} pop gap={6} /></div>
+      <p className="text-2xl font-bold">
+        {mastered ? "👑 GAME MASTERED!" : lr.passed ? (lr.up ? `Level ${lr.played} cleared!` : `${lr.stars} star${lr.stars === 1 ? "" : "s"} on level ${lr.played}`) : `Level ${lr.played}: not this time`}
+      </p>
+      <p className="text-sm mb-3" style={{ color: "rgba(27,19,64,0.65)" }}>
+        {mastered ? `Every level of the ${res.season?.name} season. Legend.`
+          : lr.passed ? (lv.locked ? `Level ${lv.free_cap + 1} and up are Premium.` : `Next up: level ${lv.next} · ${lv.tier}`)
+          : `Score ${lv.target.toLocaleString()} to pass. You got ${res.score.toLocaleString()}.`}
+      </p>
+      <SeasonBar cleared={lv.cleared} max={lv.max} color="#7C3AED" />
+      <p className="text-[11px] font-semibold mt-1.5" style={{ color: "rgba(27,19,64,0.55)" }}>
+        {lv.cleared}/{lv.max} levels · ★ {lv.stars}/{lv.stars_max} · season ends in {res.season?.days_left} days
+      </p>
     </motion.div>
   );
 }
 
 function Results({ meta, res, local, onAgain, onPick, perGame }) {
   const best = res?.new_best;
+  const lr = res?.level_result;
   useEffect(() => { if (best) sfx.best(); else sfx.end(); }, [best]);
   useEffect(() => {
     const h = (e) => { if ((e.key === "Enter" || e.key === " ") && res?.plays_left !== 0) { e.preventDefault(); onAgain(); } };
@@ -101,34 +132,40 @@ function Results({ meta, res, local, onAgain, onPick, perGame }) {
   const gap = res && res.best > score ? res.best - score : 0;
   return (
     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="text-center">
-      {best && <Confetti />}
+      {(best || lr?.up) && <Confetti />}
       <p className="text-5xl mb-1">{meta.emoji}</p>
       {best ? (
         <motion.p initial={{ scale: 0 }} animate={{ scale: [0, 1.3, 1] }} transition={{ delay: 0.5 }}
-          className="inline-block rounded-full px-4 py-1 text-sm font-black tracking-widest mb-2" style={{ background: "#E8B65B", color: "#080F1D" }}>
+          className="inline-block rounded-full px-4 py-1.5 text-sm font-bold tracking-widest mb-2 -rotate-2" style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
           🏆 NEW PERSONAL BEST
         </motion.p>
       ) : res?.first_play ? (
-        <p className="text-sm font-black tracking-widest mb-2" style={{ color: "#3CCB8B" }}>FIRST SCORE ON THE BOARD</p>
+        <p className="text-sm font-bold tracking-widest mb-2" style={{ color: "#FFE07A" }}>FIRST SCORE ON THE BOARD</p>
       ) : (
-        <p className="text-sm font-bold mb-2" style={{ color: "#A9B9CC" }}>Best {res?.best?.toLocaleString() ?? "-"} · {gap ? `${gap.toLocaleString()} to beat it` : ""}</p>
+        <p className="text-sm font-semibold mb-2" style={{ color: "rgba(255,255,255,0.8)" }}>Best {res?.best?.toLocaleString() ?? "-"} · {gap ? `${gap.toLocaleString()} to beat it` : ""}</p>
       )}
-      <p className="text-7xl font-black tabular-nums mb-1"><CountUp to={score} /></p>
-      <p className="text-sm mb-5" style={{ color: "#A9B9CC" }}>points</p>
+      <p className="text-8xl font-bold tabular-nums mb-0" style={{ textShadow: "0 6px 0 rgba(0,0,0,0.25)" }}><CountUp to={score} /></p>
+      <p className="text-base font-semibold mb-5" style={{ color: "rgba(255,255,255,0.8)" }}>points</p>
 
+      {res && <LevelOutcome res={res} />}
+      {res && res.levels?.locked && !res.premium && lr?.passed && (
+        <Link href="/subscribe" className="block rounded-[22px] py-4 px-4 mb-4 font-bold" style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
+          👑 Unlock levels {res.levels.free_cap + 1}-{res.levels.max} with Premium
+        </Link>
+      )}
       {res ? (
         <div className="grid grid-cols-3 gap-2 mb-5">
-          <div className="rounded-2xl p-3" style={{ background: "#14243A" }}>
-            <p className="text-2xl font-black" style={{ color: "#E8B65B" }}>+{res.xp + (res.mix_bonus || 0)}</p>
-            <p className="text-[11px] font-bold" style={{ color: "#A9B9CC" }}>XP{res.mix_bonus ? " (mix bonus!)" : ""}</p>
+          <div className="rounded-2xl p-3" style={{ ...chunky(), color: INK }}>
+            <p className="text-2xl font-bold" style={{ color: "#D97706" }}>+{res.xp + (res.mix_bonus || 0)}</p>
+            <p className="text-[11px] font-semibold" style={{ color: "rgba(27,19,64,0.6)" }}>XP{res.mix_bonus ? " (mix bonus!)" : ""}</p>
           </div>
-          <div className="rounded-2xl p-3" style={{ background: "#14243A" }}>
-            <p className="text-2xl font-black">🔥 {res.streak}</p>
-            <p className="text-[11px] font-bold" style={{ color: "#A9B9CC" }}>day streak</p>
+          <div className="rounded-2xl p-3" style={{ ...chunky(), color: INK }}>
+            <p className="text-2xl font-bold">🔥 {res.streak}</p>
+            <p className="text-[11px] font-semibold" style={{ color: "rgba(27,19,64,0.6)" }}>day streak</p>
           </div>
-          <div className="rounded-2xl p-3" style={{ background: "#14243A" }}>
-            <p className="text-2xl font-black">#{res.week_rank ?? "-"}</p>
-            <p className="text-[11px] font-bold" style={{ color: "#A9B9CC" }}>this week</p>
+          <div className="rounded-2xl p-3" style={{ ...chunky(), color: INK }}>
+            <p className="text-2xl font-bold">#{res.week_rank ?? "-"}</p>
+            <p className="text-[11px] font-semibold" style={{ color: "rgba(27,19,64,0.6)" }}>this week</p>
           </div>
         </div>
       ) : (
@@ -136,14 +173,14 @@ function Results({ meta, res, local, onAgain, onPick, perGame }) {
       )}
 
       {res?.level && (
-        <div className="rounded-2xl p-3 mb-5 flex items-center gap-3 text-left" style={{ background: "#14243A" }}>
+        <div className="rounded-2xl p-3 mb-5 flex items-center gap-3 text-left" style={{ background: PANEL }}>
           <LevelRing level={res.level} size={56} />
-          <div className="flex-1 min-w-0"><p className="font-extrabold text-sm mb-1">{res.level.name}</p><XPBar level={res.level} /></div>
+          <div className="flex-1 min-w-0"><p className="font-semibold text-sm mb-1">{res.level.name}</p><XPBar level={res.level} /></div>
         </div>
       )}
 
       {res?.mix && res.mix.games.includes(meta.key) && (
-        <div className="rounded-2xl p-3 mb-5 text-sm font-bold" style={{ background: "rgba(232,182,91,0.12)", border: "1px solid rgba(232,182,91,0.35)" }}>
+        <div className="rounded-2xl p-3 mb-5 text-sm font-semibold" style={{ background: PANEL }}>
           Daily Mix {res.mix.done.length}/{res.mix.games.length}
           {res.mix.done.length < res.mix.games.length ? " - finish all three for bonus XP" : " complete! 🎉"}
         </div>
@@ -153,19 +190,18 @@ function Results({ meta, res, local, onAgain, onPick, perGame }) {
         <>
           {suggestion && (
             <motion.button whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.02 }} onClick={() => onPick(suggestion.key)}
-              animate={{ boxShadow: ["0 0 0 rgba(32,184,166,0)", "0 0 30px rgba(32,184,166,0.6)", "0 0 0 rgba(32,184,166,0)"] }}
-              transition={{ repeat: Infinity, duration: 1.6 }}
-              className="w-full rounded-2xl py-5 text-xl font-black mb-3 flex items-center justify-center gap-2"
-              style={{ background: "linear-gradient(90deg,#20B8A6,#3CCB8B)", color: "#080F1D" }}>
+              animate={{ scale: [1, 1.03, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}
+              className="w-full rounded-[22px] py-5 text-xl font-bold mb-3 flex items-center justify-center gap-2"
+              style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
               {nextMix ? "Next in Daily Mix:" : "Play"} {suggestion.emoji} {suggestion.name}
             </motion.button>
           )}
           {res.premium ? (
-            <p className="text-sm font-bold rounded-2xl py-3 mb-2" style={{ background: "#14243A", color: "#A9B9CC" }}>
+            <p className="text-sm font-semibold rounded-2xl py-3 mb-2" style={{ background: PANEL }}>
               That&apos;s all your {meta.name} rounds today · back at midnight
             </p>
           ) : (
-            <Link href="/subscribe" className="block text-sm font-black rounded-2xl py-3.5 mb-2" style={{ background: "linear-gradient(90deg,#E8B65B,#FF9F5A)", color: "#080F1D" }}>
+            <Link href="/subscribe" className="block text-sm font-bold rounded-[20px] py-3.5 mb-2" style={{ ...chunky(), color: INK }}>
               👑 Want another go at {meta.name}? Premium gets {perGame} rounds of every game a day
             </Link>
           )}
@@ -173,22 +209,23 @@ function Results({ meta, res, local, onAgain, onPick, perGame }) {
       ) : (
         <>
           <motion.button whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.02 }} onClick={onAgain}
-            animate={{ boxShadow: ["0 0 0 rgba(32,184,166,0)", "0 0 30px rgba(32,184,166,0.6)", "0 0 0 rgba(32,184,166,0)"] }}
-            transition={{ repeat: Infinity, duration: 1.6 }}
-            className="w-full rounded-2xl py-5 text-2xl font-black mb-1 flex items-center justify-center gap-2"
-            style={{ background: "linear-gradient(90deg,#20B8A6,#3CCB8B)", color: "#080F1D" }}>
-            <RotateCcw className="w-6 h-6" /> {best ? "Go again" : gap ? "Beat your best" : "Play again"}
+            animate={{ scale: [1, 1.03, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}
+            className="w-full rounded-[22px] py-5 text-2xl font-bold mb-2 flex items-center justify-center gap-2"
+            style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
+            {lr?.up && !res?.levels?.locked && !res?.levels?.mastered
+              ? <><Play className="w-6 h-6" fill="currentColor" /> Level {res.levels.next}</>
+              : <><RotateCcw className="w-6 h-6" /> {lr && !lr.passed ? `Retry level ${lr.played}` : best ? "Go again" : gap ? "Beat your best" : "Play again"}</>}
           </motion.button>
-          {res && <p className="text-xs font-bold mb-3" style={{ color: "#A9B9CC" }}>{res.plays_left} round{res.plays_left === 1 ? "" : "s"} of {meta.name} left today</p>}
+          {res && <p className="text-xs font-semibold mb-3" style={{ color: "rgba(255,255,255,0.8)" }}>{res.plays_left} round{res.plays_left === 1 ? "" : "s"} of {meta.name} left today</p>}
           {suggestion && (
-            <button onClick={() => onPick(suggestion.key)} className="w-full rounded-2xl py-3.5 font-extrabold mb-3 flex items-center justify-center gap-2"
-              style={{ background: "#14243A" }}>
+            <button onClick={() => onPick(suggestion.key)} className="w-full rounded-[20px] py-3.5 font-semibold mb-3 flex items-center justify-center gap-2"
+              style={{ ...chunky(), color: INK }}>
               {nextMix ? "Next in Daily Mix:" : "Try"} {suggestion.emoji} {suggestion.name}
             </button>
           )}
         </>
       )}
-      <Link href="/trivia/arcade" className="inline-flex items-center gap-1 text-sm font-bold py-2" style={{ color: "#A9B9CC" }}>
+      <Link href="/trivia/arcade" className="inline-flex items-center gap-1 text-sm font-semibold py-2" style={{ color: "rgba(255,255,255,0.85)" }}>
         <Trophy className="w-4 h-4" /> All games
       </Link>
     </motion.div>
@@ -214,14 +251,18 @@ function Arcade() {
   const [left, setLeft] = useState(null);
   const [perGame, setPerGame] = useState(5);
   const [premium, setPremium] = useState(false);
+  const [card, setCard] = useState(null);          // this game's level card from the hub
+  const [lvl, setLvl] = useState(null);            // the level being played (from /start)
+  const [items, setItems] = useState(null);
   const fx = useFx();
   const endedRun = useRef(-1);
+  const [quitAsk, setQuitAsk] = useState(false);
 
   useEffect(() => {
     triviaApi("arcade/").then((h) => {
       const g = h.games.find((x) => x.key === key);
       setSnd(soundOn()); setBest(g?.best ?? 0); setLeft(g?.left ?? null);
-      setPerGame(h.premium_plays_per_game || 5); setPremium(!!h.premium);
+      setPerGame(h.premium_plays_per_game || 5); setPremium(!!h.premium); setCard(g?.levels || null);
     }).catch(() => {});
   }, [key]);
 
@@ -231,6 +272,7 @@ function Arcade() {
     try {
       const r = await triviaApi("arcade/start/", { method: "POST", body: { game: key } });
       setPlayId(r.play_id); setRes(null); setLocal(null); setLeft(r.plays_left);
+      setLvl({ level: r.level, target: r.target, thresholds: r.thresholds, tier: r.tier, max: r.max }); setItems(r.items || null);
       setRun((n) => n + 1); setPhase("count");
     } catch (e) {
       if (e.status === 402) setPaywall(true); else { setError(e.message); setLeft(0); }
@@ -242,7 +284,7 @@ function Arcade() {
     endedRun.current = run;
     setLocal(out); setPhase("done");
     triviaApi("arcade/finish/", { method: "POST", body: { play_id: playId, ...out } })
-      .then((r) => { setRes(r); if (r.new_best) setBest(r.score); })
+      .then((r) => { setRes(r); if (r.new_best) setBest(r.score); if (r.levels) setCard(r.levels); })
       .catch((e) => setError(e.message));
   }, [playId, run]);
 
@@ -253,50 +295,74 @@ function Arcade() {
   const G = meta.C;
 
   return (
-    <div className="min-h-screen" style={{ background: BG, color: "#F5F7FA" }}>
-      <div className="max-w-xl mx-auto px-4 py-4">
-        <div className="flex items-center justify-between mb-4">
-          <button onClick={() => (phase === "play" ? (confirm("Quit this game? It still counts as a play.") && router.push("/trivia/arcade")) : router.push("/trivia/arcade"))}
-            className="p-2 rounded-full" style={{ background: "#14243A" }} aria-label="Back">
+    <div className="fixed inset-0 z-[70] overflow-y-auto" style={{ ...playfield(meta.grad), color: "#FFFFFF" }}>
+      <div className="max-w-xl mx-auto px-4 py-4 min-h-full">
+        <div className="flex items-center justify-between mb-5">
+          <button onClick={() => (phase === "play" ? setQuitAsk(true) : router.push("/trivia/arcade"))}
+            className="w-11 h-11 rounded-full flex items-center justify-center" style={{ background: PANEL }} aria-label="Back">
             {phase === "play" ? <X className="w-5 h-5" /> : <ArrowLeft className="w-5 h-5" />}
           </button>
-          <p className="font-black">{meta.emoji} {meta.name}</p>
-          <button onClick={() => { setSound(!sound); setSnd(!sound); }} className="p-2 rounded-full" style={{ background: "#14243A" }}
+          <div className="text-center leading-tight">
+            <p className="font-bold text-lg">{meta.name}</p>
+            {phase === "play" && lvl && <p className="text-xs font-semibold" style={{ color: "rgba(255,255,255,0.8)" }}>Level {lvl.level} · ★ at {lvl.target.toLocaleString()}</p>}
+          </div>
+          <button onClick={() => { setSound(!sound); setSnd(!sound); }} className="w-11 h-11 rounded-full flex items-center justify-center" style={{ background: PANEL }}
             aria-label={sound ? "Sound off" : "Sound on"}>{sound ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}</button>
         </div>
 
-        {error && <p className="text-sm rounded-xl p-3 mb-3" style={{ background: "rgba(240,113,120,0.15)", color: "#F07178" }}>{error}</p>}
+        {error && <p className="text-sm font-semibold rounded-2xl p-3 mb-3" style={{ ...chunky(), color: INK }}>{error}</p>}
 
         {phase === "intro" && (
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="text-center pt-4">
             <motion.div animate={{ y: [0, -10, 0] }} transition={{ repeat: Infinity, duration: 2 }}
-              className="mx-auto w-32 h-32 rounded-[36px] flex items-center justify-center text-7xl mb-5"
-              style={{ background: `linear-gradient(135deg, ${meta.grad[0]}, ${meta.grad[1]})`, boxShadow: `0 20px 60px ${meta.grad[0]}66` }}>
+              className="mx-auto w-36 h-36 rounded-[40px] flex items-center justify-center text-8xl mb-6"
+              style={{ ...chunky(), boxShadow: "0 10px 0 rgba(0,0,0,0.22)" }}>
               {meta.emoji}
             </motion.div>
-            <h1 className="text-4xl font-black mb-1">{meta.name}</h1>
-            <p className="mb-5" style={{ color: "#A9B9CC" }}>{meta.tag}</p>
-            <div className="rounded-2xl p-4 mb-5 text-left space-y-2" style={{ background: "#14243A" }}>
+            <h1 className="text-5xl font-bold mb-1" style={{ textShadow: "0 5px 0 rgba(0,0,0,0.2)" }}>{meta.name}</h1>
+            <p className="text-lg mb-6" style={{ color: "rgba(255,255,255,0.85)" }}>{meta.tag}</p>
+            {card && (
+              <div className="rounded-3xl p-4 mb-4" style={{ background: PANEL }}>
+                <div className="flex items-center justify-between mb-1">
+                  <TierBadge level={card.next} max={card.max} />
+                  <span className="text-sm font-semibold">{card.mastered ? "👑 Mastered" : `${card.cleared}/${card.max} cleared · ★ ${card.stars}`}</span>
+                </div>
+                <LevelRoad card={{ ...card, premium }} />
+                <div className="flex items-center justify-center gap-3 text-sm font-semibold">
+                  {card.thresholds.map((t, i) => (
+                    <span key={i} className="inline-flex items-center gap-1"><Stars n={i + 1} size={11} gap={0} /> {t.toLocaleString()}</span>
+                  ))}
+                </div>
+                {card.locked && !premium && (
+                  <Link href="/subscribe" className="block mt-3 rounded-2xl py-2.5 text-sm font-bold" style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
+                    👑 Levels {card.free_cap + 1}-{card.max} are Premium · replay {card.free_cap} for stars
+                  </Link>
+                )}
+              </div>
+            )}
+            <div className="rounded-3xl p-4 mb-5 text-left space-y-3" style={{ ...chunky(), color: INK }}>
               {meta.how.map((h, i) => (
-                <p key={i} className="flex gap-3 text-sm font-semibold"><span className="font-black" style={{ color: meta.grad[0] }}>{i + 1}</span>{h}</p>
+                <p key={i} className="flex items-start gap-3 font-medium">
+                  <span className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold text-white" style={{ background: meta.grad[1] }}>{i + 1}</span>{h}
+                </p>
               ))}
             </div>
-            {best > 0 && <p className="text-sm font-bold mb-3" style={{ color: "#E8B65B" }}>🏆 Your best: {best.toLocaleString()}</p>}
+            {best > 0 && <p className="font-semibold mb-3" style={{ color: "#FFE07A" }}>🏆 Your best: {best.toLocaleString()}</p>}
             {left != null && (
-              <p className="text-sm font-bold mb-3" style={{ color: left ? "#A9B9CC" : "#F07178" }}>
+              <p className="text-sm font-semibold mb-3" style={{ color: left ? "rgba(255,255,255,0.85)" : "#FFD1D8" }}>
                 {left ? `${left} round${left === 1 ? "" : "s"} left today` : premium ? "No rounds left today · back at midnight" : "Today's free round is used"}
               </p>
             )}
             {left === 0 && !premium && (
-              <Link href="/subscribe" className="block w-full rounded-2xl py-4 text-lg font-black mb-3"
-                style={{ background: "linear-gradient(90deg,#E8B65B,#FF9F5A)", color: "#080F1D" }}>
+              <Link href="/subscribe" className="block w-full rounded-[22px] py-4 text-lg font-bold mb-3"
+                style={{ ...chunky(), color: INK }}>
                 👑 Premium: {perGame} rounds of every game a day
               </Link>
             )}
             <motion.button whileTap={{ scale: 0.95 }} whileHover={{ scale: 1.03 }} onClick={begin} disabled={starting || left === 0}
-              className="w-full rounded-2xl py-5 text-2xl font-black flex items-center justify-center gap-2 disabled:opacity-40"
-              style={{ background: `linear-gradient(90deg, ${meta.grad[0]}, ${meta.grad[1]})`, color: "#080F1D" }}>
-              {starting ? <Loader2 className="w-6 h-6 animate-spin" /> : <Play className="w-6 h-6" fill="currentColor" />} PLAY
+              className="w-full rounded-[24px] py-5 text-3xl font-bold flex items-center justify-center gap-2 disabled:opacity-40"
+              style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
+              {starting ? <Loader2 className="w-6 h-6 animate-spin" /> : <Play className="w-6 h-6" fill="currentColor" />} {card ? `LEVEL ${card.next}` : "PLAY"}
             </motion.button>
           </motion.div>
         )}
@@ -305,7 +371,7 @@ function Arcade() {
 
         {phase === "play" && (
           <FxLayer fx={fx}>
-            <G key={run} grade={user?.grade} fx={fx} onEnd={onEnd} />
+            <G key={run} grade={user?.grade} level={lvl?.level || 1} items={items} fx={fx} onEnd={onEnd} />
           </FxLayer>
         )}
 
@@ -314,7 +380,25 @@ function Arcade() {
             onPick={(k) => { setPhase("intro"); router.push(`/trivia/arcade/play?g=${k}`); }} />
         )}
       </div>
-      <AnimatePresence>{paywall && <Paywall perGame={perGame} name={meta.name} onClose={() => { setPaywall(false); router.push("/trivia/arcade"); }} />}</AnimatePresence>
+      <AnimatePresence>
+        {quitAsk && (
+          <motion.div className="fixed inset-0 z-[95] flex items-center justify-center p-6" style={{ background: "rgba(10,8,30,0.6)" }}
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+            <motion.div initial={{ scale: 0.8, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.8 }}
+              transition={{ type: "spring", stiffness: 420, damping: 24 }}
+              className="w-full max-w-sm rounded-[28px] p-6 text-center" style={{ ...chunky(), color: INK }}>
+              <p className="text-5xl mb-2">😮</p>
+              <h2 className="text-2xl font-bold mb-1">Leave this round?</h2>
+              <p className="text-sm mb-5" style={{ color: "rgba(27,19,64,0.65)" }}>Your score won&apos;t count, and the round is still used up.</p>
+              <button onClick={() => setQuitAsk(false)} className="w-full rounded-[20px] py-4 text-lg font-bold mb-2"
+                style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>Keep playing</button>
+              <button onClick={() => router.push("/trivia/arcade")} className="w-full rounded-[20px] py-3 font-semibold"
+                style={{ color: "#C23349" }}>Leave</button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>{paywall && <Paywall perGame={perGame} name={meta.name} cap={card?.free_cap} onClose={() => { setPaywall(false); router.push("/trivia/arcade"); }} />}</AnimatePresence>
     </div>
   );
 }

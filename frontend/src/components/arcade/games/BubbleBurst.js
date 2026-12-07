@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Hud, comboMult, gradeT, rand, sfx, shuffle } from "../kit";
+import { Hud, comboMult, gradeT, rand, sfx, shuffle, PANEL } from "../kit";
 
 const LIVES = 3;
-const COLORS = ["#4D8DDA", "#B48EF5", "#20B8A6", "#FF9F5A", "#F07178", "#E8B65B"];
+const COLORS = ["#4D8DDA", "#B48EF5", "#20B8A6", "#FF9F5A", "#F07178", "#FFE07A"];
 
 /** A sum by level of study and how far into the run you are. */
 function makeSum(t, n) {
@@ -30,8 +30,8 @@ function decoys(ans) {
 }
 
 /* Answers rise as bubbles. Pop the right one before it floats away. */
-export default function BubbleBurst({ grade, fx, onEnd }) {
-  const t = gradeT(grade);
+export default function BubbleBurst({ grade, level, items, fx, onEnd }) {
+  const t = gradeT(grade, level);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [lives, setLives] = useState(LIVES);
@@ -97,7 +97,7 @@ export default function BubbleBurst({ grade, fx, onEnd }) {
       <Hud score={score} combo={combo} lives={lives} maxLives={LIVES} label={`Wave ${n + 1}`} />
       <div className="text-center mb-2">
         <motion.span key={wave.id} initial={{ scale: 0.5 }} animate={{ scale: 1 }}
-          className="inline-block text-4xl font-black rounded-2xl px-6 py-3" style={{ background: "#14243A", color: "#F5F7FA" }}>
+          className="inline-block text-4xl font-bold rounded-2xl px-6 py-3" style={{ background: PANEL, color: "#F5F7FA" }}>
           {wave.text} = ?
         </motion.span>
       </div>
@@ -107,7 +107,7 @@ export default function BubbleBurst({ grade, fx, onEnd }) {
             <motion.button key={`${wave.id}-${i}`} onClick={() => popIt(b)}
               initial={{ top: "100%" }} animate={{ top: "-25%" }} exit={{ scale: 1.8, opacity: 0, transition: { duration: 0.15 } }}
               transition={{ duration: wave.speed, delay: b.d, ease: "linear" }}
-              className="absolute w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-2xl font-black select-none"
+              className="absolute w-[72px] h-[72px] sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-2xl font-bold select-none"
               style={{ left: `${b.x}%`, color: "#fff",
                 background: `radial-gradient(circle at 30% 30%, rgba(255,255,255,0.55), ${b.c} 45%, ${b.c}AA)`,
                 boxShadow: `0 0 18px ${b.c}88, inset 0 -6px 12px rgba(0,0,0,0.25)` }}>

@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { HL } from "../data";
-import { Hud, comboMult, pick, shuffle } from "../kit";
+import { Hud, comboMult, pick, shuffle, PANEL } from "../kit";
 
 const LIVES = 3;
 const fmt = (v) => (v >= 1000 ? Math.round(v).toLocaleString() : String(v));
@@ -15,8 +15,9 @@ function nextFrom(set, current) {
 
 /* Is the next one higher or lower? Keep the chain going. The topic changes
    every few cards so you can't settle in. */
-export default function HigherLower({ fx, onEnd }) {
-  const [set, setSet] = useState(() => pick(HL));
+export default function HigherLower({ items, fx, onEnd }) {
+  const [sets] = useState(() => (Array.isArray(items) && items.length >= 2 ? items : HL));
+  const [set, setSet] = useState(() => sets[0] || pick(HL));
   const [a, setA] = useState(() => pick(set.items));
   const [b, setB] = useState(() => nextFrom(set, a));
   const [revealed, setRevealed] = useState(false);
@@ -48,7 +49,7 @@ export default function HigherLower({ fx, onEnd }) {
       const nn = n + 1;
       setN(nn); setRevealed(false);
       if (nn % 5 === 0) {                              // switch topic
-        const ns = pick(HL.filter((s) => s !== set));
+        const ns = pick(sets.filter((s) => s !== set));
         const na = pick(ns.items);
         setSet(ns); setA(na); setB(nextFrom(ns, na));
         fx.shout(ns.m.toUpperCase(), "#4D8DDA");
@@ -59,31 +60,31 @@ export default function HigherLower({ fx, onEnd }) {
   return (
     <div>
       <Hud score={score} combo={streak} lives={lives} maxLives={LIVES} />
-      <p className="text-center text-xs font-black tracking-widest mb-3" style={{ color: "#E8B65B" }}>{set.m.toUpperCase()}</p>
+      <p className="text-center text-xs font-bold tracking-widest mb-3" style={{ color: "#FFE07A" }}>{set.m.toUpperCase()}</p>
       <div className="grid grid-cols-2 gap-3 mb-5">
-        <div className="rounded-3xl p-4 text-center min-h-[170px] flex flex-col justify-center" style={{ background: "#14243A" }}>
-          <p className="font-extrabold text-lg leading-tight">{a[0]}</p>
-          <p className="text-3xl font-black mt-2" style={{ color: "#20B8A6" }}>{fmt(a[1])}</p>
-          <p className="text-xs" style={{ color: "#A9B9CC" }}>{set.u}</p>
+        <div className="rounded-3xl p-4 text-center min-h-[170px] flex flex-col justify-center" style={{ background: PANEL }}>
+          <p className="font-semibold text-lg leading-tight">{a[0]}</p>
+          <p className="text-3xl font-bold mt-2" style={{ color: "#20B8A6" }}>{fmt(a[1])}</p>
+          <p className="text-xs" style={{ color: "rgba(255,255,255,0.78)" }}>{set.u}</p>
         </div>
         <motion.div key={b[0] + n} initial={{ rotateY: 90 }} animate={{ rotateY: 0 }}
-          className="rounded-3xl p-4 text-center min-h-[170px] flex flex-col justify-center" style={{ background: "#1A2B45", border: "2px solid #E8B65B55" }}>
-          <p className="font-extrabold text-lg leading-tight">{b[0]}</p>
+          className="rounded-3xl p-4 text-center min-h-[170px] flex flex-col justify-center" style={{ background: PANEL, border: "2px solid #E8B65B55" }}>
+          <p className="font-semibold text-lg leading-tight">{b[0]}</p>
           <AnimatePresence mode="wait">
             {revealed ? (
-              <motion.p key="v" initial={{ scale: 0.4 }} animate={{ scale: 1 }} className="text-3xl font-black mt-2"
+              <motion.p key="v" initial={{ scale: 0.4 }} animate={{ scale: 1 }} className="text-3xl font-bold mt-2"
                 style={{ color: (b[1] > a[1]) ? "#3CCB8B" : "#F07178" }}>{fmt(b[1])}</motion.p>
-            ) : <motion.p key="q" className="text-3xl font-black mt-2" style={{ color: "#E8B65B" }}>?</motion.p>}
+            ) : <motion.p key="q" className="text-3xl font-bold mt-2" style={{ color: "#FFE07A" }}>?</motion.p>}
           </AnimatePresence>
-          <p className="text-xs" style={{ color: "#A9B9CC" }}>{set.u}</p>
+          <p className="text-xs" style={{ color: "rgba(255,255,255,0.78)" }}>{set.u}</p>
         </motion.div>
       </div>
-      <p className="text-center text-sm mb-3" style={{ color: "#A9B9CC" }}>Is <b style={{ color: "#F5F7FA" }}>{b[0]}</b> higher or lower?</p>
+      <p className="text-center text-sm mb-3" style={{ color: "rgba(255,255,255,0.78)" }}>Is <b style={{ color: "#F5F7FA" }}>{b[0]}</b> higher or lower?</p>
       <div className="grid grid-cols-2 gap-3">
         <motion.button whileTap={{ scale: 0.92 }} onClick={() => call(true)} disabled={revealed}
-          className="rounded-2xl py-5 text-xl font-black" style={{ background: "#1d8f57", boxShadow: "0 5px 0 #136a3f" }}>▲ HIGHER</motion.button>
+          className="rounded-2xl py-5 text-xl font-bold" style={{ background: "#1d8f57", boxShadow: "0 5px 0 #136a3f" }}>▲ HIGHER</motion.button>
         <motion.button whileTap={{ scale: 0.92 }} onClick={() => call(false)} disabled={revealed}
-          className="rounded-2xl py-5 text-xl font-black" style={{ background: "#b3404a", boxShadow: "0 5px 0 #852b33" }}>▼ LOWER</motion.button>
+          className="rounded-2xl py-5 text-xl font-bold" style={{ background: "#b3404a", boxShadow: "0 5px 0 #852b33" }}>▼ LOWER</motion.button>
       </div>
     </div>
   );

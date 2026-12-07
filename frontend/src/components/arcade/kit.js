@@ -11,6 +11,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { soundOn } from "@/components/trivia/shared";
 
+/* ── look: bright playfields, solid chunky pieces ── */
+export const PANEL = "rgba(10,8,30,0.28)";          // sunken panel on the coloured playfield
+export const INK = "#1B1340";                       // text on white pieces
+/** A solid, pressable piece: white face with a darker lip underneath. */
+export const chunky = (face = "#FFFFFF", lip = "rgba(0,0,0,0.28)") => ({
+  background: face, boxShadow: `0 6px 0 ${lip}`, border: "none",
+});
+
 /* ── random helpers ── */
 export const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -24,7 +32,17 @@ export function shuffle(arr) {
 }
 export const sample = (arr, n) => shuffle(arr).slice(0, n);
 /** 0 (Grade 4 and below) .. 1 (Grade 10+): scales difficulty by level of study. */
-export const gradeT = (grade) => Math.min(1, Math.max(0, ((Number(grade) || 7) - 4) / 6));
+/** Difficulty 0..~1.3. The grade sets the floor; climbing the season's levels
+    pushes it up (level 1 = the grade's base, the last level = well past it). */
+export const gradeT = (grade, level = 1) => {
+  const base = Math.min(1, Math.max(0, ((Number(grade) || 7) - 4) / 6));
+  const climb = Math.min(1, Math.max(0, ((Number(level) || 1) - 1) / 29));
+  return Math.min(1.3, base * 0.6 + climb * 0.7);
+};
+/** Timer multiplier for higher levels: 1 at level 1, 0.65 at the top. */
+export const pace = (level = 1) => 1 - 0.35 * Math.min(1, Math.max(0, ((Number(level) || 1) - 1) / 29));
+/** Server items when there are enough of them, else the built-in set. */
+export const pool = (items, builtin, need = 1) => (Array.isArray(items) && items.length >= need ? items : builtin);
 
 /* ── sound: synthesised tones, no files ── */
 let ctx = null;
@@ -137,8 +155,8 @@ export function FxLayer({ fx, children }) {
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <AnimatePresence>
           {fx.pops.map((p) => (
-            <motion.div key={p.k} className="absolute font-extrabold text-2xl"
-              style={{ left: `${p.x}%`, top: `${p.y}%`, color: p.color, textShadow: "0 2px 12px rgba(0,0,0,0.5)" }}
+            <motion.div key={p.k} className="absolute font-bold text-3xl"
+              style={{ left: `${p.x}%`, top: `${p.y}%`, color: "#FFFFFF", WebkitTextStroke: "1.5px rgba(0,0,0,0.35)", textShadow: "0 4px 0 rgba(0,0,0,0.25)" }}
               initial={{ opacity: 0, y: 10, scale: 0.6 }} animate={{ opacity: 1, y: -50, scale: 1.15 }} exit={{ opacity: 0 }}
               transition={{ duration: 0.8, ease: "easeOut" }}>
               {p.text}
@@ -150,8 +168,8 @@ export function FxLayer({ fx, children }) {
             <motion.div key={fx.banner.k} className="absolute inset-x-0 top-1/3 text-center"
               initial={{ opacity: 0, scale: 0.4, rotate: -6 }} animate={{ opacity: 1, scale: 1, rotate: 0 }}
               exit={{ opacity: 0, scale: 1.5 }} transition={{ type: "spring", stiffness: 400, damping: 18 }}>
-              <span className="inline-block rounded-2xl px-5 py-2 text-3xl sm:text-4xl font-black tracking-wide"
-                style={{ color: "#080F1D", background: fx.banner.color, boxShadow: `0 0 40px ${fx.banner.color}` }}>
+              <span className="inline-block rounded-3xl px-6 py-2.5 text-3xl sm:text-4xl font-bold tracking-wide -rotate-2"
+                style={{ color: INK, background: "#FFC83D", boxShadow: "0 7px 0 #C7901A" }}>
                 {fx.banner.text}
               </span>
             </motion.div>
@@ -170,15 +188,15 @@ export function Hud({ score, combo = 0, time, total, lives, maxLives, label }) {
     <div className="mb-4">
       <div className="flex items-center justify-between gap-3">
         <motion.div key={score} initial={{ scale: 1.25 }} animate={{ scale: 1 }}
-          className="text-3xl font-black tabular-nums" style={{ color: "#F5F7FA" }}>
+          className="text-2xl font-bold tabular-nums rounded-2xl px-4 py-1.5" style={{ ...chunky(), color: INK }}>
           {Number(score || 0).toLocaleString()}
         </motion.div>
         <div className="flex items-center gap-2">
-          {label && <span className="text-sm font-bold rounded-full px-3 py-1" style={{ background: "#14243A", color: "#A9B9CC" }}>{label}</span>}
+          {label && <span className="text-sm font-semibold rounded-full px-3 py-1" style={{ background: PANEL, color: "#fff" }}>{label}</span>}
           {combo >= 2 && (
             <motion.span key={combo} initial={{ scale: 1.6 }} animate={{ scale: 1 }}
-              className="text-sm font-black rounded-full px-3 py-1"
-              style={{ background: combo >= 10 ? "#F07178" : combo >= 5 ? "#E8B65B" : "#20B8A6", color: "#080F1D" }}>
+              className="text-sm font-bold rounded-full px-3 py-1"
+              style={{ background: combo >= 10 ? "#FF5D73" : combo >= 5 ? "#FFC83D" : "#FFFFFF", color: INK, boxShadow: "0 3px 0 rgba(0,0,0,0.25)" }}>
               ×{comboMult(combo)} 🔥{combo}
             </motion.span>
           )}
@@ -189,16 +207,16 @@ export function Hud({ score, combo = 0, time, total, lives, maxLives, label }) {
           )}
           {pct != null && (
             <motion.span animate={low ? { scale: [1, 1.15, 1] } : {}} transition={{ repeat: Infinity, duration: 0.6 }}
-              className="text-lg font-black tabular-nums w-12 text-right" style={{ color: low ? "#F07178" : "#F5F7FA" }}>
+              className="text-lg font-bold tabular-nums w-12 text-right" style={{ color: low ? "#FFD1D8" : "#FFFFFF" }}>
               {Math.ceil(time)}s
             </motion.span>
           )}
         </div>
       </div>
       {pct != null && (
-        <div className="h-2 rounded-full mt-2 overflow-hidden" style={{ background: "rgba(255,255,255,0.08)" }}>
+        <div className="h-3 rounded-full mt-3 overflow-hidden" style={{ background: PANEL }}>
           <div className="h-full rounded-full transition-[width] duration-200 ease-linear"
-            style={{ width: `${pct * 100}%`, background: low ? "#F07178" : pct < 0.5 ? "#E8B65B" : "linear-gradient(90deg,#20B8A6,#3CCB8B)" }} />
+            style={{ width: `${pct * 100}%`, background: low ? "#FF5D73" : pct < 0.5 ? "#FFC83D" : "#FFFFFF" }} />
         </div>
       )}
     </div>
@@ -236,12 +254,13 @@ export function useClock(seconds, running, onDone) {
 
 /** Big tappable answer button used by several games. */
 export function Choice({ children, onClick, state, color = "#14243A", disabled, className = "" }) {
-  const bg = state === "right" ? "#1d8f57" : state === "wrong" ? "#b3404a" : color;
+  const face = state === "right" ? "#2BD47D" : state === "wrong" ? "#FF5D73" : "#FFFFFF";
+  const lip = state === "right" ? "#16995A" : state === "wrong" ? "#C23349" : "rgba(0,0,0,0.25)";
   return (
-    <motion.button whileTap={{ scale: 0.94 }} disabled={disabled} onClick={onClick}
-      animate={state === "wrong" ? { x: [0, -6, 6, -3, 0] } : state === "right" ? { scale: [1, 1.06, 1] } : {}}
-      className={`rounded-2xl px-4 py-4 text-lg font-extrabold text-center select-none ${className}`}
-      style={{ background: bg, color: "#F5F7FA", border: "2px solid rgba(255,255,255,0.08)", boxShadow: "0 4px 0 rgba(0,0,0,0.35)" }}>
+    <motion.button whileTap={{ y: 4, boxShadow: `0 2px 0 ${lip}` }} disabled={disabled} onClick={onClick}
+      animate={state === "wrong" ? { x: [0, -6, 6, -3, 0] } : state === "right" ? { scale: [1, 1.05, 1] } : {}}
+      className={`rounded-[20px] px-4 py-4 text-lg font-semibold text-center select-none ${className}`}
+      style={{ ...chunky(face, lip), color: state ? "#FFFFFF" : INK }}>
       {children}
     </motion.button>
   );
@@ -263,8 +282,8 @@ export function NumPad({ value, onChange, onSubmit, allowMinus = false, allowDot
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", allowMinus ? "±" : allowDot ? "." : "", "0", "⌫"];
   return (
     <div>
-      <div className="text-center text-4xl font-black h-14 mb-3 tabular-nums tracking-wider" style={{ color: "#F5F7FA" }}>
-        {value || <span style={{ color: "#3B5068" }}>?</span>}
+      <div className="text-center text-4xl font-bold h-16 mb-3 tabular-nums tracking-wider rounded-2xl flex items-center justify-center" style={{ background: PANEL, color: "#fff" }}>
+        {value || <span style={{ opacity: 0.4 }}>?</span>}
       </div>
       <div className="grid grid-cols-3 gap-2">
         {keys.map((k, i) => (
@@ -276,15 +295,15 @@ export function NumPad({ value, onChange, onSubmit, allowMinus = false, allowDot
               else if (k === ".") onChange((v) => (v.includes(".") ? v : v + "."));
               else onChange((v) => (v + k).slice(0, 9));
             }}
-            className="rounded-2xl py-3.5 text-2xl font-extrabold disabled:opacity-0"
-            style={{ background: "#14243A", color: "#F5F7FA", boxShadow: "0 3px 0 rgba(0,0,0,0.35)" }}>
+            className="rounded-2xl py-3.5 text-2xl font-semibold disabled:opacity-0"
+            style={{ ...chunky(), color: INK }}>
             {k}
           </motion.button>
         ))}
       </div>
       <motion.button whileTap={{ scale: 0.96 }} onClick={onSubmit}
-        className="w-full mt-2 rounded-2xl py-3.5 text-xl font-black"
-        style={{ background: "linear-gradient(90deg,#20B8A6,#3CCB8B)", color: "#080F1D" }}>
+        className="w-full mt-3 rounded-2xl py-3.5 text-xl font-bold"
+        style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
         GO
       </motion.button>
     </div>

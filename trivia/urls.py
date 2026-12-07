@@ -31,4 +31,11 @@ urlpatterns = [
     path("admin/trivia/settings/", admin_views.settings_view, name="trivia-admin-settings"),
     path("admin/trivia/daily/reset/", admin_views.daily_reset, name="trivia-admin-daily-reset"),
     path("admin/trivia/analytics/", admin_views.analytics, name="trivia-admin-analytics"),
+    path("admin/trivia/arcade/items/", admin_views.arcade_items, name="arcade-admin-items"),
+    path("admin/trivia/arcade/items/bulk/", admin_views.arcade_items_bulk, name="arcade-admin-items-bulk"),
+    path("admin/trivia/arcade/items/import/", admin_views.arcade_items_import, name="arcade-admin-items-import"),
+    path("admin/trivia/arcade/items/draft/", admin_views.arcade_items_draft, name="arcade-admin-items-draft"),
+    path("admin/trivia/arcade/items/<int:pk>/", admin_views.arcade_item_detail, name="arcade-admin-item"),
+    path("admin/trivia/arcade/insights/", admin_views.arcade_insights, name="arcade-admin-insights"),
+    path("admin/trivia/arcade/autotune/", admin_views.arcade_autotune, name="arcade-admin-autotune"),
 ]

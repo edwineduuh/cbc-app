@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Choice, Hud, comboMult, gradeT, pick, rand, shuffle, useRoundTimer } from "../kit";
+import { Choice, Hud, comboMult, gradeT, pick, rand, shuffle, useRoundTimer, PANEL, pace } from "../kit";
 
 const ROUNDS = 12;
 const PER = 15;
@@ -50,8 +50,9 @@ function makePuzzle(t, n) {
   return { seq, ans, options: shuffle([...opts]) };
 }
 
-export default function WhatsNext({ grade, fx, onEnd }) {
-  const t = gradeT(grade);
+export default function WhatsNext({ grade, level, items, fx, onEnd }) {
+  const t = gradeT(grade, level);
+  const per = Math.round(PER * pace(level));
   const [i, setI] = useState(0);
   const [puz, setPuz] = useState(() => makePuzzle(t, 0));
   const [chosen, setChosen] = useState(null);
@@ -67,7 +68,7 @@ export default function WhatsNext({ grade, fx, onEnd }) {
     }
     setI(i + 1); setPuz(makePuzzle(t, i + 1)); setChosen(null);
   };
-  const time = useRoundTimer(PER, i, chosen == null, () => { setChosen("__late"); setCombo(0); fx.wrong("Time!"); setTimeout(() => advance(score), 1200); });
+  const time = useRoundTimer(per, i, chosen == null, () => { setChosen("__late"); setCombo(0); fx.wrong("Time!"); setTimeout(() => advance(score), 1200); });
 
   const choose = (o) => {
     if (chosen != null) return;
@@ -83,17 +84,17 @@ export default function WhatsNext({ grade, fx, onEnd }) {
 
   return (
     <div>
-      <Hud score={score} combo={combo} time={time} total={PER} label={`${i + 1}/${ROUNDS}`} />
-      <p className="text-center text-xs font-black tracking-widest mb-3" style={{ color: "#E8B65B" }}>WHAT COMES NEXT?</p>
+      <Hud score={score} combo={combo} time={time} total={per} label={`${i + 1}/${ROUNDS}`} />
+      <p className="text-center text-xs font-bold tracking-widest mb-3" style={{ color: "#FFE07A" }}>WHAT COMES NEXT?</p>
       <div className="flex flex-wrap justify-center gap-2 mb-6">
         {puz.seq.map((v, k) => (
           <motion.div key={`${i}-${k}`} initial={{ y: -20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: k * 0.07 }}
-            className="min-w-[58px] h-16 px-2 rounded-2xl flex items-center justify-center text-2xl font-black"
-            style={{ background: "#14243A", border: "1px solid #1F3350" }}>{v}</motion.div>
+            className="min-w-[58px] h-16 px-2 rounded-2xl flex items-center justify-center text-2xl font-bold"
+            style={{ background: PANEL }}>{v}</motion.div>
         ))}
         <motion.div animate={{ scale: [1, 1.08, 1] }} transition={{ repeat: Infinity, duration: 1 }}
-          className="min-w-[58px] h-16 px-2 rounded-2xl flex items-center justify-center text-2xl font-black"
-          style={{ background: "rgba(232,182,91,0.15)", border: "2px dashed #E8B65B", color: "#E8B65B" }}>
+          className="min-w-[58px] h-16 px-2 rounded-2xl flex items-center justify-center text-2xl font-bold"
+          style={{ background: "rgba(232,182,91,0.15)", border: "2px dashed #E8B65B", color: "#FFE07A" }}>
           {chosen != null ? puz.ans : "?"}
         </motion.div>
       </div>

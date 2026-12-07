@@ -2,16 +2,18 @@
 import { useCallback, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { FACTS } from "../data";
-import { comboMult, gradeT, pick, rand, useClock } from "../kit";
+import { comboMult, gradeT, pick, pool, rand, shuffle, useClock, PANEL } from "../kit";
 
 const START = 12;
 
 /** A quick true/false call: a fact, a sum, or "which is bigger". */
-function makeCall(t, n) {
+const BUILTIN = FACTS.map(([s, v]) => ({ s, v }));
+
+function makeCall(t, n, facts) {
   const kind = n < 3 ? "sum" : pick(["fact", "fact", "sum", "bigger"]);
-  if (kind === "fact") {
-    const [s, v] = pick(FACTS);
-    return { text: s, truth: v };
+  if (kind === "fact" && facts.length) {
+    const f = facts.shift();
+    return { text: f.s, truth: !!f.v };
   }
   if (kind === "bigger") {
     const big = t > 0.5;
@@ -34,12 +36,19 @@ function makeCall(t, n) {
 }
 
 /* The bomb is ticking. Right answers add time, wrong ones burn the fuse. */
-export default function Fuse({ grade, fx, onEnd }) {
-  const t = gradeT(grade);
+export default function Fuse({ grade, level, items, fx, onEnd }) {
+  const t = gradeT(grade, level);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
   const [n, setN] = useState(0);
-  const [call, setCall] = useState(() => makeCall(t, 0));
+  const src = pool(items, BUILTIN, 8);
+  const facts = useRef(null);
+  const nextFacts = () => {                       // served order first, then reshuffle
+    if (!facts.current) facts.current = Array.isArray(items) && items.length >= 8 ? [...src] : shuffle(src);
+    if (!facts.current.length) facts.current = shuffle(src);
+    return facts.current;
+  };
+  const [call, setCall] = useState(() => makeCall(t, 0, []));
   const [boom, setBoom] = useState(false);
   const ended = useRef(false);
   const stats = useRef({ correct: 0, best_combo: 0 });
@@ -65,17 +74,17 @@ export default function Fuse({ grade, fx, onEnd }) {
       setCombo(0); addTime(-3); fx.wrong("-3s");
     }
     setN((x) => x + 1);
-    setCall(makeCall(t, n + 1));
+    setCall(makeCall(t, n + 1, nextFacts()));
   };
 
   const danger = time < 4;
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <motion.div key={score} initial={{ scale: 1.25 }} animate={{ scale: 1 }} className="text-3xl font-black tabular-nums">
+        <motion.div key={score} initial={{ scale: 1.25 }} animate={{ scale: 1 }} className="text-3xl font-bold tabular-nums">
           {score.toLocaleString()}
         </motion.div>
-        {combo >= 2 && <span className="text-sm font-black rounded-full px-3 py-1" style={{ background: "#E8B65B", color: "#080F1D" }}>×{comboMult(combo)} 🔥{combo}</span>}
+        {combo >= 2 && <span className="text-sm font-bold rounded-full px-3 py-1" style={{ background: "#FFE07A", color: "#080F1D" }}>×{comboMult(combo)} 🔥{combo}</span>}
       </div>
       <div className="flex flex-col items-center mb-5">
         <motion.div animate={boom ? { scale: [1, 2.4], opacity: [1, 0] } : danger ? { scale: [1, 1.12, 1], rotate: [0, -4, 4, 0] } : { scale: 1 }}
@@ -85,17 +94,17 @@ export default function Fuse({ grade, fx, onEnd }) {
           <div className="h-full rounded-full transition-[width] duration-100"
             style={{ width: `${Math.min(100, (time / START) * 100)}%`, background: danger ? "#F07178" : "linear-gradient(90deg,#FF9F5A,#E8B65B)" }} />
         </div>
-        <p className="text-sm font-black mt-1 tabular-nums" style={{ color: danger ? "#F07178" : "#A9B9CC" }}>{time.toFixed(1)}s</p>
+        <p className="text-sm font-bold mt-1 tabular-nums" style={{ color: danger ? "#F07178" : "rgba(255,255,255,0.78)" }}>{time.toFixed(1)}s</p>
       </div>
       <motion.div key={n} initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }}
-        className="rounded-3xl px-5 py-8 mb-5 text-center text-2xl sm:text-3xl font-extrabold min-h-[140px] flex items-center justify-center"
-        style={{ background: "#0B1729", border: "1px solid #1F3350" }}>
+        className="rounded-3xl px-5 py-8 mb-5 text-center text-2xl sm:text-3xl font-semibold min-h-[140px] flex items-center justify-center"
+        style={{ background: PANEL }}>
         {call.text}
       </motion.div>
       <div className="grid grid-cols-2 gap-3">
-        <motion.button whileTap={{ scale: 0.92 }} onClick={() => answer(true)} className="rounded-2xl py-6 text-2xl font-black"
+        <motion.button whileTap={{ scale: 0.92 }} onClick={() => answer(true)} className="rounded-2xl py-6 text-2xl font-bold"
           style={{ background: "#1d8f57", boxShadow: "0 5px 0 #136a3f" }}>TRUE</motion.button>
-        <motion.button whileTap={{ scale: 0.92 }} onClick={() => answer(false)} className="rounded-2xl py-6 text-2xl font-black"
+        <motion.button whileTap={{ scale: 0.92 }} onClick={() => answer(false)} className="rounded-2xl py-6 text-2xl font-bold"
           style={{ background: "#b3404a", boxShadow: "0 5px 0 #852b33" }}>FALSE</motion.button>
       </div>
     </div>

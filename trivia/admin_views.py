@@ -516,3 +516,233 @@ def analytics(request):
         "badges": [{"name": b["name"], "icon": b["icon"], "earned": b["n"]} for b in badges],
         "badges_earned": TriviaPlayerAchievement.objects.count(),
     })
+
+
+# ── Arcade: content, levels, insights ────────────────────────
+
+def _arcade_items_qs(request):
+    from .models import ArcadeItem
+    from . import arcade_content
+    qs = ArcadeItem.objects.all()
+    g = request.query_params.get("game")
+    if g:
+        qs = qs.filter(game=g)
+    st = request.query_params.get("status")
+    if st in ("live", "draft"):
+        qs = qs.filter(status=st)
+    src = request.query_params.get("source")
+    if src:
+        qs = qs.filter(source=src)
+    return arcade_content.search(qs, request.query_params.get("q"))
+
+
+def _apply_item(it, data):
+    from . import arcade_content
+    if "game" in data and not it.pk:
+        it.game = str(data["game"])
+    it.data = arcade_content.clean(it.game, data.get("data", it.data))
+    if "kind" in data:
+        it.kind = str(data.get("kind") or "").strip().lower()[:24]
+    for f in ("min_grade", "max_grade"):
+        if f in data:
+            v = _int_or_none(data[f])
+            setattr(it, f, v if v is None or 1 <= v <= 12 else None)
+    if it.min_grade and it.max_grade and it.min_grade > it.max_grade:
+        raise ValueError("The lowest grade can't be above the highest.")
+    if "status" in data and data["status"] in ("live", "draft"):
+        it.status = data["status"]
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAdminUser])
+def arcade_items(request):
+    from .models import ArcadeItem
+    from . import arcade_content
+    if request.method == "POST":
+        it = ArcadeItem(source="admin")
+        try:
+            _apply_item(it, request.data or {})
+        except ValueError as e:
+            return Response({"error": str(e)}, status=400)
+        it.save()
+        return Response(arcade_content.item_json(it), status=201)
+    qs = _arcade_items_qs(request)
+    page = max(1, _int_or_none(request.query_params.get("page")) or 1)
+    total = qs.count()
+    rows = qs.order_by("-created_at")[(page - 1) * 50: page * 50]
+    return Response({"total": total, "page": page, "pages": max(1, (total + 49) // 50),
+                     "items": [arcade_content.item_json(i) for i in rows],
+                     "counts": arcade_content.counts(), "schemas": arcade_content.SCHEMAS})
+
+
+@api_view(["PATCH", "DELETE"])
+@permission_classes([IsAdminUser])
+def arcade_item_detail(request, pk):
+    from .models import ArcadeItem
+    from . import arcade_content
+    it = get_object_or_404(ArcadeItem, pk=pk)
+    if request.method == "DELETE":
+        it.delete()
+        return Response(status=204)
+    try:
+        _apply_item(it, request.data or {})
+    except ValueError as e:
+        return Response({"error": str(e)}, status=400)
+    it.save()
+    return Response(arcade_content.item_json(it))
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def arcade_items_bulk(request):
+    from .models import ArcadeItem
+    ids = [i for i in (_int_or_none(x) for x in (request.data.get("ids") or [])) if i]
+    action = request.data.get("action")
+    qs = ArcadeItem.objects.filter(id__in=ids)
+    if action == "publish":
+        n = qs.update(status="live")
+    elif action == "draft":
+        n = qs.update(status="draft")
+    elif action == "delete":
+        n = qs.delete()[0]
+    else:
+        return Response({"error": "Unknown action."}, status=400)
+    return Response({"changed": n})
+
+
+def _row_to_data(game, row):
+    """One CSV row -> item fields. Lists use | between parts; pairs use name=value."""
+    from .arcade_content import SCHEMAS
+    data = {}
+    for f in SCHEMAS[game]["fields"]:
+        v = (row.get(f["k"]) or "").strip()
+        if f["type"] == "list":
+            data[f["k"]] = [x.strip() for x in v.split("|") if x.strip()]
+        elif f["type"] == "pairs":
+            data[f["k"]] = [[a.strip(), b.strip()] for a, _, b in (p.partition("=") for p in v.split("|")) if a.strip()]
+        else:
+            data[f["k"]] = v
+    return data
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+@parser_classes(PARSERS)
+def arcade_items_import(request):
+    """Paste or upload CSV (or a JSON list) for one game. Bad rows are listed, good ones saved."""
+    import json as _json
+    from .models import ArcadeItem
+    from .arcade_content import SCHEMAS, ContentError, clean
+    game = request.data.get("game")
+    if game not in SCHEMAS:
+        return Response({"error": "Pick a game."}, status=400)
+    text = request.data.get("text") or ""
+    if request.FILES.get("file"):
+        text = request.FILES["file"].read().decode("utf-8-sig", errors="replace")
+    text = text.strip()
+    if not text:
+        return Response({"error": "Nothing to import."}, status=400)
+    if text[0] in "[{":
+        try:
+            rows = _json.loads(text)
+            rows = rows.get("items", []) if isinstance(rows, dict) else rows
+        except ValueError:
+            return Response({"error": "That JSON doesn't parse."}, status=400)
+        rows = [{**r, "data": r.get("data") or r} for r in rows if isinstance(r, dict)]
+    else:
+        rows = [{"kind": r.get("kind"), "min_grade": r.get("min_grade"), "max_grade": r.get("max_grade"),
+                 "data": _row_to_data(game, r)} for r in csv.DictReader(io.StringIO(text))]
+    status = "live" if _bool(request.data.get("publish")) else "draft"
+    made, errors = 0, []
+    for n, r in enumerate(rows, start=1):
+        try:
+            data = clean(game, r["data"])
+        except ContentError as e:
+            errors.append(f"Row {n}: {e}")
+            continue
+        lo, hi = _int_or_none(r.get("min_grade")), _int_or_none(r.get("max_grade"))
+        ArcadeItem.objects.create(game=game, kind=str(r.get("kind") or "").strip().lower()[:24], data=data,
+                                  min_grade=lo, max_grade=hi, status=status, source="import")
+        made += 1
+    return Response({"created": made, "errors": errors[:50]})
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def arcade_items_draft(request):
+    """AI writes new items as drafts for the admin to review."""
+    from .arcade_content import ContentError, draft_with_ai, item_json
+    d = request.data or {}
+    try:
+        made = draft_with_ai(d.get("game"), _int_or_none(d.get("n")) or 20, _int_or_none(d.get("grade_from")),
+                             _int_or_none(d.get("grade_to")), str(d.get("topic") or "")[:120])
+    except ContentError as e:
+        return Response({"error": str(e)}, status=400)
+    except Exception:                                    # the AI was busy or returned junk
+        return Response({"error": "The AI couldn't write items just now. Try again in a minute."}, status=503)
+    return Response({"created": len(made), "items": [item_json(i) for i in made]})
+
+
+def _pct(values, p):
+    if not values:
+        return 0
+    v = sorted(values)
+    return v[min(len(v) - 1, int(round(p / 100 * (len(v) - 1))))]
+
+
+@api_view(["GET"])
+@permission_classes([IsAdminUser])
+def arcade_insights(request):
+    """How each game is doing: plays, players, scores, pass rate, where players stall."""
+    from .models import ArcadePlay, ArcadeProgress
+    from . import arcade, arcade_content
+    cfg = get_config()
+    season = arcade.season_info(cfg)
+    week_ago = timezone.now() - datetime.timedelta(days=7)
+    counts = arcade_content.counts()
+    n = arcade.max_levels(cfg)
+    out = []
+    for key, (name, _, _) in arcade.GAMES.items():
+        plays = ArcadePlay.objects.filter(game=key, status=ArcadePlay.FINISHED, finished_at__gte=week_ago)
+        scores = list(plays.values_list("score", "level"))
+        passed = sum(1 for sc, lv in scores if arcade.stars_for(sc, key, lv or 1, cfg))
+        progs = list(ArcadeProgress.objects.filter(game=key, season=season["key"]).values_list("cleared", flat=True))
+        schema = arcade_content.SCHEMAS.get(key)
+        out.append({
+            "key": key, "name": name, "enabled": key in arcade.enabled_games(cfg),
+            "plays_7d": len(scores), "players_7d": plays.values("user").distinct().count(),
+            "median": _pct([s for s, _ in scores], 50), "p90": _pct([s for s, _ in scores], 90),
+            "pass_rate": round(100 * passed / len(scores)) if scores else None,
+            "target_1": arcade.target(key, 1, cfg), "target_max": arcade.target(key, n, cfg),
+            "climbers": len(progs), "reached": {str(m): sum(1 for c in progs if c >= m) for m in (5, 10, 20, n)},
+            "stuck_at_free_cap": sum(1 for c in progs if c >= arcade.free_cap(cfg)),
+            "content": ({**counts.get(key, {}), "per_play": schema["rounds"],
+                         "low": counts.get(key, {}).get("live", 0) < schema["rounds"] * 6} if schema else None),
+        })
+    return Response({"season": season, "levels": n, "free_cap": arcade.free_cap(cfg), "games": out})
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def arcade_autotune(request):
+    """Set each game's level targets from real scores: level 1 = what 35% of
+    rounds beat comfortably (35th percentile), the last level = top 10% (90th)."""
+    from .models import ArcadePlay
+    from . import arcade
+    cfg = get_config()
+    since = timezone.now() - datetime.timedelta(days=60)
+    targets = dict(cfg["arcade"].get("targets") or {})
+    changed, skipped = [], []
+    for key in arcade.GAMES:
+        scores = list(ArcadePlay.objects.filter(game=key, status=ArcadePlay.FINISHED, finished_at__gte=since,
+                                                score__gt=0).values_list("score", flat=True))
+        if len(scores) < 30:
+            skipped.append(key)
+            continue
+        lo, hi = max(100, _pct(scores, 35)), _pct(scores, 90)
+        hi = max(hi, int(lo * 1.8))
+        targets[key] = [int(round(lo / 50)) * 50, int(round(hi / 50)) * 50]
+        changed.append(key)
+    if changed:
+        save_config({"arcade": {"targets": targets}})
+    return Response({"changed": changed, "skipped": skipped, "targets": targets})

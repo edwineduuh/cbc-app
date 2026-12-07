@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { WORDS5 } from "../data";
-import { Hud, pick, sfx } from "../kit";
+import { Hud, pick, sfx, PANEL } from "../kit";
 
 const ROWS = 6;
 const WORDS_PER_RUN = 3;
@@ -103,8 +103,8 @@ export default function SecretWord({ fx, onEnd }) {
               {Array.from({ length: 5 }, (_, ci) => (
                 <motion.div key={ci}
                   initial={done ? { rotateX: 90 } : false} animate={{ rotateX: 0 }} transition={{ delay: ci * 0.12, duration: 0.25 }}
-                  className="aspect-square rounded-lg flex items-center justify-center text-2xl font-black"
-                  style={{ background: done ? COL[done.r[ci]] : "#0B1729", border: `2px solid ${text[ci] && !done ? "#4D8DDA" : "#1F3350"}` }}>
+                  className="aspect-square rounded-lg flex items-center justify-center text-2xl font-bold"
+                  style={{ background: done ? COL[done.r[ci]] : PANEL, border: `2px solid ${text[ci] && !done ? "#4D8DDA" : "#1F3350"}` }}>
                   {text[ci] || ""}
                 </motion.div>
               ))}
@@ -112,14 +112,14 @@ export default function SecretWord({ fx, onEnd }) {
           );
         })}
       </div>
-      {reveal && <p className="text-center font-black text-lg mb-3" style={{ color: "#E8B65B" }}>It was {reveal}</p>}
+      {reveal && <p className="text-center font-bold text-lg mb-3" style={{ color: "#FFE07A" }}>It was {reveal}</p>}
       <div className="space-y-1.5">
         {KEYS.map((row) => (
           <div key={row} className="flex justify-center gap-1">
             {row.split("").map((k) => (
               <motion.button key={k} whileTap={{ scale: 0.9 }} onClick={() => press(k)}
-                className={`rounded-lg py-3.5 font-extrabold text-sm ${k === "⏎" || k === "⌫" ? "px-3 flex-[1.5]" : "flex-1"}`}
-                style={{ maxWidth: k === "⏎" || k === "⌫" ? 64 : 42, background: keyState[k] ? COL[keyState[k]] : "#3B5068", color: "#fff" }}>
+                className={`rounded-lg py-3.5 font-semibold text-sm ${k === "⏎" || k === "⌫" ? "px-3 flex-[1.5]" : "flex-1"}`}
+                style={{ maxWidth: k === "⏎" || k === "⌫" ? 64 : 42, background: keyState[k] ? COL[keyState[k]] : "rgba(255,255,255,0.22)", color: "#fff" }}>
                 {k}
               </motion.button>
             ))}

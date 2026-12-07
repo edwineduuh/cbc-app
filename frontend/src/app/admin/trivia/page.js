@@ -1,15 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Search, Upload, X, Pencil, Trash2, Download, Loader2, Check, RefreshCw } from "lucide-react";
-import { fetchWithAuth } from "@/lib/api";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Plus, Search, Upload, X, Pencil, Trash2, Download, Loader2, Check, RefreshCw,
+  Award, BarChart3, FolderTree, Gamepad2, Library, ListChecks, Settings2, SlidersHorizontal } from "lucide-react";
+import { C, ErrorLine, Field, Modal, api, input } from "./ui";
+import { ArcadeContent, ArcadeGames, ArcadeSettings } from "./arcade";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
-const C = {
-  card: { background: "#14243A", border: "1px solid #1F3350" },
-  field: { background: "#0F1F3D", color: "#F5F7FA", border: "1px solid #2B4058" },
-  muted: { color: "#A9B9CC" },
-};
 const TYPES = { mcq: "Multiple choice", true_false: "True or false", picture: "Picture", short: "Type the answer" };
 const DIFFS = ["easy", "medium", "hard", "expert"];
 const DIFF_COLOR = { easy: "#3CCB8B", medium: "#E8B65B", hard: "#FF9F5A", expert: "#F07178" };
@@ -22,45 +19,6 @@ const CONDITIONS = {
   streak: "N correct in a row", collector: "Badges unlocked ≥ N", level: "Reach level N",
 };
 const LETTERS = "ABCDEF";
-
-async function api(path, { method = "GET", body, form } = {}) {
-  const r = await fetchWithAuth(`${API}/admin/trivia/${path}`, {
-    method, ...(form ? { body: form } : body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  if (r.status === 204) return null;
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || d.detail || "Request failed.");
-  return d;
-}
-
-function Field({ label, children, hint, className = "" }) {
-  return (
-    <label className={`block ${className}`}>
-      <span className="block text-xs font-semibold uppercase tracking-wide mb-1.5" style={C.muted}>{label}</span>
-      {children}
-      {hint && <span className="block text-xs mt-1" style={{ color: "#7F93AB" }}>{hint}</span>}
-    </label>
-  );
-}
-const input = "w-full rounded-xl px-3 py-2.5 text-sm";
-
-function Modal({ title, onClose, children, wide }) {
-  return (
-    <div className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto p-4 sm:p-8" style={{ background: "rgba(4,10,20,0.8)" }} role="dialog" aria-modal="true">
-      <div className={`w-full ${wide ? "max-w-5xl" : "max-w-xl"} rounded-2xl p-5 sm:p-6`} style={{ background: "#0F1F3D", border: "1px solid #26384F" }}>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold">{title}</h2>
-          <button onClick={onClose} aria-label="Close" className="p-2 rounded-lg" style={C.card}><X className="w-4 h-4" /></button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function ErrorLine({ text }) {
-  return text ? <p role="alert" className="text-sm rounded-xl px-4 py-3 my-3" style={{ color: "#F7A1A7", background: "rgba(240,113,120,0.10)" }}>{text}</p> : null;
-}
 
 /* ───────────────────────── Overview ───────────────────────── */
 function Overview() {
@@ -791,30 +749,96 @@ function Settings() {
 }
 
 /* ───────────────────────── Page ───────────────────────── */
-const TABS = [["overview", "Overview"], ["questions", "Questions"], ["categories", "Categories"], ["badges", "Badges"], ["settings", "Settings"]];
+const NAV = [
+  { group: "Quiz trivia", items: [
+    ["overview", "Overview", BarChart3, "How Trivia is doing"],
+    ["questions", "Questions", ListChecks, "Write, import and publish"],
+    ["categories", "Categories", FolderTree, "Topics players pick"],
+    ["badges", "Badges", Award, "Achievements to earn"],
+    ["settings", "Game settings", SlidersHorizontal, "Modes, timers, points, XP"],
+  ] },
+  { group: "Arcade", items: [
+    ["arcade", "Games & levels", Gamepad2, "Health, targets, on/off"],
+    ["arcade-content", "Content", Library, "Riddles, facts, clues…"],
+    ["arcade-settings", "Arcade settings", Settings2, "Rounds, levels, stars"],
+  ] },
+];
+const ALL = NAV.flatMap((g) => g.items);
 
-export default function AdminTriviaPage() {
-  const [tab, setTab] = useState("overview");
+function Panel() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const tab = ALL.some(([k]) => k === params.get("tab")) ? params.get("tab") : "overview";
+  const contentGame = params.get("game") || undefined;
   const [cats, setCats] = useState([]);
   const loadCats = useCallback(() => api("categories/").then(setCats).catch(() => {}), []);
   useEffect(() => { loadCats(); }, [loadCats]);
-  const pick = setTab;
+  const pick = (k, extra = "") => router.replace(`/admin/trivia?tab=${k}${extra}`, { scroll: false });
+  const cur = ALL.find(([k]) => k === tab);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8" style={{ color: "#F5F7FA" }}>
-      <h1 className="font-display text-4xl mb-1">Trivia</h1>
-      <p className="text-sm mb-5" style={C.muted}>Questions, categories, badges and game settings for StadiSpace Trivia. Separate from quizzes and marks.</p>
-      <div className="flex gap-2 overflow-x-auto pb-1 mb-5">
-        {TABS.map(([k, l]) => (
-          <button key={k} onClick={() => pick(k)} className="shrink-0 rounded-full px-4 py-2 text-sm font-semibold"
-            style={{ background: tab === k ? "#20B8A6" : "#14243A", color: tab === k ? "#080F1D" : "#A9B9CC" }}>{l}</button>
-        ))}
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 lg:py-8" style={{ color: "#F5F7FA" }}>
+      <div className="lg:grid lg:grid-cols-[230px_1fr] lg:gap-8">
+        {/* Desktop sidebar */}
+        <aside className="hidden lg:block">
+          <div className="sticky top-6">
+            <h1 className="font-display text-3xl mb-5">Trivia</h1>
+            {NAV.map((g) => (
+              <nav key={g.group} className="mb-5" aria-label={g.group}>
+                <p className="text-[11px] font-bold uppercase tracking-[0.2em] mb-2 px-3" style={{ color: "#7F93AB" }}>{g.group}</p>
+                {g.items.map(([k, l, Icon]) => (
+                  <button key={k} onClick={() => pick(k)} aria-current={tab === k ? "page" : undefined}
+                    className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold mb-0.5 transition-colors"
+                    style={tab === k ? { background: "#20B8A6", color: "#080F1D" } : { color: "#C9D6E3" }}>
+                    <Icon className="w-4 h-4 shrink-0" /> {l}
+                  </button>
+                ))}
+              </nav>
+            ))}
+          </div>
+        </aside>
+
+        <main className="min-w-0">
+          {/* Phone / tablet: one scrollable strip with both groups */}
+          <div className="lg:hidden mb-4">
+            <h1 className="font-display text-3xl mb-3">Trivia</h1>
+            <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
+              {NAV.map((g, gi) => [
+                gi > 0 && <span key={`s${gi}`} className="shrink-0 w-px my-1.5" style={{ background: "#26384F" }} />,
+                ...g.items.map(([k, l, Icon]) => (
+                  <button key={k} onClick={() => pick(k)} className="shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold"
+                    style={tab === k ? { background: "#20B8A6", color: "#080F1D" } : C.card}>
+                    <Icon className="w-3.5 h-3.5" /> {l}
+                  </button>
+                )),
+              ])}
+            </div>
+          </div>
+
+          <header className="mb-5">
+            <p className="text-xs font-bold uppercase tracking-[0.2em]" style={{ color: "#20B8A6" }}>{NAV.find((g) => g.items.includes(cur))?.group}</p>
+            <h2 className="text-2xl font-bold">{cur[1]}</h2>
+            <p className="text-sm" style={C.muted}>{cur[3]}</p>
+          </header>
+
+          {tab === "overview" && <Overview />}
+          {tab === "questions" && <Questions cats={cats} />}
+          {tab === "categories" && <Categories cats={cats} reload={loadCats} />}
+          {tab === "badges" && <Badges cats={cats} />}
+          {tab === "settings" && <Settings />}
+          {tab === "arcade" && <ArcadeGames goContent={(g) => pick("arcade-content", `&game=${g}`)} />}
+          {tab === "arcade-content" && <ArcadeContent key={contentGame} initialGame={contentGame} />}
+          {tab === "arcade-settings" && <ArcadeSettings />}
+        </main>
       </div>
-      {tab === "overview" && <Overview />}
-      {tab === "questions" && <Questions cats={cats} />}
-      {tab === "categories" && <Categories cats={cats} reload={loadCats} />}
-      {tab === "badges" && <Badges cats={cats} />}
-      {tab === "settings" && <Settings />}
     </div>
+  );
+}
+
+export default function AdminTriviaPage() {
+  return (
+    <Suspense fallback={<div className="flex justify-center py-20"><Loader2 className="w-6 h-6 animate-spin" /></div>}>
+      <Panel />
+    </Suspense>
   );
 }

@@ -2,15 +2,15 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { GRID_THEMES } from "../data";
-import { Hud, comboMult, gradeT, pick, rand, sample, sfx, useClock } from "../kit";
+import { Hud, comboMult, gradeT, pick, rand, sample, sfx, useClock, PANEL } from "../kit";
 
-const HUES = ["#20B8A6", "#4D8DDA", "#B48EF5", "#FF9F5A", "#F07178", "#E8B65B", "#3CCB8B", "#5AC8FA"];
+const HUES = ["#20B8A6", "#4D8DDA", "#B48EF5", "#FF9F5A", "#F07178", "#FFE07A", "#3CCB8B", "#5AC8FA"];
 
-function build(theme, size, count, hard) {
+function build(words, size, count, hard) {
   const dirs = hard ? [[0, 1], [1, 0], [1, 1], [-1, 1], [0, -1], [-1, 0]] : [[0, 1], [1, 0]];
   const grid = Array.from({ length: size }, () => Array(size).fill(""));
   const placed = [];
-  for (const w of sample(GRID_THEMES[theme].filter((x) => x.length <= size), count + 4)) {
+  for (const w of sample(words.filter((x) => x.length <= size), count + 4)) {
     if (placed.length >= count) break;
     for (let tries = 0; tries < 80; tries++) {
       const [dr, dc] = pick(dirs);
@@ -29,13 +29,15 @@ function build(theme, size, count, hard) {
 }
 
 /* Drag across the letters to find the hidden words before time runs out. */
-export default function GridHunt({ grade, fx, onEnd }) {
-  const t = gradeT(grade);
+export default function GridHunt({ grade, level, items, fx, onEnd }) {
+  const t = gradeT(grade, level);
   const size = t < 0.34 ? 8 : t < 0.7 ? 9 : 10;
   const SECONDS = 120;
   const [round, setRound] = useState(0);
-  const [theme, setTheme] = useState(() => pick(Object.keys(GRID_THEMES)));
-  const puzzle = useMemo(() => build(theme, size, t < 0.34 ? 6 : 8, t >= 0.34), [theme, size, t, round]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [themes] = useState(() => (Array.isArray(items) && items.length
+    ? Object.fromEntries(items.map((x) => [x.theme, x.words])) : GRID_THEMES));
+  const [theme, setTheme] = useState(() => Object.keys(themes)[0]);
+  const puzzle = useMemo(() => build(themes[theme], size, t < 0.34 ? 6 : 8, t >= 0.34), [theme, size, t, round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [found, setFound] = useState([]);
   const [sel, setSel] = useState([]);
   const [score, setScore] = useState(0);
@@ -81,7 +83,7 @@ export default function GridHunt({ grade, fx, onEnd }) {
     if (nf.length === puzzle.words.length) {
       const bonus = 500 + Math.round(time) * 5;
       setScore((s) => s + bonus); fx.shout(`ALL FOUND +${bonus}`, "#3CCB8B"); sfx.level(); addTime(30);
-      setTimeout(() => { setFound([]); setRound((r) => r + 1); setTheme(pick(Object.keys(GRID_THEMES))); }, 900);
+      setTimeout(() => { setFound([]); setRound((r) => r + 1); setTheme(pick(Object.keys(themes).filter((k) => k !== theme)) || theme); }, 900);
     }
   };
 
@@ -96,8 +98,8 @@ export default function GridHunt({ grade, fx, onEnd }) {
       <Hud score={score} combo={combo} time={time} total={SECONDS} label={theme} />
       <div className="flex flex-wrap gap-1.5 justify-center mb-3">
         {puzzle.words.map((w, i) => (
-          <span key={w.w} className="text-xs font-black rounded-full px-2.5 py-1"
-            style={{ background: found.includes(w.w) ? HUES[i % HUES.length] : "#14243A", color: found.includes(w.w) ? "#080F1D" : "#A9B9CC",
+          <span key={w.w} className="text-xs font-bold rounded-full px-2.5 py-1"
+            style={{ background: found.includes(w.w) ? HUES[i % HUES.length] : PANEL, color: found.includes(w.w) ? "#080F1D" : "rgba(255,255,255,0.78)",
               textDecoration: found.includes(w.w) ? "line-through" : "none" }}>{w.w}</span>
         ))}
       </div>
@@ -108,8 +110,8 @@ export default function GridHunt({ grade, fx, onEnd }) {
           return (
             <motion.div key={`${round}-${r}-${c}`} data-cell={`${r},${c}`}
               animate={{ scale: inSel(r, c) ? 1.12 : 1 }}
-              className="aspect-square rounded-md flex items-center justify-center font-black text-sm sm:text-lg"
-              style={{ background: inSel(r, c) ? "#4D8DDA" : col ? `${col}CC` : "#14243A", color: col || inSel(r, c) ? "#080F1D" : "#F5F7FA" }}>
+              className="aspect-square rounded-md flex items-center justify-center font-bold text-sm sm:text-lg"
+              style={{ background: inSel(r, c) ? "#4D8DDA" : col ? `${col}CC` : PANEL, color: col || inSel(r, c) ? "#080F1D" : "#F5F7FA" }}>
               {ch}
             </motion.div>
           );

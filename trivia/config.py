@@ -66,6 +66,19 @@ DEFAULTS = {
         "xp_daily_cap": 600,                   # most XP a player can earn from Arcade games per day
         "daily_mix_bonus": 60,                 # XP for finishing all three of today's Daily Mix games
         "disabled": [],                        # game keys switched off by the admin
+        "levels_per_season": 30,               # levels in every game; a season is a calendar month
+        "free_level_cap": 5,                   # free accounts can't pass this level
+        "star_ratios": [1, 1.4, 1.9],          # x target score for 1, 2 and 3 stars
+        "featured": "",                        # game key pinned as today's featured game ("" = none)
+        # Target score for level 1 and for the last level of each game; levels
+        # in between rise evenly (geometric). Tune here or with Auto-tune.
+        "targets": {
+            "colour-clash": [2500, 8000], "bubble-burst": [1500, 6000], "fuse": [1500, 6000],
+            "rush-sums": [1500, 6000], "light-trail": [800, 3500], "flip-frenzy": [1200, 4000],
+            "secret-word": [1200, 4500], "word-ladder": [1000, 4000], "grid-hunt": [1500, 5000],
+            "emoji-riddle": [2000, 6000], "who-am-i": [2000, 5500], "whats-next": [2000, 6000],
+            "higher-lower": [1000, 4000], "map-drop": [1500, 5000], "closest-wins": [2000, 5000],
+        },
     },
 }
 

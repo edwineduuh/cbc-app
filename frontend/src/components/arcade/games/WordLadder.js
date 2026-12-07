@@ -2,7 +2,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { WORDS3, WORDS4 } from "../data";
-import { Hud, gradeT, pick, sfx, useClock } from "../kit";
+import { Hud, gradeT, pick, sfx, useClock, PANEL } from "../kit";
 
 const PUZZLES = 3;
 
@@ -41,8 +41,8 @@ function makePuzzle(dict, minLen, maxLen) {
 
 /* Turn the top word into the bottom word, one letter at a time. Every step
    must be a real word. Beat the par for a bonus. */
-export default function WordLadder({ grade, fx, onEnd }) {
-  const t = gradeT(grade);
+export default function WordLadder({ grade, level, items, fx, onEnd }) {
+  const t = gradeT(grade, level);
   const dict = useMemo(() => new Set(t < 0.34 ? WORDS3 : WORDS4), [t]);
   const SECONDS = 150;
   const [puzzle, setPuzzle] = useState(() => makePuzzle(dict, 3, t < 0.5 ? 4 : 5));
@@ -85,34 +85,34 @@ export default function WordLadder({ grade, fx, onEnd }) {
   const hint = () => {
     const p = path(word, puzzle.b, dict);
     if (!p || p.length < 2) return;
-    setHints((h) => h + 1); addTime(-10); fx.pop("-10s", "#E8B65B");
+    setHints((h) => h + 1); addTime(-10); fx.pop("-10s", "#FFE07A");
     const nxt = p[1];
     const i = [...nxt].findIndex((c, k) => c !== word[k]);
     setSlot(i);
-    fx.shout(`Change letter ${i + 1} → ${nxt[i].toUpperCase()}`, "#E8B65B");
+    fx.shout(`Change letter ${i + 1} → ${nxt[i].toUpperCase()}`, "#FFE07A");
   };
 
   return (
     <div>
       <Hud score={score} time={time} total={SECONDS} label={`Puzzle ${Math.min(solved + 1, PUZZLES)}/${PUZZLES} · par ${puzzle.par}`} />
-      <div className="text-center mb-2 text-xs font-bold tracking-widest" style={{ color: "#A9B9CC" }}>TARGET</div>
+      <div className="text-center mb-2 text-xs font-bold tracking-widest" style={{ color: "rgba(255,255,255,0.78)" }}>TARGET</div>
       <div className="flex justify-center gap-1.5 mb-4">
         {puzzle.b.split("").map((c, i) => (
-          <div key={i} className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl font-black"
-            style={{ background: "rgba(232,182,91,0.15)", border: "2px solid #E8B65B", color: "#E8B65B" }}>{c.toUpperCase()}</div>
+          <div key={i} className="w-12 h-12 rounded-xl flex items-center justify-center text-2xl font-bold"
+            style={{ background: "rgba(232,182,91,0.15)", border: "2px solid #E8B65B", color: "#FFE07A" }}>{c.toUpperCase()}</div>
         ))}
       </div>
       <div className="space-y-1 mb-3 max-h-40 overflow-y-auto">
         {chain.slice(0, -1).map((w, i) => (
-          <p key={i} className="text-center text-sm font-bold tracking-[0.4em]" style={{ color: "#5E7590" }}>{w.toUpperCase()}</p>
+          <p key={i} className="text-center text-sm font-bold tracking-[0.4em]" style={{ color: "rgba(255,255,255,0.55)" }}>{w.toUpperCase()}</p>
         ))}
       </div>
-      <p className="text-center text-xs mb-2" style={{ color: "#A9B9CC" }}>Tap a letter to change it</p>
+      <p className="text-center text-xs mb-2" style={{ color: "rgba(255,255,255,0.78)" }}>Tap a letter to change it</p>
       <div className="flex justify-center gap-1.5 mb-4">
         {word.split("").map((c, i) => (
           <motion.button key={`${chain.length}-${i}`} initial={{ scale: 0.6 }} animate={{ scale: 1 }} onClick={() => { sfx.tap(); setSlot(i); }}
-            className="w-14 h-14 rounded-xl text-3xl font-black"
-            style={{ background: slot === i ? "#4D8DDA" : "#14243A", border: `2px solid ${c === puzzle.b[i] ? "#3CCB8B" : "#1F3350"}`, color: "#F5F7FA" }}>
+            className="w-14 h-14 rounded-xl text-3xl font-bold"
+            style={{ background: slot === i ? "#4D8DDA" : PANEL, border: `2px solid ${c === puzzle.b[i] ? "#3CCB8B" : "#1F3350"}`, color: "#F5F7FA" }}>
             {c.toUpperCase()}
           </motion.button>
         ))}
@@ -120,13 +120,13 @@ export default function WordLadder({ grade, fx, onEnd }) {
       <div className="grid grid-cols-9 gap-1 mb-3" style={{ opacity: slot == null ? 0.35 : 1 }}>
         {"abcdefghijklmnopqrstuvwxyz".split("").map((ch) => (
           <motion.button key={ch} whileTap={{ scale: 0.88 }} disabled={slot == null} onClick={() => tryLetter(ch)}
-            className="rounded-lg py-2.5 font-extrabold text-sm" style={{ background: "#3B5068" }}>{ch.toUpperCase()}</motion.button>
+            className="rounded-lg py-2.5 font-semibold text-sm" style={{ background: "rgba(255,255,255,0.22)" }}>{ch.toUpperCase()}</motion.button>
         ))}
       </div>
       <div className="flex gap-2">
         <button onClick={() => chain.length > 1 && (setChain(chain.slice(0, -1)), setSlot(null))}
-          className="flex-1 rounded-xl py-2.5 text-sm font-bold" style={{ background: "#14243A" }}>↩ Undo</button>
-        <button onClick={hint} className="flex-1 rounded-xl py-2.5 text-sm font-bold" style={{ background: "#14243A", color: "#E8B65B" }}>💡 Hint (-10s)</button>
+          className="flex-1 rounded-xl py-2.5 text-sm font-bold" style={{ background: PANEL }}>↩ Undo</button>
+        <button onClick={hint} className="flex-1 rounded-xl py-2.5 text-sm font-bold" style={{ background: PANEL, color: "#FFE07A" }}>💡 Hint (-10s)</button>
       </div>
     </div>
   );

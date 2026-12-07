@@ -1,18 +1,18 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Hud, comboMult, gradeT, pick, shuffle, useClock } from "../kit";
+import { Hud, INK, chunky, comboMult, gradeT, pick, shuffle, useClock } from "../kit";
 
 const ALL = [
-  { n: "RED", c: "#F0505A" }, { n: "BLUE", c: "#4D8DDA" }, { n: "GREEN", c: "#3CCB8B" },
-  { n: "YELLOW", c: "#F5D33D" }, { n: "PURPLE", c: "#B48EF5" }, { n: "ORANGE", c: "#FF9F5A" },
+  { n: "RED", c: "#E5283C" }, { n: "BLUE", c: "#2463EB" }, { n: "GREEN", c: "#10A14A" },
+  { n: "YELLOW", c: "#F2B000" }, { n: "PURPLE", c: "#8B3DFF" }, { n: "ORANGE", c: "#FF6B00" },
 ];
 const SECONDS = 45;
 
 /* The word says one colour, the ink is another. The rule flips between
    "tap the INK" and "tap the WORD" - the brain has to keep up. */
-export default function ColourClash({ grade, fx, onEnd }) {
-  const t = gradeT(grade);
+export default function ColourClash({ grade, level, items, fx, onEnd }) {
+  const t = gradeT(grade, level);
   const n = t < 0.34 ? 4 : t < 0.7 ? 5 : 6;
   const colours = ALL.slice(0, n);
   const ended = useRef(false);
@@ -50,21 +50,21 @@ export default function ColourClash({ grade, fx, onEnd }) {
       <Hud score={score} combo={combo} time={time} total={SECONDS} />
       <div className="text-center mb-3">
         <motion.span key={card.rule + round} initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-          className="inline-block rounded-full px-4 py-1.5 text-sm font-black tracking-widest"
-          style={{ background: card.rule === "ink" ? "#E8B65B" : "#20B8A6", color: "#080F1D" }}>
+          className="inline-block rounded-full px-4 py-1.5 text-sm font-bold tracking-widest"
+          style={{ ...chunky(card.rule === "ink" ? "#FFC83D" : "#FFFFFF", card.rule === "ink" ? "#C7901A" : "rgba(0,0,0,0.25)"), color: INK }}>
           TAP THE {card.rule === "ink" ? "INK COLOUR" : "WORD"}
         </motion.span>
       </div>
       <motion.div key={round} initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
         transition={{ type: "spring", stiffness: 500, damping: 22 }}
-        className="rounded-3xl py-12 mb-5 text-center select-none" style={{ background: "#0B1729", border: "1px solid #1F3350" }}>
-        <span className="text-6xl sm:text-7xl font-black tracking-wide" style={{ color: card.ink.c }}>{card.word.n}</span>
+        className="rounded-[28px] py-12 mb-6 text-center select-none" style={{ ...chunky("#FFFFFF", "rgba(0,0,0,0.25)") }}>
+        <span className="text-6xl sm:text-8xl font-bold tracking-wide" style={{ color: card.ink.c }}>{card.word.n}</span>
       </motion.div>
       <div className={`grid gap-2.5 ${n > 4 ? "grid-cols-3" : "grid-cols-2"}`}>
         {card.buttons.map((c) => (
-          <motion.button key={c.n} whileTap={{ scale: 0.92 }} onClick={() => answer(c)}
-            className="rounded-2xl py-5 text-lg font-black select-none"
-            style={{ background: "#14243A", color: "#F5F7FA", border: `3px solid ${c.c}`, boxShadow: "0 4px 0 rgba(0,0,0,0.35)" }}>
+          <motion.button key={c.n} whileTap={{ y: 4, boxShadow: "0 2px 0 rgba(0,0,0,0.25)" }} onClick={() => answer(c)}
+            className="rounded-[20px] py-5 text-xl font-semibold select-none"
+            style={{ ...chunky(), color: INK }}>
             {c.n}
           </motion.button>
         ))}

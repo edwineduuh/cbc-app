@@ -2,22 +2,26 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { WHO } from "../data";
-import { Choice, Hud, sample, sfx, shuffle, useRoundTimer } from "../kit";
+import { Choice, Hud, INK, PANEL, chunky, pace, sample, sfx, shuffle, useRoundTimer } from "../kit";
 
 const ROUNDS = 8;
 const CLUE_SECONDS = 4;
 const POINTS = [1000, 700, 450, 250];
 
-function makeRounds() {
-  return sample(WHO, ROUNDS).map((r) => ({
-    ...r, options: shuffle([r.a, ...sample(WHO.filter((x) => x.k === r.k && x.a !== r.a), 3).map((x) => x.a)]),
+function makeRounds(items) {
+  const served = Array.isArray(items) && items.length >= ROUNDS;
+  const picks = served ? items.slice(0, ROUNDS) : sample(WHO, ROUNDS);
+  const all = served ? [...items, ...WHO] : WHO;
+  return picks.map((r) => ({
+    ...r, options: shuffle([r.a, ...sample([...new Set(all.filter((x) => x.k === r.k && x.a !== r.a).map((x) => x.a))], 3)]),
   }));
 }
 
 /* Clues drop one at a time. Guess early for big points - but a wrong guess
    scores nothing for that round. */
-export default function WhoAmI({ fx, onEnd }) {
-  const [rounds] = useState(makeRounds);
+export default function WhoAmI({ level, items, fx, onEnd }) {
+  const [rounds] = useState(() => makeRounds(items));
+  const clue = Math.max(2.5, CLUE_SECONDS * pace(level));
   const [i, setI] = useState(0);
   const [shown, setShown] = useState(1);
   const [chosen, setChosen] = useState(null);
@@ -36,7 +40,7 @@ export default function WhoAmI({ fx, onEnd }) {
   };
 
   // Each clue has its own little timer; after the last one, time is up.
-  const time = useRoundTimer(CLUE_SECONDS, `${i}-${shown}`, chosen == null, () => {
+  const time = useRoundTimer(clue, `${i}-${shown}`, chosen == null, () => {
     if (shown < 4) { setShown(shown + 1); sfx.flip(); }
     else { setChosen("__late"); fx.wrong("Time!"); setStreak(0); setTimeout(() => advance(score), 1300); }
   });
@@ -59,21 +63,21 @@ export default function WhoAmI({ fx, onEnd }) {
     <div>
       <Hud score={score} combo={streak} label={`${i + 1}/${ROUNDS}`} />
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-black tracking-widest" style={{ color: "#E8B65B" }}>WHO OR WHAT AM I?</p>
-        <p className="text-xs font-black" style={{ color: "#3CCB8B" }}>Worth {POINTS[shown - 1]}</p>
+        <p className="text-xs font-bold tracking-widest" style={{ color: "#FFE07A" }}>WHO OR WHAT AM I?</p>
+        <p className="text-xs font-bold" style={{ color: "#FFFFFF" }}>Worth {POINTS[shown - 1]}</p>
       </div>
-      <div className="rounded-3xl p-4 mb-4 space-y-2 min-h-[200px]" style={{ background: "#0B1729", border: "1px solid #1F3350" }}>
+      <div className="rounded-3xl p-4 mb-4 space-y-2 min-h-[200px]" style={{ background: PANEL }}>
         <AnimatePresence>
           {r.c.slice(0, chosen ? 4 : shown).map((c, k) => (
             <motion.p key={`${i}-${k}`} initial={{ x: -30, opacity: 0 }} animate={{ x: 0, opacity: 1 }}
-              className="rounded-xl px-3 py-2.5 font-semibold" style={{ background: "#14243A", opacity: k < shown ? 1 : 0.55 }}>
-              <span className="font-black mr-2" style={{ color: "#20B8A6" }}>{k + 1}.</span>{c}
+              className="rounded-2xl px-4 py-3 font-medium" style={{ ...chunky(), color: INK, opacity: k < shown ? 1 : 0.6 }}>
+              <span className="font-bold mr-2" style={{ color: "#8B3DFF" }}>{k + 1}.</span>{c}
             </motion.p>
           ))}
         </AnimatePresence>
         {chosen == null && shown < 4 && (
           <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.08)" }}>
-            <div className="h-full transition-[width] duration-100" style={{ width: `${(time / CLUE_SECONDS) * 100}%`, background: "#E8B65B" }} />
+            <div className="h-full transition-[width] duration-100" style={{ width: `${(time / clue) * 100}%`, background: "#FFE07A" }} />
           </div>
         )}
       </div>

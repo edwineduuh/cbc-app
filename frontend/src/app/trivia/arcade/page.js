@@ -4,37 +4,100 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { ArrowLeft, Check, Crown, Trophy, X } from "lucide-react";
+import { ArrowLeft, Check, Crown, Play, Trophy, X } from "lucide-react";
 import { LevelRing, XPBar, triviaApi } from "@/components/trivia/shared";
 import { GAMES, GAME_BY_KEY, GROUPS } from "@/components/arcade/games";
+import { INK, PANEL, chunky } from "@/components/arcade/kit";
+import { SeasonBar, Stars, TierBadge } from "@/components/arcade/levels";
+
+const WORLD = {
+  backgroundColor: "#24145C",
+  backgroundImage: "radial-gradient(rgba(255,255,255,0.08) 1.2px, transparent 1.2px), radial-gradient(130% 80% at 50% 0%, #4B2BB0 0%, #24145C 70%)",
+  backgroundSize: "22px 22px, 100% 100%",
+};
+const poster = (g) => ({
+  backgroundColor: g[1],
+  backgroundImage: `radial-gradient(rgba(255,255,255,0.12) 1px, transparent 1px), linear-gradient(160deg, ${g[0]} 0%, ${g[1]} 100%)`,
+  backgroundSize: "16px 16px, 100% 100%",
+  boxShadow: `0 6px 0 rgba(0,0,0,0.28)`,
+});
 
 function Board({ game, onClose }) {
+  const [scope, setScope] = useState("week");
   const [data, setData] = useState(null);
-  useEffect(() => { triviaApi(`arcade/board/?game=${game.key}`).then(setData).catch(() => setData({ rows: [] })); }, [game.key]);
+  useEffect(() => {
+    let live = true;
+    triviaApi(`arcade/board/?game=${game.key}&scope=${scope}`).then((d) => live && setData(d)).catch(() => live && setData({ rows: [] }));
+    return () => { live = false; };
+  }, [game.key, scope]);
+  const pickScope = (s) => { if (s !== scope) { setData(null); setScope(s); } };
   return (
     <motion.div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center p-0 sm:p-6"
-      style={{ background: "rgba(4,10,20,0.8)" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
+      style={{ background: "rgba(10,8,30,0.6)" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
       <motion.div initial={{ y: 60 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}
-        className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[80vh] overflow-y-auto" style={{ background: "#0F1F3D", border: "1px solid #26384F" }}>
+        className="w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] p-5 max-h-[82vh] overflow-y-auto" style={{ ...chunky(), color: INK }}>
         <div className="flex items-center justify-between mb-3">
-          <h2 className="text-lg font-black">{game.emoji} {game.name} · this week</h2>
-          <button onClick={onClose} className="p-2 rounded-full" style={{ background: "#14243A" }} aria-label="Close"><X className="w-4 h-4" /></button>
+          <h2 className="text-xl font-bold">{game.emoji} {game.name}</h2>
+          <button onClick={onClose} className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: "#EEEAF8" }} aria-label="Close"><X className="w-4 h-4" /></button>
         </div>
-        {!data ? <div className="h-40 rounded-2xl animate-pulse" style={{ background: "#14243A" }} /> :
-          data.rows.length === 0 ? <p className="text-sm py-6 text-center" style={{ color: "#A9B9CC" }}>No scores yet this week. Be the first!</p> : (
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl mb-3" style={{ background: "#EEEAF8" }}>
+          {[["week", "Top scores · week"], ["season", "Furthest · season"]].map(([k, l]) => (
+            <button key={k} onClick={() => pickScope(k)} className="rounded-xl py-2 text-sm font-bold"
+              style={scope === k ? { background: "#FFFFFF", boxShadow: "0 2px 0 #D9D2F0" } : { color: "rgba(27,19,64,0.55)" }}>{l}</button>
+          ))}
+        </div>
+        {!data ? <div className="h-40 rounded-2xl animate-pulse" style={{ background: "#EEEAF8" }} /> :
+          data.rows.length === 0 ? <p className="text-sm py-8 text-center" style={{ color: "rgba(27,19,64,0.6)" }}>Nobody on the board yet. Be the first!</p> : (
             <div className="space-y-1.5">
               {data.rows.map((r) => (
-                <div key={r.rank} className="flex items-center gap-3 rounded-xl px-3 py-2.5"
-                  style={{ background: r.you ? "rgba(32,184,166,0.18)" : "#14243A", border: r.you ? "1px solid #20B8A6" : "none" }}>
-                  <span className="w-7 font-black text-center">{r.rank <= 3 ? ["🥇", "🥈", "🥉"][r.rank - 1] : r.rank}</span>
-                  <span className="flex-1 font-semibold truncate">{r.name}{r.grade ? <span className="text-xs ml-1" style={{ color: "#A9B9CC" }}>G{r.grade}</span> : null}</span>
-                  <span className="font-black tabular-nums">{r.value.toLocaleString()}</span>
+                <div key={r.rank} className="flex items-center gap-3 rounded-2xl px-3 py-2.5"
+                  style={{ background: r.you ? "#FFF3C4" : "#F6F4FC", border: r.you ? "2px solid #FFC83D" : "2px solid transparent" }}>
+                  <span className="w-7 font-bold text-center">{r.rank <= 3 ? ["🥇", "🥈", "🥉"][r.rank - 1] : r.rank}</span>
+                  <span className="flex-1 font-semibold truncate">{r.name}{r.grade ? <span className="text-xs ml-1" style={{ color: "rgba(27,19,64,0.5)" }}>G{r.grade}</span> : null}</span>
+                  {scope === "season"
+                    ? <span className="font-bold tabular-nums text-sm">Lv {r.level} <span style={{ color: "#C7901A" }}>★{r.stars}</span></span>
+                    : <span className="font-bold tabular-nums">{r.value.toLocaleString()}</span>}
                 </div>
               ))}
-              {data.you && data.you.rank > 50 && <p className="text-sm text-center pt-2" style={{ color: "#A9B9CC" }}>You: #{data.you.rank}</p>}
+              {data.you && data.you.rank > 50 && <p className="text-sm text-center pt-2" style={{ color: "rgba(27,19,64,0.6)" }}>You: #{data.you.rank}</p>}
             </div>
           )}
       </motion.div>
+    </motion.div>
+  );
+}
+
+function Pill({ children, style }) {
+  return <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: PANEL, ...style }}>{children}</span>;
+}
+
+function GameTile({ g, s, premium, onPlay, onBoard, i }) {
+  const lv = s.levels;
+  return (
+    <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.025 * i }}
+      whileHover={{ y: -4 }} whileTap={{ scale: 0.97 }} className="relative rounded-[26px] overflow-hidden" style={poster(g.grad)}>
+      <button onClick={onPlay} className="w-full text-left p-4 pb-3.5">
+        <div className="flex items-start justify-between mb-2">
+          <span className="text-5xl drop-shadow-[0_4px_0_rgba(0,0,0,0.2)]">{g.emoji}</span>
+          {s.crowns > 0 && <span className="rounded-full px-2 py-0.5 text-xs font-bold flex items-center gap-0.5" style={{ ...chunky("#FFD84D", "#C7901A"), color: "#5A3B00" }}><Crown className="w-3 h-3" />{s.crowns}</span>}
+        </div>
+        <p className="text-lg font-bold leading-tight">{g.name}</p>
+        <div className="flex items-center gap-2 mt-2 mb-2">
+          {lv.mastered ? <span className="text-xs font-bold" style={{ color: "#FFE07A" }}>👑 Mastered</span> : <TierBadge level={lv.next} max={lv.max} small />}
+          {lv.locked && !premium && <span className="text-[11px] font-bold" style={{ color: "#FFE07A" }}>🔒 Premium</span>}
+        </div>
+        <SeasonBar cleared={lv.cleared} max={lv.max} />
+        <div className="flex items-center justify-between mt-2 text-[11px] font-semibold" style={{ color: "rgba(255,255,255,0.85)" }}>
+          <span className="inline-flex items-center gap-1"><Stars n={3} size={9} gap={0} /> {lv.stars}/{lv.stars_max}</span>
+          <span>{s.left ? `${s.left} left today` : "✓ back at midnight"}</span>
+        </div>
+      </button>
+      {s.plays > 0 && (
+        <button onClick={onBoard} className="absolute top-3.5 right-3.5 w-8 h-8 rounded-full flex items-center justify-center" style={{ background: PANEL }}
+          aria-label={`${g.name} leaderboard`}>
+          <Trophy className="w-4 h-4" style={{ color: "#FFE07A" }} />
+        </button>
+      )}
     </motion.div>
   );
 }
@@ -44,127 +107,147 @@ export default function ArcadeHome() {
   const [hub, setHub] = useState(null);
   const [error, setError] = useState("");
   const [board, setBoard] = useState(null);
+  const [group, setGroup] = useState("All");
   useEffect(() => { triviaApi("arcade/").then(setHub).catch((e) => setError(e.message)); }, []);
 
-  if (error) return <div className="max-w-md mx-auto px-4 py-16 text-center"><p className="text-5xl mb-3">🕹️</p><p>{error}</p></div>;
+  if (error) return <div className="min-h-screen px-4 py-16 text-center text-white" style={WORLD}><p className="text-5xl mb-3">🕹️</p><p>{error}</p></div>;
   if (!hub) {
-    return <div className="max-w-5xl mx-auto px-4 py-8 space-y-4"><div className="h-48 rounded-3xl animate-pulse" style={{ background: "#14243A" }} />
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-40 rounded-3xl animate-pulse" style={{ background: "#14243A" }} />)}</div></div>;
+    return (
+      <div className="min-h-screen" style={WORLD}>
+        <div className="max-w-5xl mx-auto px-4 py-8 space-y-4">
+          <div className="h-44 rounded-[28px] animate-pulse" style={{ background: PANEL }} />
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <div key={i} className="h-48 rounded-[26px] animate-pulse" style={{ background: PANEL }} />)}</div>
+        </div>
+      </div>
+    );
   }
   const stats = Object.fromEntries(hub.games.map((g) => [g.key, g]));
   const available = GAMES.filter((g) => stats[g.key]);
   const go = (k) => router.push(`/trivia/arcade/play?g=${k}`);
   const mixDone = hub.mix.done.length;
+  const maxStars = hub.games.reduce((a, g) => a + g.levels.stars_max, 0);
+  // "Continue": the game you've climbed furthest in that still has rounds today.
+  const cont = [...hub.games].filter((g) => g.left && g.levels.cleared && !g.levels.mastered)
+    .sort((a, b) => b.levels.cleared - a.levels.cleared)[0];
+  const featured = GAME_BY_KEY[hub.featured];
+  const shown = group === "All" ? available : available.filter((g) => g.group === group);
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6" style={{ color: "#F5F7FA" }}>
-        <Link href="/trivia" className="inline-flex items-center gap-1.5 text-sm font-bold mb-4" style={{ color: "#20B8A6" }}>
-          <ArrowLeft className="w-4 h-4" /> Trivia
-        </Link>
+      <div className="min-h-screen text-white" style={WORLD}>
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5">
+          <div className="flex items-center justify-between mb-4">
+            <Link href="/trivia" className="inline-flex items-center gap-1.5 text-sm font-bold rounded-full px-3 py-2" style={{ background: PANEL }}>
+              <ArrowLeft className="w-4 h-4" /> Trivia
+            </Link>
+            <div className="flex items-center gap-2">
+              <motion.span animate={hub.streak ? { scale: [1, 1.08, 1] } : {}} transition={{ repeat: Infinity, duration: 1.4 }}>
+                <Pill style={hub.streak ? { ...chunky("#FFB36B", "#C4621B"), color: "#4A1D00" } : {}}>🔥 {hub.streak}</Pill>
+              </motion.span>
+              <Pill>🎮 {hub.rounds_left}</Pill>
+            </div>
+          </div>
 
-        {/* Hero */}
-        <motion.section initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
-          className="relative overflow-hidden rounded-3xl p-5 sm:p-7 mb-5"
-          style={{ background: "radial-gradient(120% 140% at 100% 0%, #3A1D5C 0%, #14243A 50%, #0E3A3A 100%)", border: "1px solid #26384F" }}>
-          <div aria-hidden className="absolute -right-6 -bottom-8 text-[160px] opacity-10 select-none">🕹️</div>
-          <div className="relative flex flex-col sm:flex-row sm:items-center gap-5">
-            <div className="flex-1">
-              <p className="text-xs font-black tracking-[0.3em] mb-1" style={{ color: "#B48EF5" }}>STADISPACE ARCADE</p>
-              <h1 className="text-3xl sm:text-4xl font-black leading-tight">Quick games.<br />Sharper brain.</h1>
-              <div className="flex flex-wrap items-center gap-2 mt-4">
-                <motion.span animate={hub.streak ? { scale: [1, 1.08, 1] } : {}} transition={{ repeat: Infinity, duration: 1.4 }}
-                  className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: hub.streak ? "#FF9F5A" : "#14243A", color: hub.streak ? "#080F1D" : "#A9B9CC" }}>
-                  🔥 {hub.streak} day streak
-                </motion.span>
-                <span className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: "#14243A", color: hub.rounds_left ? "#F5F7FA" : "#F07178" }}>
-                  🎮 {hub.rounds_left} round{hub.rounds_left === 1 ? "" : "s"} left today
-                </span>
+          {/* Season */}
+          <motion.section initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }}
+            className="relative overflow-hidden rounded-[28px] p-5 sm:p-6 mb-4" style={{ ...chunky(), color: INK }}>
+            <div aria-hidden className="absolute -right-4 -top-6 text-[130px] opacity-[0.07] select-none">🏆</div>
+            <div className="relative grid sm:grid-cols-[1fr_auto] gap-4 items-center">
+              <div>
+                <p className="text-xs font-bold tracking-[0.25em] mb-1" style={{ color: "#7C3AED" }}>{hub.season.name.toUpperCase()} SEASON</p>
+                <h1 className="text-3xl sm:text-4xl font-bold leading-tight mb-2">Climb every game.</h1>
+                <p className="text-sm mb-3" style={{ color: "rgba(27,19,64,0.65)" }}>
+                  {hub.games.length} games × {hub.games[0]?.levels.max || 30} levels. Score the target to pass, more for stars.
+                  Ends in <b>{hub.season.days_left} day{hub.season.days_left === 1 ? "" : "s"}</b>, then everyone starts again.
+                </p>
+                <div className="flex items-center gap-3">
+                  <div className="flex-1"><SeasonBar cleared={hub.season_stars} max={Math.max(1, maxStars)} color="#7C3AED" /></div>
+                  <span className="text-sm font-bold whitespace-nowrap"><span style={{ color: "#C7901A" }}>★</span> {hub.season_stars}/{maxStars}</span>
+                </div>
+              </div>
+              <div className="flex sm:flex-col gap-2 items-stretch">
+                <div className="rounded-2xl p-3 flex items-center gap-3 flex-1" style={{ background: "#F3F0FB" }}>
+                  <LevelRing level={hub.level} size={52} />
+                  <div className="min-w-0 w-32"><p className="font-bold text-sm truncate mb-1">{hub.level.name}</p><XPBar level={hub.level} /></div>
+                </div>
                 {hub.premium ? (
-                  <span className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: "#E8B65B", color: "#080F1D" }}><Crown className="inline w-4 h-4 -mt-0.5" /> Premium · {hub.plays_per_game} per game</span>
+                  <span className="rounded-2xl px-3 py-2 text-xs font-bold text-center" style={{ ...chunky("#FFD84D", "#C7901A"), color: "#5A3B00" }}>
+                    <Crown className="inline w-3.5 h-3.5 -mt-0.5" /> Premium · all levels
+                  </span>
                 ) : (
-                  <Link href="/subscribe" className="rounded-full px-3 py-1.5 text-sm font-black" style={{ background: "linear-gradient(90deg,#E8B65B,#FF9F5A)", color: "#080F1D" }}>
-                    <Crown className="inline w-4 h-4 -mt-0.5" /> {hub.premium_plays_per_game} rounds of every game with Premium
+                  <Link href="/subscribe" className="rounded-2xl px-3 py-2 text-xs font-bold text-center" style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
+                    <Crown className="inline w-3.5 h-3.5 -mt-0.5" /> Unlock all {hub.games[0]?.levels.max || 30} levels
                   </Link>
                 )}
               </div>
             </div>
-            <div className="sm:w-72 rounded-2xl p-4 flex items-center gap-3" style={{ background: "rgba(8,19,33,0.55)" }}>
-              <LevelRing level={hub.level} size={64} />
-              <div className="flex-1 min-w-0"><p className="font-extrabold truncate mb-1">{hub.level.name}</p><XPBar level={hub.level} /></div>
-            </div>
-          </div>
-        </motion.section>
+          </motion.section>
 
-        {/* Daily Mix */}
-        <motion.section initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
-          className="rounded-3xl p-5 mb-6" style={{ background: "linear-gradient(100deg, rgba(232,182,91,0.16), rgba(180,142,245,0.10))", border: "1px solid rgba(232,182,91,0.35)" }}>
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <p className="text-xs font-black tracking-widest" style={{ color: "#E8B65B" }}>TODAY&apos;S DAILY MIX</p>
-              <p className="text-sm" style={{ color: "#A9B9CC" }}>
-                {mixDone === hub.mix.games.length ? "All done! New mix at midnight." : `Play all 3 for +${hub.mix.bonus} bonus XP`}
-              </p>
+          {/* Continue + featured */}
+          {(cont || featured) && (
+            <div className={`grid gap-3 mb-4 ${cont && featured ? "sm:grid-cols-2" : ""}`}>
+              {[cont && { g: GAME_BY_KEY[cont.key], s: cont, label: "CONTINUE" }, featured && { g: featured, s: stats[featured.key], label: "⭐ FEATURED TODAY" }]
+                .filter((x) => x && x.g && x.s).map(({ g, s, label }) => (
+                  <motion.button key={label} whileHover={{ y: -3 }} whileTap={{ scale: 0.97 }} onClick={() => go(g.key)}
+                    className="rounded-[26px] p-4 flex items-center gap-4 text-left" style={poster(g.grad)}>
+                    <span className="text-5xl">{g.emoji}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[11px] font-bold tracking-widest" style={{ color: "#FFE07A" }}>{label}</span>
+                      <span className="block text-xl font-bold">{g.name}</span>
+                      <span className="block text-sm" style={{ color: "rgba(255,255,255,0.85)" }}>Level {s.levels.next} · {s.levels.tier}</span>
+                    </span>
+                    <span className="w-12 h-12 rounded-full flex items-center justify-center" style={{ ...chunky("#FFC83D", "#C7901A"), color: INK }}>
+                      <Play className="w-5 h-5" fill="currentColor" />
+                    </span>
+                  </motion.button>
+                ))}
             </div>
-            <div className="flex gap-1">
-              {hub.mix.games.map((g) => <span key={g} className="w-3 h-3 rounded-full" style={{ background: hub.mix.done.includes(g) ? "#3CCB8B" : "#26384F" }} />)}
-            </div>
-          </div>
-          <div className="grid grid-cols-3 gap-2.5">
-            {hub.mix.games.map((k, i) => {
-              const g = GAME_BY_KEY[k];
-              if (!g) return null;
-              const done = hub.mix.done.includes(k);
-              return (
-                <motion.button key={k} whileHover={{ y: -3 }} whileTap={{ scale: 0.95 }} onClick={() => go(k)}
-                  className="relative rounded-2xl p-3 text-center" style={{ background: `linear-gradient(150deg, ${g.grad[0]}44, #14243A 70%)` }}>
-                  {done && <span className="absolute top-2 right-2 rounded-full p-0.5" style={{ background: "#3CCB8B" }}><Check className="w-3 h-3" color="#080F1D" /></span>}
-                  <p className="text-xs font-black mb-1" style={{ color: "#A9B9CC" }}>{i + 1}</p>
-                  <p className="text-4xl mb-1">{g.emoji}</p>
-                  <p className="text-sm font-black leading-tight">{g.name}</p>
-                </motion.button>
-              );
-            })}
-          </div>
-        </motion.section>
+          )}
 
-        {/* All games */}
-        {GROUPS.map((grp) => {
-          const list = available.filter((g) => g.group === grp);
-          if (!list.length) return null;
-          return (
-            <section key={grp} className="mb-6">
-              <h2 className="text-lg font-black mb-3">{grp}</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                {list.map((g, i) => {
-                  const s = stats[g.key];
-                  return (
-                    <motion.div key={g.key} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.03 * i }}
-                      whileHover={{ y: -4 }} className="relative rounded-3xl overflow-hidden" style={{ background: "#14243A", border: "1px solid #1F3350" }}>
-                      <button onClick={() => go(g.key)} className="w-full text-left p-4">
-                        <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl mb-3"
-                          style={{ background: `linear-gradient(135deg, ${g.grad[0]}, ${g.grad[1]})`, boxShadow: `0 8px 24px ${g.grad[0]}44` }}>{g.emoji}</div>
-                        <p className="font-black">{g.name}</p>
-                        <p className="text-xs mt-0.5 line-clamp-2" style={{ color: "#A9B9CC" }}>{g.tag}</p>
-                        <p className="text-xs font-black mt-2" style={{ color: s.best ? "#E8B65B" : "#3CCB8B" }}>
-                          {s.best ? `🏆 ${s.best.toLocaleString()}` : "NEW · Play now"}
-                        </p>
-                        <p className="text-[11px] font-bold mt-1" style={{ color: s.left ? "#A9B9CC" : "#F07178" }}>
-                          {s.left ? `${s.left} round${s.left === 1 ? "" : "s"} left today` : "✓ Done today · back at midnight"}
-                        </p>
-                      </button>
-                      {s.plays > 0 && (
-                        <button onClick={() => setBoard(g)} className="absolute top-3 right-3 p-1.5 rounded-full" style={{ background: "#0B1729" }} aria-label={`${g.name} leaderboard`}>
-                          <Trophy className="w-4 h-4" style={{ color: "#E8B65B" }} />
-                        </button>
-                      )}
-                    </motion.div>
-                  );
-                })}
+          {/* Daily Mix */}
+          <motion.section initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}
+            className="rounded-[28px] p-4 mb-6" style={{ background: PANEL }}>
+            <div className="flex items-center justify-between mb-3 px-1">
+              <div>
+                <p className="text-xs font-bold tracking-widest" style={{ color: "#FFE07A" }}>TODAY&apos;S DAILY MIX</p>
+                <p className="text-sm" style={{ color: "rgba(255,255,255,0.8)" }}>
+                  {mixDone === hub.mix.games.length ? "All done! New mix at midnight." : `Play all 3 for +${hub.mix.bonus} bonus XP`}
+                </p>
               </div>
-            </section>
-          );
-        })}
+              <div className="flex gap-1.5">
+                {hub.mix.games.map((g) => <span key={g} className="w-3.5 h-3.5 rounded-full" style={{ background: hub.mix.done.includes(g) ? "#3CCB8B" : "rgba(255,255,255,0.25)" }} />)}
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {hub.mix.games.map((k) => {
+                const g = GAME_BY_KEY[k];
+                if (!g) return null;
+                const done = hub.mix.done.includes(k);
+                return (
+                  <motion.button key={k} whileHover={{ y: -3 }} whileTap={{ scale: 0.95 }} onClick={() => go(k)}
+                    className="relative rounded-[22px] p-3 text-center" style={poster(g.grad)}>
+                    {done && <span className="absolute top-2 right-2 rounded-full p-1" style={{ background: "#3CCB8B" }}><Check className="w-3 h-3" color="#06281A" strokeWidth={3} /></span>}
+                    <p className="text-4xl mb-1">{g.emoji}</p>
+                    <p className="text-sm font-bold leading-tight">{g.name}</p>
+                  </motion.button>
+                );
+              })}
+            </div>
+          </motion.section>
+
+          {/* All games */}
+          <div className="flex gap-2 overflow-x-auto pb-1 mb-3" style={{ scrollbarWidth: "none" }}>
+            {["All", ...GROUPS].map((grp) => (
+              <button key={grp} onClick={() => setGroup(grp)} className="shrink-0 rounded-full px-4 py-2 text-sm font-bold"
+                style={group === grp ? { ...chunky(), color: INK } : { background: PANEL }}>{grp}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 pb-8">
+            {shown.map((g, i) => (
+              <GameTile key={g.key} g={g} s={stats[g.key]} premium={hub.premium} i={i} onPlay={() => go(g.key)} onBoard={() => setBoard(g)} />
+            ))}
+          </div>
+        </div>
       </div>
       <AnimatePresence>{board && <Board game={board} onClose={() => setBoard(null)} />}</AnimatePresence>
     </MotionConfig>
