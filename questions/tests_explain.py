@@ -87,6 +87,22 @@ class ChoiceExplanations(TestCase):
         self.assertIn("• D) Different languages: Languages did not stop trade.", r["feedback"])
         self.assertNotIn("guess", r["feedback"])
 
+    def test_answer_matching_the_key_is_still_taught(self):
+        q = Question.objects.create(
+            topic=self.q.topic, question_type="structured", max_marks=1,
+            question_text="Topsoil is washed away evenly by rainwater. Which type of erosion is this?",
+            correct_answer="Sheet erosion", explanation="Sheet erosion removes a thin even layer of topsoil.")
+        seen = []
+
+        def ai(prompt, *a, **k):
+            seen.append(prompt)
+            return json.dumps({"explanation": "An even layer washed off flat land is sheet erosion."})
+        with mock.patch.object(ai_grading, "_call_ai", side_effect=ai):
+            r = ai_grading.grade_answer(q, "Sheet erosion")
+        self.assertEqual(r["marks_awarded"], 1)
+        self.assertEqual(r["feedback"], "An even layer washed off flat land is sheet erosion.")
+        self.assertIn("take the learner FURTHER", seen[0])            # taught as a RIGHT answer
+
     def test_marker_gets_the_kicd_design(self):
         from questions.models import Substrand
         Substrand.objects.create(

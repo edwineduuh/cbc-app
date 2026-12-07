@@ -178,6 +178,14 @@ def _praise(sw: bool) -> str:
     return random.choice(PRAISE_SW if sw else PRAISE_EN)
 
 
+def _taught_correct(question, student_raw, correct_text, sw) -> str:
+    """Feedback for a right answer that was marked without AI (it matched the
+    key): the same teaching a marked answer gets, written once per question
+    and answer. Stock praise only when no teaching can be written."""
+    taught = _choice_explanation(question, None, student_raw, None, correct_text, {}, sw, right=True)
+    return taught or _praise(sw)
+
+
 def _encourage(sw: bool) -> str:
     # Compliment/encouragement line removed by request - no "well done", no
     # "karibu". The marks and feedback speak for themselves.
@@ -1828,14 +1836,16 @@ def _grade_fill_blank(question, student_answer: str) -> dict:
 
     if is_correct:
         if spelling_note and _normalise(spelling_note) != student_norm:
-            praise = _praise(sw)
             note = (
-                f"Jibu ni sahihi! Lakini tahajia sahihi ni: \"{spelling_note}\"."
+                f"Tahajia sahihi ni: \"{spelling_note}\"."
                 if sw else
-                f"{praise} Note: the correct spelling is \"{spelling_note}\"."
+                f"Note: the correct spelling is \"{spelling_note}\"."
             )
         else:
-            note = _praise(sw)
+            note = ""
+        shown = re.split(r"[\n|;]", raw_correct)[0].strip() or raw_correct
+        taught = _taught_correct(question, student_raw, shown, sw)
+        note = f"{taught}\n{note}".strip() if note else taught
         return _correct_result(
             max_marks     = question.max_marks,
             feedback      = note,
@@ -2118,7 +2128,7 @@ def _mcq_det_result(question, is_correct, correct_display, sw, admin_expl):
 
 
 def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, correct_text,
-                        options_map, sw) -> str:
+                        options_map, sw, right=None) -> str:
     """An explanation written for the option THIS learner chose: why it is
     right, or why it is not and why the correct one is. The teacher's
     explanation is the source of facts but is never shown word for word.
@@ -2143,7 +2153,8 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
 
     grade = getattr(getattr(question, "topic", None), "grade", 7)
     opts = "\n".join(f"{k}) {v}" for k, v in options_map.items() if v)
-    right = chosen_letter == correct_letter if chosen_letter else _normalise(chosen_text) == _normalise(correct_text)
+    if right is None:                       # the caller knows when a typed answer was accepted
+        right = chosen_letter == correct_letter if chosen_letter else _normalise(chosen_text) == _normalise(correct_text)
     correct_label = f"{correct_letter}) {correct_text}" if correct_letter else correct_text
     chosen_label = f"{chosen_letter}) {chosen_text}" if chosen_letter else (chosen_text or "(no valid choice)")
     # The choices the learner neither picked nor needed: taught in point form,
@@ -2620,11 +2631,12 @@ def _grade_with_ai(
             study_tip     = "",
             points_earned = [str(student_answer).strip()],
         )
-    # A short answer that matches the teacher's key needs no AI.
+    # A short answer that matches the teacher's key needs no AI to MARK, but
+    # it is still taught: why it fits, its other names, one thing further.
     if qt == "structured" and not working_image and _matches_short_key(question, student_raw):
         return _correct_result(
             max_marks     = question.max_marks,
-            feedback      = _praise(sw) + (" Sahihi!" if sw else " Correct!"),
+            feedback      = _taught_correct(question, student_raw, question.correct_answer or student_raw, sw),
             message       = _encourage(sw),
             study_tip     = "",
             points_earned = [student_raw],
