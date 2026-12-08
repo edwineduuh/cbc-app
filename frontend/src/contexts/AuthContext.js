@@ -222,6 +222,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem("accessToken");
     localStorage.removeItem("refreshToken");
     localStorage.removeItem("user");
+    localStorage.removeItem("ss-student-view");
     setUser(null);
     window.location.href = "/login"; // hard redirect - bypasses competing router calls
   };

@@ -458,8 +458,9 @@ def library_item(request, pk):
     if request.method == "GET":
         if revive(out):
             out.refresh_from_db()
+        from .output_purchases import pdf_state
         return Response({**_summarise(out), "payload": out.payload,
-                         "inputs": out.inputs})
+                         "inputs": out.inputs, "pdf": pdf_state(request.user, out)})
 
     if request.method == "DELETE":
         out.delete()
@@ -494,7 +495,8 @@ def library_item(request, pk):
         out.edited_at = timezone.now()
         changed.append("edited_at")
         out.save(update_fields=changed)
-    return Response({**_summarise(out), "payload": out.payload})
+    from .output_purchases import pdf_state
+    return Response({**_summarise(out), "payload": out.payload, "pdf": pdf_state(request.user, out)})
 
 
 # ── talk to the paper: "make Q3 harder", "change Q5's choices" ────────────

@@ -123,10 +123,13 @@ class LibraryAccess(APITestCase):
         self.assertEqual(APIClient().get(f"/api/library/{self.free_pdf.id}/open/").status_code, 401)
 
     # ── Facilitators ──
-    def test_facilitator_cannot_use_student_library(self):
-        self.assertEqual(client_for(self.fac).get("/api/library/").status_code, 403)
-        for r in (self.free_pdf, self.prem_book, self.free_video, self.free_notes):
-            self.assertEqual(self.open(self.fac, r).status_code, 404, r.title)
+    def test_facilitator_student_view_is_a_free_student(self):
+        # Teachers can switch to the student side but get no free premium.
+        res = client_for(self.fac).get("/api/library/")
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(res.json()["has_premium"])
+        self.assertEqual(self.open(self.fac, self.free_pdf).status_code, 200)
+        self.assertEqual(self.open(self.fac, self.prem_book).status_code, 402)
 
     def test_facilitator_gets_all_revision_notes_free_and_premium(self):
         rows = client_for(self.fac).get("/api/facilitator/revision-notes/").json()["results"]

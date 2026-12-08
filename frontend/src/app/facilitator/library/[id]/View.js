@@ -7,6 +7,7 @@ import Link from "next/link";
 import { fetchWithAuth } from "@/lib/api";
 import MathText from "@/components/MathText.js";
 import StudioDocument from "@/components/studio/StudioDocument";
+import BuyDocument, { LockedPrintNotice } from "@/components/studio/BuyDocument";
 
 const STUDIO = {
   scheme_of_work: { making: "Laying out the term from the KICD design and planning each lesson...",
@@ -280,6 +281,7 @@ export default function LibraryItemPage() {
   const [copied, setCopied] = useState("");
   const [error, setError] = useState("");
   const [waited, setWaited] = useState(0);
+  const [buying, setBuying] = useState(null);       // the action to run once paid
 
   const load = useCallback(async () => {
     try {
@@ -451,10 +453,20 @@ export default function LibraryItemPage() {
   const p = item.payload || {};
   const questions = p.questions || [];
   const showScheme = tab === "scheme";
+  const locked = !!item.pdf?.locked;
+  const takeAway = (run) => (locked ? setBuying(() => run) : run());
+  const paid = () => {
+    setItem((it) => ({ ...it, pdf: { ...it.pdf, locked: false, paid: true } }));
+    const run = buying;
+    setBuying(null);
+    if (run) setTimeout(run, 50);
+  };
   const isMaths = /math/i.test(item.subject || "");
 
   return (
-    <div className="max-w-3xl">
+    <div className={`max-w-3xl${locked ? " ss-locked-print" : ""}`}>
+      {buying && <BuyDocument item={item} onClose={() => setBuying(null)} onPaid={paid} />}
+      {locked && <LockedPrintNotice price={item.pdf.price_kes} />}
       {/* Toolbar - hidden on print so a printed paper is just the paper */}
       <div className="print:hidden mb-5">
         <Link href="/facilitator/library" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-3">
@@ -481,7 +493,7 @@ export default function LibraryItemPage() {
                     editing ? "border-emerald-500 bg-emerald-50 text-emerald-700" : "border-gray-200 text-gray-700 hover:bg-gray-50"}`}>
             <Pencil className="w-3.5 h-3.5" /> {editing ? "Done" : "Edit"}
           </button>
-          <button onClick={() => window.print()}
+          <button onClick={() => takeAway(() => window.print())}
                   className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
             <Printer className="w-3.5 h-3.5" /> Print
           </button>
@@ -490,6 +502,11 @@ export default function LibraryItemPage() {
         <p className="text-xs text-gray-500 mt-1 px-2">
           {questions.length} questions · {p.total_marks} marks
         </p>
+        {locked && (
+          <p className="text-xs text-gray-600 mt-1 px-2">
+            Free to view and edit here. Printing or copying it out is KES {item.pdf.price_kes}, paid once.
+          </p>
+        )}
         {p.covers && <p className="text-xs text-gray-500 px-2">Covers: {p.covers}</p>}
 
         {/* Tabs, so a blank paper can be printed without the answers on it */}
@@ -503,7 +520,7 @@ export default function LibraryItemPage() {
               </button>
             ))}
           </div>
-          <button onClick={() => copy(showScheme ? "scheme" : "assessment")}
+          <button onClick={() => takeAway(() => copy(showScheme ? "scheme" : "assessment"))}
                   className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 mb-1">
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? "Copied" : `Copy ${showScheme ? "marking scheme" : "assessment"}`}

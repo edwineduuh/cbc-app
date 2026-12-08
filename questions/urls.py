@@ -4,7 +4,7 @@ from django.conf.urls.static import static
 from django.db import connection
 from django.http import JsonResponse
 from . import views
-from . import facilitator_views, studio_views
+from . import facilitator_views, output_purchases, studio_views
 from . import paper_upload_views
 from .diagram_views import diagram_file
 from .draft_views import quiz_draft, my_quiz_drafts
@@ -259,6 +259,9 @@ path('facilitator/library/', facilitator_views.my_library, name='facilitator-lib
     path('facilitator/plans/generate/', studio_views.generate_plan, name='facilitator-generate-plan'),
     path('facilitator/records/', studio_views.create_record, name='facilitator-create-record'),
 path('facilitator/library/<int:pk>/', facilitator_views.library_item, name='facilitator-library-item'),
+path('facilitator/library/<int:pk>/buy/', output_purchases.buy, name='facilitator-library-buy'),
+path('facilitator/output-purchases/<int:purchase_id>/', output_purchases.purchase_status, name='facilitator-output-purchase'),
+path('admin/prices/', output_purchases.admin_prices, name='admin-prices'),
 path('facilitator/library/<int:pk>/revise/', facilitator_views.revise_paper, name='facilitator-library-revise'),
 
     # Sample papers: how real papers are set, learned by rules (no AI). Admin only.

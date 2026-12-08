@@ -19,10 +19,12 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import Logo, { BrandSymbol } from "@/components/brand/Logo";
+import { useStudentView, setStudentView } from "@/lib/studentView";
+import { GradePicker } from "@/components/studentView/StudentViewSwitch";
 import {
   Home, BookOpen, BarChart3, Settings, LogOut, Sparkles, Heart,
   GraduationCap, Layers, Video, Menu, X, ClipboardCheck, Library,
-  CalendarDays, FileText, NotebookPen, LayoutDashboard,
+  CalendarDays, FileText, NotebookPen, LayoutDashboard, Eye, ArrowLeftRight, Tag,
   FileQuestion, ListChecks, ScrollText, BookText, Network, Upload,
   Quote, PanelLeftClose, PanelLeftOpen, UserCircle,
   UserCog, PlayCircle, Gamepad2, Files, Code2, LayoutGrid, CreditCard, ChevronUp, Mail,
@@ -30,10 +32,12 @@ import {
 
 const ADMIN_ROLES = ["admin", "superadmin"];
 
-function portalFor(user) {
+function portalFor(user, studentView, pathname = "") {
   if (!user) return null;
   if (user.is_staff || user.is_superuser || ADMIN_ROLES.includes(user.role)) return "admin";
-  if (user.role === "teacher") return "facilitator";
+  if (user.role === "teacher") {
+    return studentView && !pathname.startsWith("/facilitator") ? "student" : "facilitator";
+  }
   return "student";
 }
 
@@ -75,6 +79,9 @@ const NAV = {
         { href: "/facilitator/plans", label: "Lesson plans", icon: FileText },
         { href: "/facilitator/records", label: "Records of work", icon: NotebookPen },
       ]},
+      { title: "Learners", items: [
+        { href: "/facilitator/student-view", label: "Student view", icon: Eye },
+      ]},
     ],
   },
   admin: {
@@ -85,6 +92,7 @@ const NAV = {
         { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
         { href: "/admin/accounts", label: "Accounts", icon: UserCog },
         { href: "/admin/email", label: "Email", icon: Mail },
+        { href: "/admin/prices", label: "Prices", icon: Tag },
       ]},
       { title: "Question bank", items: [
         { href: "/admin/questions", label: "Questions", icon: FileQuestion },
@@ -142,8 +150,11 @@ export default function Navbar() {
     catch { return false; }
   });
   const [drawer, setDrawer] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const studentView = useStudentView();
 
-  const portal = portalFor(user);
+  const portal = portalFor(user, studentView, pathname);
+  const teacherAsStudent = user?.role === "teacher" && portal === "student";
   const hide = !portal || isChromeless(pathname);
   const nav = portal ? NAV[portal] : null;
 
@@ -177,6 +188,7 @@ export default function Navbar() {
   const roleLabel =
     portal === "admin" ? "Administrator"
     : portal === "facilitator" ? "Facilitator"
+    : teacherAsStudent ? `Student view${user.grade ? ` · Grade ${user.grade}` : ""}`
     : user.grade ? `Grade ${user.grade}` : "Student";
   const initial = (user.first_name || user.username || "?").charAt(0).toUpperCase();
   // Plans are for learners; facilitator tools need no subscription.
@@ -186,7 +198,9 @@ export default function Navbar() {
   const footerProps = { pathname, showUpgrade, onLogout: handleLogout, user, initial, roleLabel };
   const mobileItems = allItems.filter((i) => i.mobile).slice(0, 4);
   const moreActive = portal === "student" && allItems.some((i) => !mobileItems.includes(i) && isActive(i, pathname));
-  const menuProps = { user, initial, roleLabel, showUpgrade, onLogout: handleLogout, student: portal === "student" };
+  const backToTeacher = () => { setStudentView(false); router.push("/facilitator"); };
+  const menuProps = { user, initial, roleLabel, showUpgrade, onLogout: handleLogout, student: portal === "student",
+    teacher: user.role === "teacher", teacherAsStudent, onStudentView: () => setPicking(true), onTeacher: backToTeacher };
 
   return (
     <>
@@ -206,6 +220,22 @@ export default function Navbar() {
           <button type="button" onClick={toggleCollapsed} className="ss-icon-btn mx-auto mb-2" aria-label="Expand sidebar">
             <PanelLeftOpen className="w-4 h-4" />
           </button>
+        )}
+        {teacherAsStudent && (
+          <div className={collapsed ? "px-2 mb-2" : "px-3 mb-2"}>
+            <button type="button" onClick={backToTeacher} className="ss-student-view w-full"
+              title={collapsed ? "Back to teacher portal" : undefined}>
+              <ArrowLeftRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {!collapsed && (
+                <span className="min-w-0 text-left">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wide opacity-80">
+                    Student view{user.grade ? ` · Grade ${user.grade}` : ""}
+                  </span>
+                  <span className="block text-sm font-semibold">Back to teacher portal</span>
+                </span>
+              )}
+            </button>
+          </div>
         )}
         <NavGroups nav={nav} pathname={pathname} compact={collapsed} />
         <div className="px-3 pb-3 pt-2 ss-footer">
@@ -230,6 +260,11 @@ export default function Navbar() {
           <Logo size={20} />
         </Link>
         <div className="ml-auto flex items-center gap-2">
+          {teacherAsStudent && (
+            <button type="button" onClick={backToTeacher} className="ss-student-view-chip" aria-label="Back to teacher portal">
+              <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" /> Teacher
+            </button>
+          )}
           {showUpgrade && (
             <Link href="/subscribe" className="ss-upgrade-chip">
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> Upgrade
@@ -260,6 +295,8 @@ export default function Navbar() {
           </button>
         </nav>
       )}
+
+      {picking && <GradePicker user={user} onClose={() => setPicking(false)} />}
 
       {/* ── Drawer: full menu for facilitator/admin, "Me" sheet for students ── */}
       {drawer && (
@@ -393,7 +430,8 @@ export function FeatureGrid({ groups, pathname, onNavigate }) {
 export const STUDENT_FEATURES = NAV.student.groups.filter((g) => g.title);
 
 /* ── the avatar: profile, plan, settings and log out live here ── */
-function ProfileMenu({ user, initial, roleLabel, showUpgrade, onLogout, student, placement, compact }) {
+function ProfileMenu({ user, initial, roleLabel, showUpgrade, onLogout, student, placement, compact,
+  teacher, teacherAsStudent, onStudentView, onTeacher }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const plan = `${roleLabel}${user.has_subscription ? " · Premium" : ""}`;
@@ -426,6 +464,14 @@ function ProfileMenu({ user, initial, roleLabel, showUpgrade, onLogout, student,
             {student && (
               <MenuLink href="/subscribe" icon={showUpgrade ? Sparkles : CreditCard}
                 label={showUpgrade ? "Upgrade to Premium" : "Subscription"} onClick={close} />
+            )}
+            {teacher && (
+              <button type="button" role="menuitem" className="ss-menu-row"
+                onClick={() => { close(); if (teacherAsStudent) onTeacher(); else onStudentView(); }}>
+                {teacherAsStudent
+                  ? <><ArrowLeftRight className="w-4 h-4" aria-hidden="true" /> Back to teacher portal</>
+                  : <><Eye className="w-4 h-4" aria-hidden="true" /> Switch to student view</>}
+              </button>
             )}
             <MenuLink href="/settings" icon={Settings} label="Settings" onClick={close} />
             <button type="button" role="menuitem" onClick={() => { close(); onLogout(); }} className="ss-menu-row">

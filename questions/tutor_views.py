@@ -21,7 +21,9 @@ from .models import Topic
 from . import tutor
 
 
-STAFF_ROLES = ("admin", "superadmin", "teacher", "school_admin")
+# Teachers are NOT here: they get the same free taste as a free student and
+# subscribe like a parent for more (their own tools live in the teacher portal).
+STAFF_ROLES = ("admin", "superadmin")
 
 # ── Anti-spam limits for Tutor CHAT (live per-message cost) ──
 # Generous enough that a real learner never hits them - only abuse does. Chat
@@ -96,7 +98,7 @@ _KISWAHILI_BLOCKED = {
 
 
 # The AI Tutor and Flash Cards cost live AI on every use, so they're a subscriber
-# perk - free-trial quiz credits do NOT unlock them. Staff/teachers always pass.
+# perk - free-trial quiz credits do NOT unlock them. Admins always pass.
 def _has_paid_access(user):
     if getattr(user, "is_staff", False) or getattr(user, "role", "") in STAFF_ROLES or getattr(user, "in_trial", False):
         return True

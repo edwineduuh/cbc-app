@@ -181,6 +181,17 @@ a:hover > .ss-nav-row, button:hover > .ss-nav-row { background: rgba(255,255,255
   color: var(--highlight); background: rgba(232,182,91,0.10); border: 1px solid rgba(232,182,91,0.25);
 }
 
+/* Teacher looking at the student side: always in sight, one tap back. */
+.ss-student-view {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px;
+  color: #0B1A2E; background: #5EE6C1; border: 1px solid #5EE6C1;
+}
+.ss-student-view:hover { background: #7FEDD0; }
+.ss-student-view-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px;
+  border-radius: 8px; font-size: 12px; font-weight: 700; color: #0B1A2E; background: #5EE6C1;
+}
+
 .ss-bottombar {
   position: fixed; inset: auto 0 0 0; z-index: 50; display: flex;
   background: rgba(15,31,61,0.97); backdrop-filter: blur(8px);
@@ -435,3 +446,8 @@ html.dark .border-orange-100, html.dark .border-orange-200 { border-color: rgba(
 .ss-part-dropdown > summary::-webkit-details-marker { display: none; }
 .ss-part-dropdown[open] .ss-part-chevron { transform: rotate(180deg); }
 .ss-part-dropdown > summary:hover { filter: brightness(1.12); }
+
+/* A priced teacher document that hasn't been bought prints only a notice. */
+@media print {
+  .ss-locked-print > *:not(.ss-print-notice) { display: none !important; }
+}

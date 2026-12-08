@@ -152,7 +152,7 @@ def student_library(request):
         return Response({"error": "The library is part of the student portal."}, status=403)
     qs = Resource.objects.filter(status=Resource.PUBLISHED).exclude(access=Resource.ACCESS_UNSET)
     qs = _filtered(qs, request.query_params)
-    premium = ent.has_student_premium(request.user) or not ent.is_student(request.user)
+    premium = ent.has_student_premium(request.user) or ent.is_platform_admin(request.user)
     owned = ent.purchased_ids(request.user)
     rows = [_item(r, request, lock=_lock(r, request.user, premium=premium, owned=owned))
             for r in qs[:300]]

@@ -53,7 +53,7 @@ def _settle(purchase, state, amount, reference):
             purchase.paid_at = timezone.now()
             purchase.mpesa_code = (reference or "INTASEND_CONFIRMED")[:40]
             logger.info("Document purchase %s paid: user=%s resource=%s",
-                        purchase.id, purchase.user_id, purchase.resource_id)
+                        purchase.id, purchase.user_id, getattr(purchase, "resource_id", None) or getattr(purchase, "output_id", None))
     elif state in FAILED_STATES:
         purchase.status = DocumentPurchase.FAILED
         purchase.failure_reason = f"M-Pesa: {state.lower()}"

@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import GuestProgress from "@/components/GuestProgress";
 import FullProgress from "@/components/FullProgress";
+import { teacherInStudentView } from "@/lib/studentView";
 
 export default function ProgressPage() {
   const { user, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading && user?.role === "teacher") {
+    if (!loading && user?.role === "teacher" && !teacherInStudentView(user)) {
       router.replace("/facilitator");
     }
   }, [user, loading, router]);

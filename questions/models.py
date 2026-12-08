@@ -1229,6 +1229,55 @@ class GeneratedOutput(models.Model):
         return f"{self.get_tool_display()}: {self.title}"
 
 
+class ToolPrice(models.Model):
+    """What a teacher pays to take one document from a tool away as PDF/Word.
+
+    Set by the admin on the Prices page. There are no default prices: a tool
+    with no price here prints as before, and nothing can be bought for it.
+    """
+    tool = models.CharField(max_length=20, choices=GeneratedOutput.TOOLS, unique=True)
+    price_kes = models.PositiveIntegerField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+")
+
+    class Meta:
+        db_table = "tool_prices"
+
+    def __str__(self):
+        return f"{self.tool}: {self.price_kes}"
+
+
+class OutputPurchase(models.Model):
+    """A teacher paying (M-Pesa, IntaSend) to download/print one generated
+    document. A paid row unlocks that document for good, edits included.
+    Rows are never deleted, so who paid what survives."""
+    PENDING, PAID, FAILED = "pending", "paid", "failed"
+    STATUSES = [(PENDING, "Waiting for M-Pesa"), (PAID, "Paid"), (FAILED, "Failed")]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="output_purchases")
+    output = models.ForeignKey(GeneratedOutput, on_delete=models.SET_NULL, null=True,
+                               related_name="purchases")
+    tool = models.CharField(max_length=20, choices=GeneratedOutput.TOOLS)
+    title = models.CharField(max_length=200, blank=True, default="")
+    amount_kes = models.PositiveIntegerField(help_text="Price at the time of purchase")
+    phone = models.CharField(max_length=15)
+    status = models.CharField(max_length=10, choices=STATUSES, default=PENDING, db_index=True)
+    invoice_id = models.CharField(max_length=100, blank=True, default="", db_index=True)
+    mpesa_code = models.CharField(max_length=40, blank=True, default="")
+    failure_reason = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "output_purchases"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "output", "status"])]
+
+    def __str__(self):
+        return f"{self.user} | output {self.output_id} | KES {self.amount_kes} | {self.status}"
+
+
 class Diagram(models.Model):
     """A generated diagram, stored as bytes in the database.
 

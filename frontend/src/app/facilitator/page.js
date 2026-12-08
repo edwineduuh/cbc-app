@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchWithAuth } from "@/lib/api";
+import { useAuth } from "@/contexts/AuthContext";
+import StudentViewCard from "@/components/studentView/StudentViewSwitch";
 import {
   ClipboardCheck, CalendarDays, FileText, NotebookPen, Library, BookOpen, FlaskConical,
 } from "lucide-react";
@@ -52,6 +54,7 @@ const TOOLS = [
 ];
 
 export default function FacilitatorHome() {
+  const { user } = useAuth();
   const [recent, setRecent] = useState([]);
 
   useEffect(() => {
@@ -68,6 +71,8 @@ export default function FacilitatorHome() {
         Classroom tools built from the official KICD curriculum designs, by grade,
         strand and sub-strand.
       </p>
+
+      <StudentViewCard user={user} />
 
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {TOOLS.map(({ href, icon: Icon, title, blurb, soon }) => {

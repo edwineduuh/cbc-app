@@ -8,6 +8,7 @@ import { fetchWithAuth } from "@/lib/api";
 import { API } from "@/components/studio/StudioForm";
 import { documentHtml, downloadWord, printDoc, labelsFor, kdate } from "@/components/studio/exportDoc";
 import { mathText } from "@/components/studio/docMath";
+import BuyDocument, { LockedPrintNotice } from "@/components/studio/BuyDocument";
 import "katex/dist/katex.min.css";
 
 /** Document text with its maths rendered (never raw LaTeX). */
@@ -367,6 +368,15 @@ export default function StudioDocument({ item, setItem }) {
   const [saved, setSaved] = useState("saved");      // saved | saving | unsaved | error
   const first = useRef(true);
   const isRecord = item.tool === "record_of_work";
+  const locked = !!item.pdf?.locked;                 // priced by the admin and not bought yet
+  const [buying, setBuying] = useState(null);       // the export to run once paid
+  const takeAway = (run) => (locked ? setBuying(() => run) : run());
+  const paid = () => {
+    setItem((it) => ({ ...it, pdf: { ...it.pdf, locked: false, paid: true } }));
+    const run = buying;
+    setBuying(null);
+    if (run) run();
+  };
 
   const save = async (body) => {
     setSaved("saving");
@@ -389,7 +399,7 @@ export default function StudioDocument({ item, setItem }) {
   const label = { scheme_of_work: "Scheme of work", lesson_plan: "Lesson plan", record_of_work: "Record of work" }[item.tool];
 
   return (
-    <div className={item.tool === "lesson_plan" ? "max-w-3xl" : "max-w-6xl"}>
+    <div className={`${item.tool === "lesson_plan" ? "max-w-3xl" : "max-w-6xl"}${locked ? " ss-locked-print" : ""}`}>
       <Link href="/facilitator/library" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-800 mb-3">
         <ArrowLeft className="w-4 h-4" /> My Library
       </Link>
@@ -408,15 +418,22 @@ export default function StudioDocument({ item, setItem }) {
             {editing ? <Check className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />} {editing ? "Done" : "Edit"}
           </button>
         )}
-        <button onClick={() => printDoc(item.tool, { ...payload, title: item.title })}
+        <button onClick={() => takeAway(() => printDoc(item.tool, { ...payload, title: item.title }))}
           className="flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50">
           <Printer className="w-3.5 h-3.5" /> Print / PDF
         </button>
-        <button onClick={() => downloadWord(item.tool, { ...payload, title: item.title })}
+        <button onClick={() => takeAway(() => downloadWord(item.tool, { ...payload, title: item.title }))}
           className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700">
           <Download className="w-3.5 h-3.5" /> Word
         </button>
       </div>
+      {locked && (
+        <p className="text-xs text-gray-600 -mt-2 mb-2 px-2 print:hidden">
+          Free to view and edit here. Printing or downloading it is KES {item.pdf.price_kes}, paid once.
+        </p>
+      )}
+      {buying && <BuyDocument item={item} onClose={() => setBuying(null)} onPaid={paid} />}
+      {locked && <LockedPrintNotice price={item.pdf.price_kes} />}
       <p className="text-[11px] text-gray-400 -mt-2 mb-3 px-2">
         {saved === "saving" ? "Saving…" : saved === "error" ? "Couldn't save - check your connection." : saved === "unsaved" ? "Unsaved changes" : "All changes saved"}
       </p>

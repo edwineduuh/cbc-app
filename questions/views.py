@@ -2084,6 +2084,9 @@ def mpesa_callback(request):
                 from library.purchases import settle_from_callback
                 if settle_from_callback(invoice_id, state, amount_paid, payment_reference):
                     return Response({'message': 'ok'})
+                from .output_purchases import settle_from_callback as settle_output
+                if settle_output(invoice_id, state, amount_paid, payment_reference):
+                    return Response({'message': 'ok'})
                 mpesa_logger.warning("No PaymentRequest for invoice_id=%s", invoice_id)
                 return Response({'message': 'ok'})
 

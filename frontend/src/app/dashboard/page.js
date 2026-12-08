@@ -21,6 +21,7 @@ import {
   Heart,
   Video,
 } from "lucide-react";
+import { teacherInStudentView } from "@/lib/studentView";
 
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -370,7 +371,7 @@ export default function DashboardPage() {
   useEffect(() => {
     if (!authLoading && user) {
       // Teachers should never see the student dashboard
-      if (user.role === "teacher") {
+      if (user.role === "teacher" && !teacherInStudentView(user)) {
         router.replace("/facilitator");
         return;
       }

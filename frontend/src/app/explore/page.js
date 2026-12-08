@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { STUDENT_GRADES } from "@/lib/grades";
+import { teacherInStudentView } from "@/lib/studentView";
 
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -27,7 +28,7 @@ function ExploreContent() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
-    if (!authLoading && user?.role === "teacher") {
+    if (!authLoading && user?.role === "teacher" && !teacherInStudentView(user)) {
       router.replace("/facilitator");
     }
   }, [user, authLoading, router]);

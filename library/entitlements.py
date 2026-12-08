@@ -36,7 +36,9 @@ def has_student_premium(user):
 
 
 def student_can_browse(user):
-    return is_student(user) or is_platform_admin(user)
+    """Teachers may open the student side too ("student view") - they are often
+    parents - but on the same terms as a student: free items, then subscribe."""
+    return is_student(user) or is_facilitator(user) or is_platform_admin(user)
 
 
 def facilitator_can_browse_notes(user):
@@ -63,7 +65,7 @@ def can_buy(user, resource: Resource, portal: str = "student"):
         return False
     if portal == "facilitator":
         return is_facilitator(user) and resource.category == Resource.REVISION_NOTES
-    return is_student(user)
+    return is_student(user) or is_facilitator(user)
 
 
 def can_open(user, resource: Resource, portal: str = "student"):
@@ -86,7 +88,7 @@ def can_open(user, resource: Resource, portal: str = "student"):
             return True, ""
         return False, "not_available"
 
-    if not is_student(user):
+    if not (is_student(user) or is_facilitator(user)):
         return False, "not_available"
     if resource.access == Resource.ACCESS_FREE:
         return True, ""

@@ -26,7 +26,7 @@ export default function WelcomePage() {
       setSaving(true);
       try {
         const token = localStorage.getItem("accessToken");
-        await fetch(`${API}/auth/me/`, {
+        await fetch(`${API}/auth/auth/me/`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
