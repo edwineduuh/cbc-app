@@ -99,3 +99,51 @@ class LearningAreas(TestCase):
         self.assertEqual(res.status_code, 200)
         s.refresh_from_db()
         self.assertEqual((s.name, s.grades), ("Music and Dance", [10, 11]))
+
+
+class SecondLookAtZero(TestCase):
+    def setUp(self):
+        s = Subject.objects.create(name="ICT", slug="ict-x")
+        t = Topic.objects.create(subject=s, grade=9, name="Visual programming")
+        self.q = Question.objects.create(topic=t, question_text="State three roles.", question_type="structured",
+                                         max_marks=3, explanation="roles")
+
+    def run_with(self, results, answer="Animation and storytelling, robotics"):
+        from questions import ai_grading
+        with mock.patch.object(ai_grading, "_grade_with_ai", side_effect=results) as g:
+            out = ai_grading._grade_ai_checked(self.q, answer)
+        return out, g.call_count
+
+    def test_zero_gets_a_second_look_and_higher_stands(self):
+        out, calls = self.run_with([{"marks_awarded": 0, "max_marks": 3}, {"marks_awarded": 2, "max_marks": 3}])
+        self.assertEqual((out["marks_awarded"], calls), (2, 2))
+
+    def test_zero_confirmed_stays_zero(self):
+        out, calls = self.run_with([{"marks_awarded": 0, "max_marks": 3}, {"marks_awarded": 0, "max_marks": 3}])
+        self.assertEqual((out["marks_awarded"], calls), (0, 2))
+
+    def test_no_second_look_for_marks_or_tiny_answers(self):
+        self.assertEqual(self.run_with([{"marks_awarded": 1, "max_marks": 3}])[1], 1)
+        self.assertEqual(self.run_with([{"marks_awarded": 0, "max_marks": 3}], answer="no")[1], 1)
+
+
+class CorrectSaysWhy(TestCase):
+    def setUp(self):
+        s = Subject.objects.create(name="ICT", slug="ict-y")
+        t = Topic.objects.create(subject=s, grade=9, name="Visual programming")
+        self.q = Question.objects.create(topic=t, question_text="What is a sprite?", question_type="structured",
+                                         max_marks=1, explanation="An object or character that can be controlled by code.")
+
+    def test_bare_correct_gets_the_reason(self):
+        from questions.ai_grading import _explain_full_marks
+        r = _explain_full_marks(self.q, {"marks_awarded": 1, "max_marks": 1, "feedback": "Correct!"})
+        self.assertIn("controlled by code", r["feedback"])
+        r = _explain_full_marks(self.q, {"marks_awarded": 1, "max_marks": 1, "feedback": "Correct!",
+                                         "points_earned": ["A character controlled by code"]})
+        self.assertIn("You got: A character controlled by code", r["feedback"])
+
+    def test_scheme_machinery_never_shown(self):
+        from questions.ai_grading import _explain_full_marks
+        self.q.explanation = "To award 1 mark, the API should validate any entry from this database: Category 1"
+        r = _explain_full_marks(self.q, {"marks_awarded": 1, "max_marks": 1, "feedback": "Correct!"})
+        self.assertEqual(r["feedback"], "Correct!")

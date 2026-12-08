@@ -224,6 +224,10 @@ def _as_points(text: str) -> str:
         if line[:1] in "•-*":
             items.append(("idea", line[1:].strip()))
             continue
+        if re.match(r"(the other choices|exam tip|other correct answers|majibu mengine sahihi|"
+                    r"what you missed|ulikosa|you got|umepata)\b", line, re.I) and line.rstrip().endswith(":"):
+            items.append(("fixed", line))
+            continue
         if re.match(r"(the other choices|exam tip|other correct answers|majibu mengine sahihi)\b", line, re.I):
             items.append(("fixed", line))
             continue
@@ -714,7 +718,7 @@ class MarkingTimeout(Exception):
 # starts in parallel and the first good answer wins. Only if BOTH fail, or
 # nothing answers within AI_HARD_LIMIT, does the call give up.
 AI_DEADLINE_SHORT = 8       # head start for short replies (verdicts, explanations)
-AI_DEADLINE_LONG = 15       # head start for long ones (worked solutions, essays)
+AI_DEADLINE_LONG = 10       # head start for long ones (worked solutions, essays)
 AI_HARD_LIMIT = 100         # absolute cap, well inside gunicorn's 300s
 
 
@@ -3713,6 +3717,30 @@ def set_prematch_mode(mode: str) -> str:
     return mode
 
 
+def _grade_ai_checked(question, student_answer: str, working_image: str | None = None) -> dict:
+    """Mark a written answer, with a second look at a suspicious zero.
+
+    The marker occasionally gives a real attempt 0 on a multi-mark question
+    (seen on the free Gemini tier: 0/3 for an answer that names a role in the
+    scheme; marking it again gave 2/3). A zero on a substantive answer worth
+    2+ marks is marked once more and the higher of the two stands, so one bad
+    call never costs a learner every mark."""
+    first = _grade_with_ai(question, student_answer, working_image)
+    try:
+        mx = int(first.get("max_marks") or 0)
+        answer = str(student_answer or "").strip()
+        if (first.get("unmarked") or int(first.get("marks_awarded") or 0) > 0 or mx < 2
+                or len(re.sub(r"\W", "", answer)) < 12):
+            return first
+        _log.info(f"Second look at a zero: Q{getattr(question, 'id', '?')}")
+        second = _grade_with_ai(question, student_answer, working_image)
+        if not second.get("unmarked") and int(second.get("marks_awarded") or 0) > 0:
+            return second
+    except Exception as e:
+        _log.warning(f"second look skipped: {e}")
+    return first
+
+
 def _route(
     question,
     student_answer: str,
@@ -3733,10 +3761,10 @@ def _route(
             if pm is not None:
                 if mode == "live":
                     return pm
-                ai = _grade_with_ai(question, student_answer, working_image)  # shadow
+                ai = _grade_ai_checked(question, student_answer, working_image)  # shadow
                 _record_prematch_shadow(question, pm, ai)
                 return ai
-        return _grade_with_ai(question, student_answer, working_image)
+        return _grade_ai_checked(question, student_answer, working_image)
     if qt == "fill_blank":
         return _grade_fill_blank(question, student_answer)
     if qt == "math":
@@ -4035,6 +4063,34 @@ def _add_spelling(feedback: str, student, key, sw=False) -> str:
     return (feedback.rstrip() + "\n" + "\n".join(lines)) if lines else feedback
 
 
+def _explain_full_marks(question, result: dict) -> dict:
+    """A right answer must say why it is right. The marker sometimes returns
+    only "Correct!"; add what it credited, else the teacher's explanation (when
+    it is plain prose - scheme machinery is never shown)."""
+    try:
+        if result.get("unmarked") or question.question_type == "mcq":
+            return result
+        mx = int(result.get("max_marks") or 0)
+        if mx <= 0 or int(result.get("marks_awarded") or 0) < mx or _has_reason(result.get("feedback")):
+            return result
+        sw = _is_kiswahili(question)
+        earned = [str(p).strip() for p in _to_list(result.get("points_earned", [])) if str(p).strip()]
+        expl = str(getattr(question, "explanation", "") or "").strip()
+        if earned:
+            body = ("Umepata: " if sw else "You got: ") + "; ".join(earned[:4])
+        elif expl and not _looks_like_scheme_machinery(expl):
+            body = _clean_explanation_text(expl)
+            if len(body) > 400:
+                body = body[:400].rsplit(". ", 1)[0] + "."
+        else:
+            return result
+        verdict = str(result.get("feedback") or "").strip() or ("Vizuri!" if sw else "Correct!")
+        result["feedback"] = f"{verdict}\n{body}"
+    except Exception as e:
+        _log.warning(f"full-marks reason skipped: {e}")
+    return result
+
+
 def _augment_feedback(question, result: dict) -> dict:
     """Make every result feel premium, not bare:
     - Always surface the ADMIN-written explanation (question.explanation) - the
@@ -4101,6 +4157,7 @@ def _explain_cached(question, cached, student_answer, parts):
                     f"({pr.get('part_label')}) {pr.get('feedback', '')}" for pr in prs)
         elif isinstance(student_answer, str):
             _ensure_lost_marks_reason(cached, question, student_answer, sw)
+            _explain_full_marks(question, cached)
     except Exception as e:
         _log.warning(f"⚠ cached reason skipped: {e}")
     return cached
@@ -4160,6 +4217,8 @@ def grade_answer(
 
     # Always surface the admin explanation + an acknowledgement (premium feel)
     result = _augment_feedback(question, result)
+    if not parts:
+        result = _explain_full_marks(question, result)
     # Spelling is corrected the same way for every question type (parts are
     # corrected one by one in _grade_multipart).
     if not parts and not _is_maths(question):

@@ -29,7 +29,11 @@ export function feedbackParagraphs(text, opts) {
     .split(/\n/)
     .map((s) => s.trim())
     .filter(Boolean)
-    .map((s, i, a) => `<p style="margin:0 0 ${i < a.length - 1 ? 10 : 0}px 0">${renderMathHtml(s)}</p>`)
+    // A heading like "What you missed:" is a heading, not a bullet point.
+    .map((s) => (/^•\s*[^•]{1,40}:$/.test(s) ? s.replace(/^•\s*/, "") : s))
+    .map((s, i, a) => /^[^•]{1,40}:$/.test(s)
+      ? `<p style="margin:0 0 6px 0;font-weight:600">${renderMathHtml(s)}</p>`
+      : `<p style="margin:0 0 ${i < a.length - 1 ? 10 : 0}px 0">${renderMathHtml(s)}</p>`)
     .join("");
 }
 
