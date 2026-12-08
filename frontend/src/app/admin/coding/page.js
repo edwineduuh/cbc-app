@@ -55,7 +55,7 @@ const HELP = {
   web: "checks run in order: exists / text (contains) / count (min, max) / attr / style (prop, not) / value (equals) / class (name) / fill (value) / click. Each needs a msg the student sees.",
   quiz: "questions: {q, code (optional), options, answer = index of the right option (0 = first), explain}. Students need 75% to pass; answers are never sent to their browser.",
   parsons: "lines in the correct order (indent with spaces - it counts). distractors are decoy lines. also = other orders that are just as correct. Checked on the server.",
-  project: "lang python or web. starter = code they begin with (web: {html, css, js}). steps: code steps need task + tests (python) or checks (web); quiz steps need questions. Code carries from step to step. ai: true shows the Build with AI badge. Finishing gives XP, an AI teacher review and a shareable project page.",
+  project: "lang python or web. starter = code they begin with (web: {html, css, js}). steps: code steps need task + tests (python) or checks (web); quiz steps need questions. Code carries from step to step. ai: true shows the Build with a helper badge. Finishing gives XP, a teacher-style review and a shareable project page.",
 };
 
 function Stat({ label, value, tone }) {

@@ -122,7 +122,7 @@ function Editor({ item, onClose, onSaved }) {
                 <div className="flex gap-2">
                   <input value={r.a} onChange={(e) => setRow(i, "a", e.target.value)} placeholder="ANSWER" className="w-32 sm:w-40 shrink-0 rounded-xl px-3 py-2.5 text-sm uppercase font-bold" style={C.field} />
                   <input value={r.c} onChange={(e) => setRow(i, "c", e.target.value)} placeholder="Your clue" className="min-w-0 flex-1 rounded-xl px-3 py-2.5 text-sm" style={C.field} />
-                  <button onClick={() => suggest(i)} disabled={!norm(r.a) || !!busy} title="Suggest clues (AI)" className="p-2 rounded-lg" style={C.field}>{busy === `clue${i}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" style={{ color: "#B48EF5" }} />}</button>
+                  <button onClick={() => suggest(i)} disabled={!norm(r.a) || !!busy} title="Suggest clues" className="p-2 rounded-lg" style={C.field}>{busy === `clue${i}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" style={{ color: "#B48EF5" }} />}</button>
                   <button onClick={() => { setRows(rows.filter((_, j) => j !== i)); setStale(true); }} className="p-2 rounded-lg" style={C.field} aria-label="Remove"><Trash2 className="w-4 h-4" style={{ color: "#F07178" }} /></button>
                 </div>
                 {ideas[i]?.length > 0 && (

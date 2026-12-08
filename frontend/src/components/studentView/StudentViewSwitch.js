@@ -40,9 +40,6 @@ export function GradePicker({ user, onClose }) {
           <X className="w-4 h-4" />
         </button>
         <h2 className="text-lg font-bold">See StadiSpace as a learner</h2>
-        <p className="text-sm text-gray-600 mt-1">
-          You get what a free learner gets. Anything more asks for the same subscription a parent would pay.
-        </p>
         <p className="text-xs font-semibold text-gray-500 mt-4 mb-2">Which grade?</p>
         <div className="grid grid-cols-5 gap-1.5">
           {GRADES.map((g) => (

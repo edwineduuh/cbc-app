@@ -4,7 +4,7 @@ from django.conf.urls.static import static
 from django.db import connection
 from django.http import JsonResponse
 from . import views
-from . import facilitator_views, output_purchases, studio_views
+from . import facilitator_views, learning_areas, output_purchases, studio_views
 from . import paper_upload_views
 from .diagram_views import diagram_file
 from .draft_views import quiz_draft, my_quiz_drafts
@@ -262,6 +262,10 @@ path('facilitator/library/<int:pk>/', facilitator_views.library_item, name='faci
 path('facilitator/library/<int:pk>/buy/', output_purchases.buy, name='facilitator-library-buy'),
 path('facilitator/output-purchases/<int:purchase_id>/', output_purchases.purchase_status, name='facilitator-output-purchase'),
 path('admin/prices/', output_purchases.admin_prices, name='admin-prices'),
+path('admin/learning-areas/', learning_areas.learning_areas, name='admin-learning-areas'),
+path('admin/learning-areas/uploads/', learning_areas.uploads, name='admin-learning-area-uploads'),
+path('admin/learning-areas/<int:pk>/', learning_areas.learning_area, name='admin-learning-area'),
+path('admin/learning-areas/<int:pk>/design/', learning_areas.upload_design, name='admin-learning-area-design'),
 path('facilitator/library/<int:pk>/revise/', facilitator_views.revise_paper, name='facilitator-library-revise'),
 
     # Sample papers: how real papers are set, learned by rules (no AI). Admin only.

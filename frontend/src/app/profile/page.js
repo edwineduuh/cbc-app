@@ -493,7 +493,7 @@ export default function SettingsPage() {
                               "Unlimited quizzes, every learning area",
                               "Instant marking with clear explanations",
                               "Premium revision notes, books and videos",
-                              "AI Tutor and Flash Cards",
+                              "Tutor and Flash Cards",
                               "Progress tracking and parent reports",
                             ].map((f) => (
                               <div key={f} className="flex items-center gap-3">
@@ -526,7 +526,7 @@ export default function SettingsPage() {
                           </div>
                           <p className="text-sm text-gray-500 mb-5 leading-relaxed">
                             Subscribe for unlimited quizzes, the Premium library,
-                            and the AI Tutor and Flash Cards.
+                            and the Tutor and Flash Cards.
                           </p>
                           <Link href="/subscribe">
                             <button

@@ -13,6 +13,10 @@ class Subject(models.Model):
     slug = models.SlugField(max_length=100, unique=True)
     description = models.TextField(blank=True)
     icon = models.CharField(max_length=50, blank=True, help_text="Icon or Emoji")
+    # Grades the admin says this learning area is taught in. A grade with
+    # strands counts anyway; this lets a learning area be offered in a grade
+    # before its design is loaded (e.g. Grade 11 with no design yet).
+    grades = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1089,6 +1093,29 @@ Respond with JSON:
 # ─────────────────────────────────────────────
 #  LESSON PLANS
 # ─────────────────────────────────────────────
+
+class DesignUpload(models.Model):
+    """A KICD curriculum design PDF the admin uploaded for one learning area
+    and grade. Parsed into strands / sub-strands / outcomes in the background;
+    the parsed result is kept so it survives redeploys."""
+    RUNNING, DONE, FAILED = "running", "done", "failed"
+    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="design_uploads")
+    grade = models.IntegerField()
+    filename = models.CharField(max_length=200, blank=True, default="")
+    status = models.CharField(max_length=10, default=RUNNING)
+    parsed = models.JSONField(default=dict, blank=True)
+    strands = models.IntegerField(default=0)
+    substrands = models.IntegerField(default=0)
+    problems = models.JSONField(default=list, blank=True)
+    log = models.TextField(blank=True, default="")
+    uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "design_uploads"
+        ordering = ["-created_at"]
+
 
 class CurriculumLoad(models.Model):
     """Fingerprint of the KICD data last loaded into this database.

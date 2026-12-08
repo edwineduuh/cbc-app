@@ -25,7 +25,7 @@ export default function PrivacyPage() {
         <p><strong>When you use StadiSpace:</strong></p>
         <ul>
           <li>your quiz answers, marks, streaks and progress;</li>
-          <li>questions you ask the StadiSpace Tutor (passed to the AI to answer; we don&apos;t keep the conversation);</li>
+          <li>questions you ask the StadiSpace Tutor (passed to an automated service to answer; we don&apos;t keep the conversation);</li>
           <li>Trivia games, points and badges;</li>
           <li>documents teachers make or upload in the teacher tools;</li>
           <li>basic technical records needed to run the site securely, such as when you last signed in.</li>
@@ -59,7 +59,7 @@ export default function PrivacyPage() {
           <li><strong>SMS:</strong> Africa&apos;s Talking, to text payment confirmations and progress updates to parents.</li>
           <li><strong>Email:</strong> Resend, to deliver emails from us.</li>
           <li>
-            <strong>AI marking and the Tutor:</strong> AI services (such as OpenAI, Anthropic, Google and DeepSeek)
+            <strong>Marking and the Tutor:</strong> automated services (such as OpenAI, Anthropic, Google and DeepSeek)
             receive the question, the marking scheme and the answer text so they can mark it or reply. We do not
             send them your name or contact details.
           </li>

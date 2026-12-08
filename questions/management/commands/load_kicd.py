@@ -181,6 +181,10 @@ class Command(BaseCommand):
                             help="Exit immediately if the curriculum is already "
                                  "loaded. For deploy scripts: the first deploy "
                                  "loads it, later ones cost one COUNT query.")
+        parser.add_argument("--dir", default=None,
+                            help="Read parsed designs from this folder instead of "
+                                 "kicd_parsed/ (an uploaded design). No deploy "
+                                 "fingerprint is recorded and no aliases apply.")
         parser.add_argument("--no-new-subjects", action="store_true",
                             help="Skip designs for learning areas that have no "
                                  "Subject row yet. Use this on production: "
@@ -191,7 +195,8 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         from questions.models import Subject, Topic, Substrand
 
-        files = sorted(p for p in PARSED_DIR.glob("*.json")
+        from_dir = Path(opts["dir"]) if opts.get("dir") else None
+        files = sorted(p for p in (from_dir or PARSED_DIR).glob("*.json")
                        if not p.name.startswith("_"))
         if not files:
             if opts["if_needed"]:
@@ -224,7 +229,8 @@ class Command(BaseCommand):
         tree, rubrics, strand_codes = {}, {}, {}
         for f in files:
             d = json.loads(f.read_text(encoding="utf-8"))
-            d["subject"] = DESIGN_SUBJECT_ALIASES.get(d["subject"], d["subject"])
+            if not from_dir:
+                d["subject"] = DESIGN_SUBJECT_ALIASES.get(d["subject"], d["subject"])
             if opts["only_subject"] and d["subject"] != opts["only_subject"]:
                 continue
             if grades and d["grade"] not in grades:
@@ -386,7 +392,7 @@ class Command(BaseCommand):
         table("CREATED (no close match)", created_rows,
               ["subject/grade", "kind", "name", ""])
 
-        if not dry:
+        if not dry and not from_dir:
             from questions.models import CurriculumLoad
             CurriculumLoad.objects.get_or_create(
                 fingerprint=fingerprint,

@@ -5,7 +5,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Bot, Check, ChevronRight, ExternalLink, Lock, Share2, Sparkles, Trophy } from "lucide-react";
+import { Users, Check, ChevronRight, ExternalLink, Lock, Share2, Sparkles, Trophy } from "lucide-react";
 import PythonPlayer, { Rich } from "./PythonPlayer";
 import WebPlayer from "./WebPlayer";
 import QuizPlayer from "./QuizPlayer";
@@ -91,7 +91,7 @@ export default function ProjectPlayer({ lesson, color, onSubmit, onHint, hints }
         <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full blur-3xl opacity-25" style={{ background: color }} />
         <div className="relative flex flex-wrap items-center gap-2 mb-2">
           <span className="text-[11px] font-bold tracking-widest rounded-full px-2.5 py-1 flex items-center gap-1" style={{ background: "#F5C04422", color: T.gold }}><Trophy className="w-3.5 h-3.5" /> CAPSTONE</span>
-          {p.ai && <span className="text-[11px] font-bold tracking-widest rounded-full px-2.5 py-1 flex items-center gap-1" style={{ background: "#A371F722", color: "#D2A8FF" }}><Bot className="w-3.5 h-3.5" /> BUILD WITH AI</span>}
+          {p.ai && <span className="text-[11px] font-bold tracking-widest rounded-full px-2.5 py-1 flex items-center gap-1" style={{ background: "#A371F722", color: "#D2A8FF" }}><Users className="w-3.5 h-3.5" /> BUILD WITH A HELPER</span>}
           <span className="text-xs ml-auto" style={{ color: T.muted }}>{Math.min(done, steps.length)}/{steps.length} steps</span>
         </div>
         <p className="relative text-sm max-w-3xl" style={{ color: T.text }}>{p.brief}</p>
@@ -164,5 +164,5 @@ export default function ProjectPlayer({ lesson, color, onSubmit, onHint, hints }
 }
 
 function WebPreview({ files }) {
-  return <iframe title="The AI's site" sandbox="allow-scripts" srcDoc={buildPage(files)} className="w-full bg-white" style={{ height: 260, border: 0 }} />;
+  return <iframe title="The helper's site" sandbox="allow-scripts" srcDoc={buildPage(files)} className="w-full bg-white" style={{ height: 260, border: 0 }} />;
 }

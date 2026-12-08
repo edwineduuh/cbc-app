@@ -155,7 +155,7 @@ function QuestionCard({ q, onChange }) {
           <>
             <p className="text-sm">
               <Sparkles className="w-3.5 h-3.5 inline -mt-0.5 mr-1" style={{ color: "#20B8A6" }} />
-              <span style={C.faint}>AI suggests: </span>{mapLabel(q.proposed)}
+              <span style={C.faint}>Suggested: </span>{mapLabel(q.proposed)}
               {q.proposed && <span className="ml-2 text-xs font-semibold" style={{ color: q.confidence >= 0.75 ? "#5EE6C1" : "#F5C76B" }}>{pct(q.confidence)}</span>}
             </p>
             {q.reason && <p className="text-xs mt-1" style={C.faint}>{q.reason}</p>}
@@ -256,7 +256,7 @@ export default function ReviewPage() {
       <Link href="/admin/library" className="inline-flex items-center gap-1.5 text-sm mb-4" style={C.muted}><ArrowLeft className="w-4 h-4" /> Library</Link>
       <h1 className="font-display text-4xl mb-1">{data?.resource?.title || "…"}</h1>
       <p className="text-sm mb-5" style={C.muted}>
-        Questions found in this PDF, each matched to the curriculum by AI. Only questions you approve can be used by the Assessment Generator
+        Questions found in this PDF, each matched to the curriculum automatically. Only questions you approve can be used by the Assessment Generator
         {data?.resource && !data.resource.extraction_eligible && <span style={{ color: "#F5C76B" }}> - and only once this PDF is marked as a generator source</span>}.
       </p>
 

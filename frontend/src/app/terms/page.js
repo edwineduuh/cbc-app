@@ -61,9 +61,9 @@ export default function TermsPage() {
       </section>
 
       <section>
-        <h2>5. Marking and AI</h2>
+        <h2>5. Marking</h2>
         <p>
-          Written answers are marked automatically, partly with artificial intelligence (AI), against a marking
+          Written answers are marked automatically, partly by automated services, against a marking
           scheme. Automatic marking is usually right but can make mistakes. If a mark looks wrong, tell us and
           we will check it. StadiSpace marks are for practice only; they are not official school or KNEC results.
         </p>

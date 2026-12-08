@@ -12,7 +12,7 @@ export function showPaywall(reason) {
 
 const INCLUDED = [
   "Unlimited quizzes, exams and past papers in every learning area",
-  "AI teacher marking with clear explanations",
+  "Teacher-style marking with clear explanations",
   "Premium revision notes, books and videos",
   "StadiSpace Code: every lesson, project and certificate",
   "StadiPlay unlimited: every Sudoku and Crossword level, all Chess and Draughts computer levels, online games with friends, unlimited lesson hearts, Riddles, Trivia and more",

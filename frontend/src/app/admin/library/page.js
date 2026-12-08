@@ -273,7 +273,7 @@ export default function AdminLibraryPage() {
                 </>
               ) : (
                 <Field label={form.has_file ? "Replace PDF" : "PDF file"} hint={form.kind === "pdf"
-                  ? "The original is kept untouched; learners get a copy with the StadiSpace footer. After upload, AI finds the questions and suggests where each fits in the curriculum for you to review."
+                  ? "The original is kept untouched; learners get a copy with the StadiSpace footer. After upload, StadiSpace finds the questions and suggests where each fits in the curriculum for you to review."
                   : "The original is kept untouched; learners get a copy with the StadiSpace footer on every page."}>
                   <input type="file" accept="application/pdf,.pdf" onChange={(e) => setFiles((f) => ({ ...f, file: e.target.files[0] }))} className="text-sm" />
                 </Field>

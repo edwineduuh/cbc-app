@@ -59,7 +59,7 @@ const PLAN_META = {
     savingsVs: null,
     features: [
       "Unlimited quizzes, exams and past papers, every learning area",
-      "AI teacher marking with clear explanations",
+      "Teacher-style marking with clear explanations",
       "Premium revision notes, books and videos",
       "StadiSpace Code: every lesson, project and certificate",
       "StadiPlay: unlimited Sudoku, Crosswords, Chess, Draughts, Riddles, Trivia and more, with hints",

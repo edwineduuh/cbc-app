@@ -289,8 +289,8 @@ function AIDraft({ game, schema, onClose, onDone }) {
     catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
-    <Modal title={`Write ${schema.label} items with AI`} onClose={onClose}>
-      <p className="text-sm mb-4" style={C.muted}>The AI writes new items, skipping any you already have. They arrive as <b>drafts</b>: check them, then publish.</p>
+    <Modal title={`Write ${schema.label} items for me`} onClose={onClose}>
+      <p className="text-sm mb-4" style={C.muted}>StadiSpace writes new items, skipping any you already have. They arrive as <b>drafts</b>: check them, then publish.</p>
       <div className="grid grid-cols-3 gap-3 mb-3">
         <Field label="How many"><input type="number" min={1} max={50} value={f.n} onChange={(e) => setF({ ...f, n: e.target.value })} className={input} style={C.field} /></Field>
         <Field label="From grade"><input type="number" min={1} max={12} value={f.grade_from} onChange={(e) => setF({ ...f, grade_from: e.target.value })} className={input} style={C.field} placeholder="Any" /></Field>
@@ -359,7 +359,7 @@ export function ArcadeContent({ initialGame, lockGame }) {
         <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }} className="rounded-xl px-3 py-2.5 text-sm" style={C.field}>
           <option value="">Live and drafts</option><option value="live">Live only</option><option value="draft">Drafts only</option>
         </select>
-        <button onClick={() => setModal({ kind: "ai" })} disabled={!schema} className={btn} style={{ background: "#B48EF5", color: "#1B0F33" }}><Sparkles className="w-4 h-4" /> Write with AI</button>
+        <button onClick={() => setModal({ kind: "ai" })} disabled={!schema} className={btn} style={{ background: "#B48EF5", color: "#1B0F33" }}><Sparkles className="w-4 h-4" /> Write for me</button>
         <button onClick={() => setModal({ kind: "import" })} disabled={!schema} className={btn} style={C.field}><Upload className="w-4 h-4" /> Import</button>
         <button onClick={() => setModal({ kind: "edit", item: null })} disabled={!schema} className={btn} style={primary}><Plus className="w-4 h-4" /> New item</button>
       </div>
@@ -381,14 +381,14 @@ export function ArcadeContent({ initialGame, lockGame }) {
             <span className="flex-1">{d.total} item{d.total === 1 ? "" : "s"}</span>
             <span className="w-20 hidden sm:block">Grades</span><span className="w-16 hidden sm:block">Served</span><span className="w-20" />
           </div>
-          {d.items.length === 0 && <p className="text-sm px-4 py-8 text-center" style={C.muted}>Nothing here yet. Add items, import a file or let the AI write some.</p>}
+          {d.items.length === 0 && <p className="text-sm px-4 py-8 text-center" style={C.muted}>Nothing here yet. Add items, import a file or have some written for you.</p>}
           {d.items.map((it) => (
             <div key={it.id} className="flex items-center gap-3 px-4 py-3" style={{ borderTop: "1px solid #1F3350" }}>
               <input type="checkbox" checked={sel.includes(it.id)} onChange={() => setSel(sel.includes(it.id) ? sel.filter((x) => x !== it.id) : [...sel, it.id])} aria-label="Select" />
               <div className="flex-1 min-w-0 text-sm">
                 <div className="flex items-center gap-2 mb-0.5">
                   {it.status === "draft" && <span className="rounded px-1.5 text-[10px] font-bold" style={{ background: "#E8B65B", color: "#080F1D" }}>DRAFT</span>}
-                  {it.source === "ai" && <span className="rounded px-1.5 text-[10px] font-bold" style={{ background: "#B48EF5", color: "#1B0F33" }}>AI</span>}
+                  {it.source === "ai" && <span className="rounded px-1.5 text-[10px] font-bold" style={{ background: "#B48EF5", color: "#1B0F33" }}>Drafted</span>}
                   {it.kind && <span className="text-[11px]" style={C.muted}>{it.kind}</span>}
                 </div>
                 <div className="truncate">{preview(game, it.data)}</div>
@@ -415,7 +415,7 @@ export function ArcadeContent({ initialGame, lockGame }) {
       {modal?.kind === "import" && schema && <ImportBox game={game} schema={schema} onClose={() => setModal(null)} onDone={load} />}
       {modal?.kind === "ai" && schema && (
         <AIDraft game={game} schema={schema} onClose={() => setModal(null)}
-          onDone={(n) => { setModal(null); setStatus("draft"); setPage(1); setMsg(`The AI wrote ${n} draft(s). Check them, select the good ones and publish.`); }} />
+          onDone={(n) => { setModal(null); setStatus("draft"); setPage(1); setMsg(`${n} draft(s) written. Check them, select the good ones and publish.`); }} />
       )}
     </div>
   );

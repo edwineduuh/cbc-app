@@ -6,7 +6,7 @@ from .models import Subject, Topic, Substrand, Question, Quiz, Attempt, AIGradin
 
 @admin.register(Subject)
 class SubjectAdmin(admin.ModelAdmin):
-    list_display = ['name', 'slug', 'icon', 'created_at']
+    list_display = ['name', 'slug', 'grades', 'icon', 'created_at']
     prepopulated_fields = {'slug': ('name',)}
     search_fields = ['name']
     ordering = ['name']

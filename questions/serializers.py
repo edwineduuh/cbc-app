@@ -177,7 +177,7 @@ class SubjectSerializer(serializers.ModelSerializer):
 
     class Meta:
         model  = Subject
-        fields = ['id', 'name', 'slug', 'description', 'icon', 'topic_count', 'question_count']
+        fields = ['id', 'name', 'slug', 'description', 'icon', 'grades', 'topic_count', 'question_count']
 
     def get_topic_count(self, obj):
         grade = self.context.get('grade')

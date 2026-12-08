@@ -340,7 +340,14 @@ class SubjectListView(generics.ListAPIView):
             # Only return subjects that have at least one topic
             # with at least one question at this grade
             topics = official_topics(Topic.objects.filter(grade=grade), self.request.user)
-            return Subject.objects.filter(topics__in=topics).distinct()
+            ids = set(Subject.objects.filter(topics__in=topics).values_list("id", flat=True))
+            # ...and any the admin says are taught in this grade, design or not.
+            try:
+                g = int(grade)
+                ids |= {s.id for s in Subject.objects.only("id", "grades") if g in (s.grades or [])}
+            except (TypeError, ValueError):
+                pass
+            return Subject.objects.filter(id__in=ids)
         return Subject.objects.all()
 
     def get_serializer_context(self):

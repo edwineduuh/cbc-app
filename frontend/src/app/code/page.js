@@ -264,7 +264,7 @@ export default function CodeHome() {
                   <Crown className="w-7 h-7 mb-2" color={T.gold} />
                   <p className="font-bold text-lg">Unlock every lesson</p>
                   <p className="text-sm mt-1 mb-4" style={{ color: T.muted }}>
-                    The first {track.free_lessons} lessons of each track are free. Premium opens all {data.tracks.reduce((a, t) => a + t.total, 0)} lessons, the AI coach and certificates.
+                    The first {track.free_lessons} lessons of each track are free. Premium opens all {data.tracks.reduce((a, t) => a + t.total, 0)} lessons, coding hints and certificates.
                   </p>
                   <Link href="/subscribe" className="block text-center rounded-2xl py-3 font-bold" style={{ background: T.gold, color: "#1A1300" }}>Go Premium</Link>
                 </div>

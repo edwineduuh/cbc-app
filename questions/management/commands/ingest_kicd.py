@@ -711,6 +711,31 @@ def validate(sub):
     return None
 
 
+def design_json(p, source_name):
+    """One parsed design as stored in kicd_parsed/: strands nested, the
+    general outcomes once at the top."""
+    strands = {}
+    for sub in p.substrands:
+        entry = strands.setdefault(sub["strand"], {
+            "strand": sub["strand"],
+            "strand_code": sub.get("strand_code", ""),
+            "assessment_rubric": sub.get("assessment_rubric") or [],
+            "substrands": [],
+        })
+        entry["substrands"].append({
+            k: v for k, v in sub.items()
+            if k not in ("grade", "subject", "strand", "strand_code",
+                         "assessment_rubric", "general_outcomes")
+        })
+    return {
+        "source_pdf": source_name,
+        "grade": p.grade,
+        "subject": p.subject,
+        "general_outcomes": p.general_outcomes,
+        "strands": sorted(strands.values(), key=lambda s: (s["strand_code"], s["strand"])),
+    }
+
+
 def parse_file(path, use_ai, log):
     name = path.stem
     m = re.match(r"grade(\d+)-(.+)$", name, re.I)
@@ -904,29 +929,7 @@ class Command(BaseCommand):
             for stale in OUT_DIR.glob(f"{path.stem}-*.json"):
                 stale.unlink()
 
-            strands = {}
-            for sub in p.substrands:
-                entry = strands.setdefault(sub["strand"], {
-                    "strand": sub["strand"],
-                    "strand_code": sub.get("strand_code", ""),
-                    "assessment_rubric": sub.get("assessment_rubric") or [],
-                    "substrands": [],
-                })
-                strands[sub["strand"]] = entry
-                entry["substrands"].append({
-                    k: v for k, v in sub.items()
-                    if k not in ("grade", "subject", "strand", "strand_code",
-                                 "assessment_rubric", "general_outcomes")
-                })
-
-            doc_out = {
-                "source_pdf": path.name,
-                "grade": p.grade,
-                "subject": p.subject,
-                "general_outcomes": p.general_outcomes,
-                "strands": sorted(strands.values(),
-                                  key=lambda s: (s["strand_code"], s["strand"])),
-            }
+            doc_out = design_json(p, path.name)
             (OUT_DIR / f"{path.stem}.json").write_text(
                 json.dumps(doc_out, indent=1, ensure_ascii=False), encoding="utf-8")
 

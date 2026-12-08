@@ -170,7 +170,7 @@ function TableBuilder({ value, onChange }) {
               onChange={(e) => emit({ marking: e.target.value })}
               className="px-2 py-1 border border-gray-300 rounded text-sm"
             >
-              <option value="ai">AI (Recommended)</option>
+              <option value="ai">Automatic (Recommended)</option>
               <option value="case_insensitive">Case Insensitive</option>
               <option value="exact">Exact Match</option>
             </select>

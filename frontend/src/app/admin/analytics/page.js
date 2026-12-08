@@ -144,7 +144,7 @@ export default function AdminAnalyticsPage() {
     { id: "engagement",   label: "Engagement",        icon: Activity },
     { id: "questions",    label: "Question Health",   icon: ShieldCheck },
     { id: "subjects",     label: "By Learning Area",  icon: BookOpen },
-    { id: "insights",     label: "AI Insights",       icon: Lightbulb },
+    { id: "insights",     label: "Insights",       icon: Lightbulb },
   ];
 
   return (
@@ -1328,7 +1328,7 @@ function InsightsTab({ subjects, suggestions, suggestionsLoading, selectedSubjec
             <Zap className="w-6 h-6 text-purple-600" />
           </div>
           <div>
-            <h3 className="font-semibold text-gray-900 text-lg">AI-Powered Insights</h3>
+            <h3 className="font-semibold text-gray-900 text-lg">Insights</h3>
             <p className="text-sm text-gray-600 mt-1">Select a learning area and grade to see which questions students struggle with most.</p>
           </div>
         </div>
@@ -1356,7 +1356,7 @@ function InsightsTab({ subjects, suggestions, suggestionsLoading, selectedSubjec
           <div className="w-16 h-16 bg-purple-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
             <Lightbulb className="w-8 h-8 text-purple-300" />
           </div>
-          <p className="text-gray-500">Select both a learning area and grade above to see AI insights.</p>
+          <p className="text-gray-500">Select both a learning area and grade above to see insights.</p>
         </div>
       ) : suggestionsLoading ? (
         <div className="bg-white rounded-xl border text-center py-12">

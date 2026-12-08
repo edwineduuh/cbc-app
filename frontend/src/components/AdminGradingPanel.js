@@ -112,7 +112,7 @@ export default function AdminGradingPanel() {
     <div className="bg-white rounded-2xl border border-gray-200 p-5 md:p-6 shadow-sm">
       <div className="flex items-center gap-2 mb-5">
         <Activity className="w-5 h-5 text-indigo-600" />
-        <h3 className="text-lg font-bold text-gray-900">AI Grading</h3>
+        <h3 className="text-lg font-bold text-gray-900">Automatic marking</h3>
       </div>
 
       {/* ── Health ── */}
@@ -167,7 +167,7 @@ export default function AdminGradingPanel() {
       <div className="border-t border-gray-100 pt-5 mb-5">
         <h4 className="text-sm font-bold text-gray-900 mb-1">Scheme pre-match</h4>
         <p className="text-xs text-gray-500 mb-3">
-          Skips the AI on “state/list” answers that clearly earn full marks.{" "}
+          Skips the marker on “state/list” answers that clearly earn full marks.{" "}
           <strong>Shadow</strong> compares silently (no change for students);{" "}
           <strong>Live</strong> starts saving.
         </p>
@@ -206,19 +206,19 @@ export default function AdminGradingPanel() {
           if (!health?.prematch_mode || health.prematch_mode === "off")
             return (
               <p className="text-xs text-gray-400">
-                Off - every structured answer goes to the AI.
+                Off - every structured answer goes to the marker.
               </p>
             );
           if (total === 0)
             return (
               <p className="text-xs text-gray-500">
                 No data yet - grade some list-type questions to see how often it
-                agrees with the AI.
+                agrees with the marker.
               </p>
             );
           return (
             <p className="text-xs text-gray-500">
-              Agreed with the AI on <strong>{pct}%</strong> of {total} full-mark
+              Agreed with the marker on <strong>{pct}%</strong> of {total} full-mark
               cases ({a} agree / {d} disagree).
               {health.prematch_mode === "shadow" && pct >= 95 && (
                 <span className="text-emerald-700 font-semibold">
@@ -284,7 +284,7 @@ export default function AdminGradingPanel() {
             <Stat label="Margin / student" value={`KES ${cost.margin_kes}`} good={cost.margin_kes > 0} />
             <p className="col-span-2 md:col-span-4 text-[11px] text-gray-400 mt-1">
               Estimated from a {cost.sample_size}-question sample ·{" "}
-              {cost.ai_graded_questions} AI-graded of {cost.total_questions} questions
+              {cost.ai_graded_questions} marked automatically of {cost.total_questions} questions
               (MCQs are free) · real cost is lower thanks to caching.
             </p>
           </motion.div>

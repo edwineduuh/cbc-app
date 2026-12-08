@@ -445,6 +445,6 @@ def admin_clue(request):
             + ". Short (under 12 words), fair, accurate, never containing the answer. Return {\"clues\": [\"...\", \"...\", \"...\"]}",
             "You are a careful crossword setter for a Kenyan school app. Return JSON only.", max_tokens=400, task="trivia_arcade")
     except Exception:
-        return Response({"error": "The AI isn't answering right now. Try again in a minute."}, status=503)
+        return Response({"error": "Suggestions aren't available right now. Try again in a minute."}, status=503)
     clues = [str(c).strip()[:200] for c in (raw.get("clues") if isinstance(raw, dict) else []) or [] if str(c).strip()]
     return Response({"clues": [c for c in clues if a.lower() not in c.lower().replace(" ", "")][:3]})

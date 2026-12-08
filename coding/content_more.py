@@ -1,7 +1,7 @@
 """Curriculum v2: checkpoint quizzes, put-it-in-order puzzles, fix-the-bug
 lessons, new units (text, dictionaries, errors, styling) and multi-step
-capstone projects - including "Fix the AI's code", where students test, fix,
-explain and extend code an AI assistant wrote.
+capstone projects - including "Fix the buggy code", where students test, fix,
+explain and extend code someone else wrote in a hurry.
 
 content.py weaves these into the original lessons. Every code step carries a
 reference solution; coding/tests.py proves each one passes and that each step
@@ -96,7 +96,7 @@ MONEY_5 = ('balance = 0\ncount = 0\nwhile True:\n    line = input().strip()\n   
            '    if kind == "in":\n        balance += amount\n    else:\n        balance -= amount\n    count += 1\n'
            'print(f"Entries: {count}")\nprint(f"Balance: KES {balance}")')
 
-LIBRARY_AI = '''# Library helper - written by an AI assistant
+LIBRARY_AI = '''# Library helper - written in a hurry by a classmate
 books = {"Kifo Kisimani": 3, "Blossoms of the Savannah": 2, "A Doll's House": 0}
 
 
@@ -397,17 +397,17 @@ PY_TAIL = [
                   hints=["parts = line.split() - then check there are 2 parts.", "try: amount = int(parts[1]) except ValueError:"], solution=MONEY_5)],
             starter="# Pocket money tracker\n",
             stretch="Keep a list of every accepted line and print a mini statement at the end, with the biggest spend highlighted."),
-    project("Capstone: Fix the AI's code", "python",
-            "An AI assistant was asked for a school library program. It wrote it in seconds, and it looks right - but it has bugs. "
-            "Real coders never trust AI code blindly: they test it, fix it, understand it and improve it. That's your job now.",
+    project("Capstone: Fix the buggy code", "python",
+            "A classmate wrote a school library program in a hurry. It looks right - but it has bugs. "
+            "Real coders never trust code blindly, not even their own: they test it, fix it, understand it and improve it. That's your job now.",
             [qstep("Test it first", [
-                Q("Read the AI's code. What does available() return right now?",
+                Q("Read the code. What does available() return right now?",
                   ["All three books", "Only Kifo Kisimani and Blossoms of the Savannah", "Only Kifo Kisimani", "Nothing"], 0,
                   "books[title] >= 0 is true for 0 too - that's bug number one."),
                 Q("What happens if someone borrows A Doll's House (0 copies)?",
                   ["It says it's not available", "Copies become -1 and it says Borrowed", "Python crashes", "Nothing"], 1,
                   "borrow() never checks if there are copies left - bug number two."),
-             ], task="Before changing anything, read the AI's code and predict what it does."),
+             ], task="Before changing anything, read the code and predict what it does."),
              step("Fix available()", "Fix available() so it only lists books with at least one copy left.",
                   tests=[check("assert available() == ['Kifo Kisimani', 'Blossoms of the Savannah']",
                                "available() should only list the two books that have copies")],
@@ -422,10 +422,10 @@ PY_TAIL = [
                   hints=["Inside borrow(), check books[title] == 0 before taking one away."], solution=LIBRARY_3),
              qstep("Explain the bugs", [
                  Q("Why were these bugs easy to miss?", ["The code had syntax errors", "The code ran without crashing, so it looked correct",
-                                                        "AI code is always wrong", "Python hides bugs"], 1,
+                                                        "Other people's code is always wrong", "Python hides bugs"], 1,
                    "Code that runs isn't the same as code that's right. Only testing the edge cases shows it."),
-                 Q("What's the best way to use AI when coding?", ["Copy its code and hand it in", "Never use AI",
-                                                                  "Use it to draft, then test, read and fix the code yourself", "Only use it for comments"], 2),
+                 Q("What's the best way to use code someone else wrote?", ["Copy it and hand it in", "Never use anyone else's code",
+                                                                  "Use it as a start, then test, read and fix it yourself", "Only use it for comments"], 2),
              ]),
              step("Add a feature", "Add give_back(title): it adds one copy back and returns Thanks for returning A Doll's House (with the real title). "
                   "After a return, the book should show up in available() again.",
@@ -465,7 +465,7 @@ TODO_5 = files(TODO_HTML, ".done { text-decoration: line-through; opacity: 0.5; 
                "  list.appendChild(li);\n  input.value = '';\n};\n")
 
 QUIZ_AI_HTML = '<h1>Kenya Quiz</h1>\n<p id="question"></p>\n<div id="choices"></div>\n<p id="score">Score: 0</p>\n'
-QUIZ_AI_JS = """// Quiz site - written by an AI assistant
+QUIZ_AI_JS = """// Quiz site - written in a hurry by a classmate
 const questions = [
   { q: "Capital of Kenya?", choices: ["Mombasa", "Nairobi", "Kisumu"], answer: 1 },
   { q: "Highest mountain in Kenya?", choices: ["Mt Kenya", "Mt Elgon", "Mt Longonot"], answer: 0 },
@@ -660,8 +660,8 @@ BUILD_EXTRA = [
      "hints": ["total += points[input().strip().upper()]", 'print(f"Mean: {total / 5:.1f}")'],
      "solution": 'points = {"A": 12, "B": 9, "C": 6, "D": 3, "E": 1}\ntotal = 0\nfor _ in range(5):\n    total += points[input().strip().upper()]\n'
                  'print(f"Total points: {total}")\nprint(f"Mean: {total / 5:.1f}")'},
-    project("Capstone: Fix the AI's quiz site", "web",
-            "Someone asked an AI for a quiz website. It looks finished - but it scores wrong answers as right and crashes at the end. "
+    project("Capstone: Fix the broken quiz site", "web",
+            "Someone built a quiz website in a rush. It looks finished - but it scores wrong answers as right and crashes at the end. "
             "Test it, fix it, understand it, then make it yours.",
             [qstep("Test it first", [
                 Q("Click the WRONG answer (Mombasa) on question 1. What happens to the score?", ["It stays at 0", "It goes up to 1 anyway",
@@ -669,7 +669,7 @@ BUILD_EXTRA = [
                   "if (i = ...) puts a value in i instead of comparing - and 1 counts as true."),
                 Q("What's wrong with if (i = questions[current].answer)?", ["= stores a value; it should be === to compare", "answer should be text",
                                                                             "score++ is wrong", "Nothing"], 0),
-             ], task="Play the quiz in the preview first, and read the AI's code."),
+             ], task="Play the quiz in the preview first, and read the code."),
              step("Fix the scoring", "Fix the comparison so only the right answer scores a point.",
                   checks=[{"type": "click", "selector": "#choices button:nth-child(1)"},
                           {"type": "text", "selector": "#score", "contains": "Score: 0", "msg": "A wrong answer (Mombasa) should leave the score at 0."},
@@ -684,8 +684,8 @@ BUILD_EXTRA = [
              qstep("Explain the bugs", [
                  Q("Which bug would a quick look most likely miss?", ["= instead of ===", "A missing <h1>", "The page title", "The button colour"], 0,
                    "One character - and the code still runs."),
-                 Q("Before you hand in AI-written code, you should...", ["Run it once", "Test the tricky cases, read every line and be able to explain it",
-                                                                         "Add more comments", "Ask another AI if it's fine"], 1),
+                 Q("Before you hand in code you didn't write yourself, you should...", ["Run it once", "Test the tricky cases, read every line and be able to explain it",
+                                                                         "Add more comments", "Ask a friend if it looks fine"], 1),
              ]),
              step("Make it yours", "Add a third question of your own, and make the finish line use the real number of questions (not a fixed 2).",
                   checks=[{"type": "click", "selector": "#choices button"}, {"type": "click", "selector": "#choices button"},
@@ -733,7 +733,7 @@ BUILD_ORDER = [
     "A button that talks", "Click counter", "Order it: show and hide", "Build a calculator", "JavaScript checkpoint",
     "Capstone: Homework planner",
     "Quiz app", "Text adventure", "Mean grade calculator",
-    "Capstone: Fix the AI's quiz site",
+    "Capstone: Fix the broken quiz site",
     "Your portfolio",
 ]
 BUILD_UNITS = {"Make it stylish": "Styling"}

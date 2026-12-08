@@ -121,7 +121,7 @@ export function LockedLesson({ lesson }) {
       <h1 className="text-2xl font-bold mb-2">{lesson?.title || "Premium lesson"}</h1>
       <p className="mb-6" style={{ color: T.muted }}>
         The first {lesson?.track?.free_lessons ?? 5} lessons of {lesson?.track?.title || "each track"} are free. Premium unlocks every lesson,
-        AI coding hints and your certificate - plus everything else on StadiSpace.
+        coding hints and your certificate - plus everything else on StadiSpace.
       </p>
       <Link href="/subscribe" className="block rounded-2xl py-4 text-lg font-bold mb-3" style={{ background: T.gold, color: "#1A1300" }}>
         <Crown className="inline w-5 h-5 -mt-1" /> Go Premium

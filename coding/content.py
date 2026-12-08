@@ -359,10 +359,10 @@ TRACKS = [
      "description": "Drag-free code blocks: sequences, loops and smart decisions, one maze at a time."},
     {"key": "python", "title": "Python", "emoji": "🐍", "color": "#2563EB", "grade_min": 7, "grade_max": 9, "order": 2,
      "tagline": "Real Python, right in your browser.",
-     "description": "The language used at Google and NASA. Variables, decisions, loops, lists, functions, text, dictionaries and errors - with four capstone projects, ending with fixing an AI's code."},
+     "description": "The language used at Google and NASA. Variables, decisions, loops, lists, functions, text, dictionaries and errors - with four capstone projects, ending with fixing someone else's buggy code."},
     {"key": "build", "title": "Build It", "emoji": "🚀", "color": "#7C3AED", "grade_min": 10, "grade_max": 12, "order": 3,
      "tagline": "Ship real projects. Earn a certificate.",
-     "description": "HTML, CSS, JavaScript and Python apps. Four capstones: a shop for a real client, a homework planner, fixing an AI-built site, and your own portfolio."},
+     "description": "HTML, CSS, JavaScript and Python apps. Four capstones: a shop for a real client, a homework planner, fixing a broken site, and your own portfolio."},
 ]
 
 
@@ -392,10 +392,21 @@ def seed(Track, Lesson):
             Lesson.objects.create(track=track, order=i, xp=xp_for(l["kind"]), **l)
 
 
+# Lessons renamed since they were first loaded: old title -> new title, so the
+# rename keeps the lesson (and everyone's progress on it).
+RENAMED = {
+    "Capstone: Fix the AI's code": "Capstone: Fix the buggy code",
+    "Capstone: Fix the AI's quiz site": "Capstone: Fix the broken quiz site",
+}
+
+
 def sync(Track, Lesson):
     """Bring an existing database up to this curriculum. Lessons are matched by
     title, so ids - and everyone's progress - are kept; new ones are added in
     place; lessons an admin added that aren't in the curriculum move to the end."""
+    for old, new in RENAMED.items():
+        if not Lesson.objects.filter(title=new).exists():
+            Lesson.objects.filter(title=old).update(title=new)
     for t in TRACKS:
         track, _ = Track.objects.get_or_create(key=t["key"], defaults=t)
         Track.objects.filter(pk=track.pk).update(description=t["description"])

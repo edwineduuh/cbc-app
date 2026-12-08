@@ -202,7 +202,7 @@ export default function BulkUploadPage() {
               </button>
               <div>
                 <h1 className="text-xl font-bold text-gray-900">Bulk Upload</h1>
-                <p className="text-sm text-gray-500">Upload exams &mdash; AI extracts questions automatically</p>
+                <p className="text-sm text-gray-500">Upload exams &mdash; questions are extracted automatically</p>
               </div>
             </div>
           </div>
@@ -219,7 +219,7 @@ export default function BulkUploadPage() {
               <div>
                 <h3 className="font-semibold text-gray-900">How It Works</h3>
                 <p className="text-sm text-gray-600 mt-1">
-                  Upload a PDF, Word document, or image of an exam paper. Our AI will automatically extract each question,
+                  Upload a PDF, Word document, or image of an exam paper. StadiSpace will automatically extract each question,
                   detect question types (MCQ, structured, math), extract embedded images, and create them in your question bank.
                 </p>
               </div>
@@ -283,7 +283,7 @@ export default function BulkUploadPage() {
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-3.5 text-sm font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm"
             >
               {uploading ? (
-                <><Loader2 className="w-5 h-5 animate-spin" />Extracting questions with AI...</>
+                <><Loader2 className="w-5 h-5 animate-spin" />Extracting questions...</>
               ) : (
                 <><Upload className="w-5 h-5" />Upload &amp; Extract Questions</>
               )}
@@ -304,7 +304,7 @@ export default function BulkUploadPage() {
               </div>
               <div className="space-y-2">
                 <StepIndicator step="Extracting text &amp; images from file" status="active" />
-                <StepIndicator step="AI analyzing and parsing questions" status="pending" />
+                <StepIndicator step="Reading and sorting the questions" status="pending" />
                 <StepIndicator step="Creating questions in database" status="pending" />
               </div>
             </div>
@@ -418,15 +418,15 @@ export default function BulkUploadPage() {
               <AlertCircle className="w-5 h-5 text-blue-500" />Supported Formats &amp; Tips
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormatCard icon={<File className="w-5 h-5 text-red-500" />} title="PDF Files" desc="Regular or scanned PDFs. Scanned docs use AI vision for text extraction." />
+              <FormatCard icon={<File className="w-5 h-5 text-red-500" />} title="PDF Files" desc="Regular or scanned PDFs. Scanned pages are read from the image." />
               <FormatCard icon={<FileText className="w-5 h-5 text-blue-500" />} title="Word Documents" desc=".doc and .docx files. Images embedded in the document are auto-extracted." />
-              <FormatCard icon={<FileImage className="w-5 h-5 text-purple-500" />} title="Images" desc="PNG, JPG, JPEG photos of exam papers. AI reads text directly from image." />
+              <FormatCard icon={<FileImage className="w-5 h-5 text-purple-500" />} title="Images" desc="PNG, JPG, JPEG photos of exam papers. The text is read straight from the image." />
               <FormatCard icon={<FileText className="w-5 h-5 text-gray-500" />} title="Text Files" desc="Plain .txt files with questions. Best for already-typed content." />
             </div>
             <div className="mt-4 p-3 bg-amber-50 rounded-lg border border-amber-200">
               <p className="text-sm text-amber-800">
                 <span className="font-semibold">Pro tip:</span> For best results, use clear, well-formatted exam papers. 
-                The AI auto-detects MCQs (A/B/C/D), structured questions, math equations (LaTeX), and embedded diagrams.
+                StadiSpace auto-detects MCQs (A/B/C/D), structured questions, math equations (LaTeX), and embedded diagrams.
               </p>
             </div>
           </div>

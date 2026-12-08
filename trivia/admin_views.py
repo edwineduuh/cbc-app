@@ -679,7 +679,7 @@ def arcade_items_draft(request):
     except ContentError as e:
         return Response({"error": str(e)}, status=400)
     except Exception:                                    # the AI was busy or returned junk
-        return Response({"error": "The AI couldn't write items just now. Try again in a minute."}, status=503)
+        return Response({"error": "Couldn't write items just now. Try again in a minute."}, status=503)
     return Response({"created": len(made), "items": [item_json(i) for i in made]})
 
 

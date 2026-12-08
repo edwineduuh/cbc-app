@@ -100,7 +100,7 @@ const structuredData = {
   logo: `${BASE_URL}/icon.png`,
   image: `${BASE_URL}/opengraph-image.png`,
   description:
-    "StadiSpace is a Kenyan online learning platform for CBE (Competency Based Education) students in Grades 4-10. It offers interactive quizzes with instant marking of MCQ and structured questions, an AI-free hand-crafted question bank, and detailed progress tracking. It is a Kenya-based education service and is not affiliated with any other organisation of the same name.",
+    "StadiSpace is a Kenyan online learning platform for CBE (Competency Based Education) students in Grades 4-10. It offers interactive quizzes with instant marking of MCQ and structured questions, a hand-crafted question bank, and detailed progress tracking. It is a Kenya-based education service and is not affiliated with any other organisation of the same name.",
   address: {
     "@type": "PostalAddress",
     addressCountry: "KE",

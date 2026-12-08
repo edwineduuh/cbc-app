@@ -1420,7 +1420,7 @@ export default function LandingPage() {
                 >
                   {[
                     "Unlimited quizzes, exams and past papers",
-                    "AI teacher marking and feedback",
+                    "Teacher-style marking and feedback",
                     "StadiSpace Code: every lesson and project",
                     "StadiPlay: unlimited games, puzzles and hints",
                     "Progress tracking and parent reports",

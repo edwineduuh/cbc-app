@@ -135,9 +135,9 @@ export default function AdminPapersPage() {
       <div className="mb-6">
         <h1 className="font-display text-4xl mb-1">Sample papers</h1>
         <p className="text-sm" style={C.muted}>
-          Upload past papers and notes. Together with the KICD designs and the question bank they are what every AI feature
+          Upload past papers and notes. Together with the KICD designs and the question bank they are what every feature
           learns from: the tutor, flash cards, hints, marking feedback, quizzes and teacher tools. Papers also teach how papers at each grade are set.
-          Reading the files uses rules only, with no AI and no cost. Students never see the files, only what is taught from them.
+          Reading the files uses rules only, at no cost. Students never see the files, only what is taught from them.
         </p>
       </div>
 
@@ -333,13 +333,13 @@ function Coverage({ coverage }) {
           ))}
         </tbody>
       </table>
-      <p className="text-xs px-4 py-3" style={{ color: "#7F93AB" }}>Papers · notes learned per grade and learning area, and how many passages and past questions are in the knowledge bank. Hover a cell for details. Retired files are not counted. An empty cell means the AI features have only the KICD design and the question bank to go on there.</p>
+      <p className="text-xs px-4 py-3" style={{ color: "#7F93AB" }}>Papers · notes learned per grade and learning area, and how many passages and past questions are in the knowledge bank. Hover a cell for details. Retired files are not counted. An empty cell means the features have only the KICD design and the question bank to go on there.</p>
     </div>
   );
 }
 
 const SCHEME_LABEL = {
-  official: "Scheme: official", checked: "Scheme: teacher-checked", draft: "Scheme: AI draft", none: "No marking scheme",
+  official: "Scheme: official", checked: "Scheme: teacher-checked", draft: "Scheme: draft", none: "No marking scheme",
 };
 const SCHEME_STYLE = {
   official: { color: "#5EE6C1", background: "rgba(32,184,166,0.12)" },
@@ -506,7 +506,7 @@ function ReviewQueue({ onChange }) {
               )}
               {c.qtype !== "mcq" && (
                 <Field label="Answer / marking scheme"
-                  hint={c.scheme_status === "draft" ? "AI draft from the KICD design and your notes. Read and correct it before approving; it then counts as teacher-checked." : ""}>
+                  hint={c.scheme_status === "draft" ? "Draft from the KICD design and your notes. Read and correct it before approving; it then counts as teacher-checked." : ""}>
                   <textarea value={e.correct_answer ?? c.scheme} onChange={(ev) => edit(c.id, "correct_answer", ev.target.value)}
                     rows={3} className={input} style={C.field} placeholder="No scheme found in the paper. Type the expected answer, or draft one." />
                 </Field>

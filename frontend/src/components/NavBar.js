@@ -24,7 +24,7 @@ import { GradePicker } from "@/components/studentView/StudentViewSwitch";
 import {
   Home, BookOpen, BarChart3, Settings, LogOut, Sparkles, Heart,
   GraduationCap, Layers, Video, Menu, X, ClipboardCheck, Library,
-  CalendarDays, FileText, NotebookPen, LayoutDashboard, Eye, ArrowLeftRight, Tag,
+  CalendarDays, FileText, NotebookPen, LayoutDashboard, Eye, ArrowLeftRight, Tag, Shapes,
   FileQuestion, ListChecks, ScrollText, BookText, Network, Upload,
   Quote, PanelLeftClose, PanelLeftOpen, UserCircle,
   UserCog, PlayCircle, Gamepad2, Files, Code2, LayoutGrid, CreditCard, ChevronUp, Mail,
@@ -108,6 +108,7 @@ const NAV = {
         { href: "/admin/coding", label: "Coding", icon: Code2 },
       ]},
       { title: "Platform", items: [
+        { href: "/admin/learning-areas", label: "Learning areas", icon: Shapes },
         { href: "/admin/topics", label: "Curriculum", icon: Network },
         { href: "/admin/motivational", label: "Motivational", icon: Quote },
       ]},
