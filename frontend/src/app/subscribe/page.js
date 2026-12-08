@@ -55,10 +55,14 @@ const PLAN_META = {
     color: "teal",
     badge: "MOST POPULAR",
     popular: true,
-    savingsVs: "weekly",
+    savingsVs: null,
     features: [
-      "Everything in Weekly",
-      "A full month of practice",
+      "Unlimited quizzes, exams and past papers, every learning area",
+      "AI teacher marking with clear explanations",
+      "Premium revision notes, books and videos",
+      "StadiSpace Code: every lesson, project and certificate",
+      "StadiPlay: unlimited Sudoku, Crosswords, Chess, Draughts, Riddles, Trivia and more, with hints",
+      "Progress tracking and parent reports",
     ],
   },
   termly: {
@@ -70,20 +74,20 @@ const PLAN_META = {
     popular: false,
     savingsVs: "monthly",
     features: [
-      "Everything in Weekly",
+      "Everything in Monthly",
       "Covers a whole school term",
     ],
   },
 };
 
-const PLAN_ORDER = ["weekly", "monthly", "termly"];
+const PLAN_ORDER = ["monthly", "termly"];
 
 // Display-only fallback if /api/plans/ is briefly unreachable - the charge always
 // uses the DB value (via plan_id), so these never affect what a user is billed.
 const FALLBACK = {
   weekly: { id: 2, price_kes: 349, duration_days: 7 },
-  monthly: { id: 3, price_kes: 999, duration_days: 30 },
-  termly: { id: 1, price_kes: 2199, duration_days: 90 },
+  monthly: { id: 3, price_kes: 750, duration_days: 30 },
+  termly: { id: 1, price_kes: 1850, duration_days: 90 },
 };
 
 // Merge live API plans (id/price/duration) with the cosmetic meta, computing

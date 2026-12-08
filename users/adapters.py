@@ -120,6 +120,8 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
 
     def save_user(self, request, sociallogin, form=None):
         user = super().save_user(request, sociallogin, form)
+        from users.signals import start_trial
+        start_trial(user)
         # Belt and braces: never let a social sign-up end up privileged.
         if user.role not in SIGNUP_ROLES:
             user.role = User.ROLE_STUDENT

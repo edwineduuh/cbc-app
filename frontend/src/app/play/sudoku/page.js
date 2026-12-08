@@ -9,6 +9,7 @@ import { INK } from "@/components/board/pieces";
 import { CW } from "@/components/crossword/CrosswordPlayer";
 import PuzzleCard, { LevelTabs, MiniGrid } from "@/components/crossword/PuzzleCard";
 import SudokuPlayer from "@/components/sudoku/SudokuPlayer";
+import { showPaywall } from "@/components/ui/Paywall";
 
 const LEVELS = [["easy", "Easy", "#5CCB8A"], ["medium", "Medium", "#F2C14E"], ["hard", "Hard", "#FF8A5B"], ["expert", "Expert", "#B794F6"]];
 const ABOUT = {
@@ -28,6 +29,8 @@ export default function SudokuPage() {
 
   const list = d?.levels?.[level] || [];
   const [, name, color] = LEVELS.find((l) => l[0] === level);
+  const paid = d && !d.premium && !(d.free_levels || []).includes(level);
+  const openCard = (pid) => (paid ? showPaywall(`${name} sudoku is part of the full package.`) : setOpen(pid));
   const resume = list.find((p) => p.started && !p.solved) || list.find((p) => !p.solved);
   return (
     <div className="min-h-screen text-white" style={{ background: CW.bg }}>
@@ -44,15 +47,15 @@ export default function SudokuPage() {
           counts={(k) => { const it = d?.levels?.[k] || []; return [it.filter((p) => p.solved).length, it.length]; }} />
         <div className="flex items-center gap-3 mb-4">
           <p className="flex-1 text-sm font-semibold opacity-70">{ABOUT[level]} <span className="opacity-80">+{d?.solve_xp?.[level] ?? ""} XP each.</span></p>
-          {resume && <button onClick={() => setOpen(resume.id)} className="rounded-xl px-4 py-2 font-black text-sm shrink-0" style={{ background: color, color: INK }}>
-            {resume.started ? "Continue" : "Play"} #{resume.number}</button>}
+          {resume && <button onClick={() => openCard(resume.id)} className="rounded-xl px-4 py-2 font-black text-sm shrink-0" style={{ background: color, color: INK }}>
+            {paid ? "Full package" : `${resume.started ? "Continue" : "Play"} #${resume.number}`}</button>}
         </div>
         {err && <p className="font-bold" style={{ color: "#FFB4B4" }}>{err}</p>}
         {!d && !err && <Loader2 className="w-7 h-7 animate-spin mx-auto mt-10" />}
         <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2.5 sm:gap-3 pb-10">
           {list.map((p, i) => (
             <PuzzleCard key={p.id} i={i} number={p.number} title={p.solved ? "Solved" : p.started ? "Started" : "New"}
-              done={p.filled} total={p.open} solved={p.solved} color={color} onClick={() => setOpen(p.id)}>
+              done={p.filled} total={p.open} solved={p.solved} color={color} onClick={() => openCard(p.id)}>
               <MiniGrid w={9} h={9} cell={(k) => ({ background: p.givens[k] !== "0" ? "#E9DDBF" : p.solved ? color : "rgba(233,221,191,0.18)" })} />
             </PuzzleCard>
           ))}

@@ -6,6 +6,8 @@ import { ThemeProvider } from "@/contexts/ThemeContext";
 import ThemeWrapper from "@/components/ThemeWrapper";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import Navbar from "@/components/NavBar";
+import PaywallHost from "@/components/ui/Paywall";
+import VersionWatch from "@/components/ui/VersionWatch";
 
 const BASE_URL = "https://stadispace.co.ke";
 
@@ -188,10 +190,12 @@ export default function RootLayout({ children }) {
             <AuthProvider>
               <Navbar />
               {children}
+              <PaywallHost />
             </AuthProvider>
           </ThemeWrapper>
         </ThemeProvider>
         <WhatsAppButton />
+        <VersionWatch />
       </body>
     </html>
   );

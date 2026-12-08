@@ -1,4 +1,5 @@
 from base64 import b64decode
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -58,16 +59,50 @@ class SudokuRules(TestCase):
         self.assertTrue(r.json()["wrong"])
         self.assertEqual(r.json()["cell"], i)
 
-    def test_hint_costs_xp(self):
-        p = Sudoku.objects.filter(level="hard").first()
-        self.c.get("/api/trivia/sudoku/")
-        TriviaProfile.objects.filter(user=self.u).update(xp=7)
-        r = self.c.post(f"/api/trivia/sudoku/{p.id}/hint/", {"grid": p.givens}, format="json")
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["xp"], 2)
-        r = self.c.post(f"/api/trivia/sudoku/{p.id}/hint/", {"grid": p.givens}, format="json")
-        self.assertEqual(r.status_code, 402)
-        self.assertEqual(SudokuProgress.objects.get(user=self.u, puzzle=p).hints, 1)
+    def test_hint_rules_free_and_premium(self):
+        from django.core.cache import cache
+        cache.clear()
+        easy = Sudoku.objects.filter(level="easy").first()
+        hard = Sudoku.objects.filter(level="hard").first()
+        # free: hard is behind the paywall, one free hint a day
+        r = self.c.get(f"/api/trivia/sudoku/{hard.id}/")
+        self.assertEqual(r.status_code, 403)
+        self.assertTrue(r.json()["paywall"])
+        TriviaProfile.objects.filter(user=self.u).update(xp=0)
+        self.assertEqual(self.c.post(f"/api/trivia/sudoku/{easy.id}/hint/", {"grid": easy.givens}, format="json").status_code, 200)
+        r = self.c.post(f"/api/trivia/sudoku/{easy.id}/hint/", {"grid": easy.givens}, format="json")
+        self.assertEqual(r.status_code, 403)
+        self.assertTrue(r.json()["paywall"])
+        # premium: 15 XP each, 3 per puzzle
+        with patch("library.entitlements.has_student_premium", return_value=True):
+            self.assertEqual(self.c.get(f"/api/trivia/sudoku/{hard.id}/").status_code, 200)
+            TriviaProfile.objects.filter(user=self.u).update(xp=100)
+            for k in range(3):
+                r = self.c.post(f"/api/trivia/sudoku/{hard.id}/hint/", {"grid": hard.givens}, format="json")
+                self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()["xp"], 100 - 3 * sd.HINT_XP)
+            self.assertEqual(self.c.post(f"/api/trivia/sudoku/{hard.id}/hint/", {"grid": hard.givens}, format="json").status_code, 400)
+
+    def test_three_mistakes_game_over_revive_restart(self):
+        p = Sudoku.objects.filter(level="easy").first()
+        url = f"/api/trivia/sudoku/{p.id}"
+        r = self.c.post(f"{url}/save/", {"grid": p.solution, "mistakes": 3}, format="json").json()
+        self.assertTrue(r["game_over"])
+        self.assertFalse(r["solved"])
+        self.c.get("/api/trivia/sudoku/")                     # makes the XP profile
+        TriviaProfile.objects.filter(user=self.u).update(xp=50)
+        r = self.c.post(f"{url}/revive/", format="json")
+        self.assertEqual(r.json()["mistakes"], 2)
+        self.assertEqual(r.json()["xp"], 50 - sd.REVIVE_XP)
+        self.assertEqual(self.c.post(f"{url}/revive/", format="json").status_code, 400)   # nothing to continue yet
+        r = self.c.post(f"{url}/save/", {"grid": p.solution, "mistakes": 2}, format="json").json()
+        self.assertTrue(r["solved"])
+        # a fresh attempt on another puzzle: restart clears it
+        q = Sudoku.objects.filter(level="easy")[1]
+        self.c.post(f"/api/trivia/sudoku/{q.id}/save/", {"grid": q.givens, "mistakes": 3}, format="json")
+        self.c.post(f"/api/trivia/sudoku/{q.id}/restart/", format="json")
+        prog = SudokuProgress.objects.get(user=self.u, puzzle=q)
+        self.assertEqual((prog.mistakes, prog.grid, prog.revived), (0, "", False))
 
     def test_save_and_solve_pays_once(self):
         p = Sudoku.objects.filter(level="medium").first()

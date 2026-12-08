@@ -138,6 +138,8 @@ class RegisterSerializer(serializers.ModelSerializer):
             # need approval only if FACILITATOR_REQUIRES_APPROVAL is on).
             status=User.STATUS_PENDING,
         )
+        from users.signals import start_trial
+        start_trial(user)
 
         return user
     

@@ -1,4 +1,5 @@
 "use client";
+import { showPaywall } from "@/components/ui/Paywall";
 
 import { motion } from "framer-motion";
 import { fetchWithAuth } from "@/lib/api";
@@ -17,6 +18,7 @@ export async function triviaApi(path, { method = "GET", body } = {}) {
     const e = new Error(d.error || d.detail || "Something went wrong. Please try again.");
     e.status = r.status;
     e.data = d;
+    if (d.paywall) showPaywall(d.error);
     throw e;
   }
   return d;

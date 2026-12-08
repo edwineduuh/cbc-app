@@ -266,18 +266,21 @@ export function Section({ title, note, children }) {
 /** A winding lesson path: done lessons are ticked, the next one pulses. */
 function LessonPath({ lessons, done, onLesson, accent }) {
   const next = lessons.findIndex((l) => !done.includes(l.key));
+  // Lessons open in order: pass one to open the next.
+  const isOpen = (i) => done.includes(lessons[i].key) || i === next;
   return (
     <div className="grid grid-cols-5 gap-y-4 gap-x-2 justify-items-center">
       {lessons.map((l, i) => {
         const isDone = done.includes(l.key), isNext = i === next;
         return (
-          <motion.button key={l.key} onClick={() => onLesson(i)} whileTap={{ scale: 0.92 }} whileHover={{ y: -3 }}
+          <motion.button key={l.key} onClick={() => isOpen(i) && onLesson(i)} disabled={!isOpen(i)} whileTap={isOpen(i) ? { scale: 0.92 } : undefined} whileHover={isOpen(i) ? { y: -3 } : undefined}
+            aria-label={isOpen(i) ? l.title : `${l.title} (locked: finish lesson ${next + 1} first)`}
             initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
             className="flex flex-col items-center gap-1.5 w-full" style={{ marginTop: i % 2 ? 18 : 0 }}>
             <span className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center font-black text-lg"
               style={{ background: isDone ? accent : isNext ? "#FFC23D" : "rgba(255,255,255,0.12)", color: isDone || isNext ? INK : "#fff", border: `3px solid ${isDone || isNext ? INK : "rgba(255,255,255,0.2)"}`, boxShadow: isDone || isNext ? `0 4px 0 ${INK}` : "none" }}>
               {isNext && <motion.span className="absolute -inset-2 rounded-full" style={{ border: "3px solid #FFC23D" }} animate={{ scale: [1, 1.18, 1], opacity: [1, 0, 1] }} transition={{ duration: 1.6, repeat: Infinity }} />}
-              {isDone ? <Check className="w-7 h-7" strokeWidth={3.5} /> : i + 1}
+              {isDone ? <Check className="w-7 h-7" strokeWidth={3.5} /> : isOpen(i) ? i + 1 : <Lock className="w-5 h-5 opacity-60" />}
             </span>
             <span className="text-[11px] sm:text-xs font-bold text-center leading-tight opacity-90">{l.title}</span>
           </motion.button>
@@ -319,7 +322,9 @@ export function Menu({ name, hero, accent, stats, lessons, onLesson, onLevel, on
 
       {extra}
 
-      <Section title="Learn" note={`${done.length} of ${lessons.length} done · +10 XP each`}>
+      <Section title="Learn" note={stats?.hearts && !stats.hearts.unlimited
+        ? `${done.length} of ${lessons.length} done · ${"♥".repeat(stats.hearts.hearts)}${"♡".repeat(Math.max(0, stats.hearts.max - stats.hearts.hearts))} hearts`
+        : `${done.length} of ${lessons.length} done · +10 XP each`}>
         <LessonPath lessons={lessons} done={done} onLesson={onLesson} accent={accent} />
       </Section>
 
@@ -328,13 +333,16 @@ export function Menu({ name, hero, accent, stats, lessons, onLesson, onLevel, on
       <Section title="Beat the computer" note="Win a level to open the next">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {LEVEL_NAMES.map((n, i) => {
-            const lv = i + 1, open = lv <= unlocked, beaten = lv <= (stats?.level_beaten || 0);
+            const lv = i + 1, beaten = lv <= (stats?.level_beaten || 0);
+            const paid = stats && !stats.premium && lv > (stats.free_levels || 2);
+            const open = lv <= unlocked || paid;
             return (
               <motion.button key={n} whileTap={open ? { scale: 0.95, y: 3 } : undefined} whileHover={open ? { y: -3 } : undefined} disabled={!open} onClick={() => onLevel(lv)}
                 className="rounded-2xl p-4 text-left relative" style={open ? { background: "#FFF8EC", color: INK, border: `3px solid ${INK}`, boxShadow: `0 5px 0 ${INK}` } : { background: "rgba(255,255,255,0.06)", border: "2px dashed rgba(255,255,255,0.2)", color: "rgba(255,255,255,0.55)" }}>
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black tracking-wider">LEVEL {lv}</span>
-                  {!open ? <Lock className="w-4 h-4" /> : beaten ? <Check className="w-5 h-5" strokeWidth={3.5} color="#2F9E6B" /> : null}
+                  {paid ? <span className="text-[10px] font-black rounded px-1.5 py-0.5" style={{ background: "#FFC23D", color: INK }}>FULL PACKAGE</span>
+                    : !open ? <Lock className="w-4 h-4" /> : beaten ? <Check className="w-5 h-5" strokeWidth={3.5} color="#2F9E6B" /> : null}
                 </div>
                 <p className="text-xl font-black mt-1">{n}</p>
                 <div className="flex gap-1 mt-2">{[1, 2, 3, 4].map((b) => <span key={b} className="h-2 flex-1 rounded-full" style={{ background: b <= lv ? (open ? "#FF6B57" : "rgba(255,255,255,0.3)") : open ? "#E5DCCB" : "rgba(255,255,255,0.1)" }} />)}</div>

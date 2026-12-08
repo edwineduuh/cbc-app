@@ -1,10 +1,12 @@
 /* Draughts on an 8x8 board (pure rules, no React - the server runs the same
    rules in trivia/draughts_rules.py). Two documented rule sets:
 
-   street  - Russian draughts (draughts-64): men move forwards but capture
-             forwards AND backwards; kings fly (any distance); a man that reaches
-             the far row during a capture is crowned and keeps capturing as a
-             king; light moves first.
+   street  - East African draughts ("drafti", as played in Kenya and Tanzania):
+             men move AND capture forwards only; kings fly (any distance, all
+             four diagonals); a man that reaches the far row during a capture
+             stops there and is a king from the next turn; men can capture
+             kings; light moves first. (Russian draughts differs: men capture
+             backwards and a man crowned mid-capture keeps going. Not used.)
    classic - English draughts: men capture forwards only; kings move and capture
              one square at a time; reaching the far row ends the move; dark
              moves first.
@@ -14,17 +16,18 @@
    jumped pieces stay on the board until the move ends, so no piece can be
    jumped twice. A flying king that captures must land where it can keep
    capturing, if such a square exists. You lose when you can't move.
-   Draws: the same position three times (same side to move); street - 15
-   moves each with only kings moving and no capture, or 3+ kings failing to
-   catch a lone king within 15 moves; classic - 40 moves each with no capture
+   Draws: the same position three times (same side to move); street - kings
+   only, one against one or two against two; 3+ kings failing to catch a lone
+   king within 12 moves; and, so a game can't go on forever, 15 moves each
+   with only kings moving and no capture; classic - 40 moves each with no capture
    and no man moved.
    Board: 64 cells, index = row * 8 + col, row 0 at the top. White starts at
    the bottom and moves up. */
 export const RULES = {
-  street: { key: "street", name: "Street rules", flying: true, menBack: true, midCrown: true, first: "w",
-    note: "Men capture backwards too, kings fly, and a man crowned mid-jump keeps jumping." },
+  street: { key: "street", name: "Street rules", flying: true, menBack: false, midCrown: false, first: "w",
+    note: "Kenyan street draughts (drafti). Men move and capture forwards only. Kings fly any distance. Light moves first." },
   classic: { key: "classic", name: "Classic rules", flying: false, menBack: false, midCrown: false, first: "b",
-    note: "English draughts: men capture forwards only, kings step one square, dark moves first." },
+    note: "English checkers. Men move and capture forwards only. Kings move one square at a time. Dark moves first." },
 };
 const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 const on = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
@@ -127,7 +130,15 @@ export const other = (s) => (s === "w" ? "b" : "w");
 
 /** Plies (single moves) allowed before a draw is called. */
 export const QUIET_DRAW = { street: 30, classic: 80 };
-export const LONE_KING_DRAW = 30;
+export const LONE_KING_DRAW = 24;
+
+/** Street rules: kings only, one against one or two against two, is a draw. */
+export function equalKings(b) {
+  const ps = b.filter(Boolean);
+  if (!ps.every(isKing)) return false;
+  const w = ps.filter((p) => side(p) === "w").length, k = ps.length - w;
+  return w === k && (w === 1 || w === 2);
+}
 
 /** 3+ kings for one side against a single king: the stronger side gets 15 moves to win (street rules). */
 export function loneKing(b) {
@@ -154,9 +165,10 @@ export function drawReason(hist) {
   const key = (x) => x.s + x.b.map((p) => p || ".").join("");
   const now = key(st);
   if (hist.filter((x) => key(x) === now).length >= 3) return "The same position three times";
+  if (st.rules !== "classic" && equalKings(st.b)) return "Only kings left, equal on both sides";
   if (st.quiet >= QUIET_DRAW[st.rules === "classic" ? "classic" : "street"])
     return st.rules === "classic" ? "40 moves each with no capture and no man moved" : "15 moves each with only kings moving";
-  if (st.lone >= LONE_KING_DRAW) return "Three kings couldn't catch the lone king in 15 moves";
+  if (st.lone >= LONE_KING_DRAW) return "Three kings couldn't catch the lone king in 12 moves";
   return null;
 }
 
@@ -258,13 +270,12 @@ export const DRAUGHTS_LESSONS = [
       X({ "6,3": "w", "5,4": "b", "4,5": "b" }, { reach: 26 }, "Black pieces are in the way. Walk around them to the circle."),
     ] },
   { key: "capture", title: "Capturing",
-    text: "To capture, jump diagonally over an enemy piece onto the empty square right behind it. The piece you jump is out.",
+    text: "To capture, jump diagonally over an enemy piece onto the empty square right behind it. The piece you jump is out. Men only move and capture forwards: only a king can go backwards.",
     wrong: "Jump diagonally over a black piece, onto the empty square behind it.",
     steps: [
       X({ "5,2": "w", "4,3": "b" }, { clear: true }, "Jump the black piece."),
       X({ "6,1": "w", "5,2": "b", "2,5": "b" }, { clear: true }, "Capture one, walk on, capture the other."),
       X({ "5,2": "w", "6,5": "w", "4,1": "b", "5,6": "b" }, { clear: true }, "Capture both black pieces."),
-      X({ "4,3": "w", "5,4": "b" }, { clear: true }, "Street rules: men capture backwards too. Jump the piece behind you.", "street"),
     ] },
   { key: "forced", title: "You must capture",
     text: "The big rule: if you can capture, you MUST. When a capture is possible, no other move is allowed.",
@@ -283,7 +294,7 @@ export const DRAUGHTS_LESSONS = [
       X({ "6,1": "w", "6,5": "w", "5,2": "b", "3,4": "b", "5,6": "b" }, { clear: true }, "Capture all three pieces."),
     ] },
   { key: "king", title: "Crown a king",
-    text: { street: "Reach the far row and your piece is crowned a king. Kings move backwards too, and with street rules they fly any distance along a diagonal. When a flying king captures, it must land where it can keep capturing.",
+    text: { street: "Reach the far row and your piece is crowned a king. With street rules a king flies any distance along a diagonal, forwards or backwards, and can capture from far away. A man that reaches the far row in the middle of a capture stops there: it's a king from your next turn. After a king captures, if it can capture again it must land where it can.",
       classic: "Reach the far row and your piece is crowned a king. Kings move one square, forwards or backwards, and capture both ways. With classic rules, a piece that is crowned by a capture stops there: its move ends." },
     wrong: "Head for the far row to get crowned.",
     steps: [

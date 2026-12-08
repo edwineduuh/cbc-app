@@ -98,7 +98,7 @@ _KISWAHILI_BLOCKED = {
 # The AI Tutor and Flash Cards cost live AI on every use, so they're a subscriber
 # perk - free-trial quiz credits do NOT unlock them. Staff/teachers always pass.
 def _has_paid_access(user):
-    if getattr(user, "is_staff", False) or getattr(user, "role", "") in STAFF_ROLES:
+    if getattr(user, "is_staff", False) or getattr(user, "role", "") in STAFF_ROLES or getattr(user, "in_trial", False):
         return True
     try:
         return user.subscription.is_valid

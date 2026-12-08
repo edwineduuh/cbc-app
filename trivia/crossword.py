@@ -271,7 +271,8 @@ def packs(request):
     out = {k: [] for k in PACKS}
     for p in live:
         out[p.pack].append(_card(p, progs.get(p.id)))
-    return Response({"packs": out, "solve_xp": SOLVE_XP, "reveal_xp": REVEAL_XP,
+    from .board import premium
+    return Response({"packs": out, "solve_xp": SOLVE_XP, "reveal_xp": REVEAL_XP, "premium": premium(request.user),
                      "solved": sum(1 for g in progs.values() if g.solved), "xp": engine.profile_for(request.user).xp})
 
 
@@ -286,6 +287,9 @@ def puzzle(request, pk):
     p = _get(pk, request.user)
     if not p:
         return Response({"error": "That crossword isn't available."}, status=404)
+    from .board import paywall, premium
+    if p.pack != "easy" and not premium(request.user):
+        return paywall(f"{p.pack.title()} crosswords are part of the full package.")
     prog = CrosswordProgress.objects.filter(user=request.user, puzzle=p).first()
     words = [{"n": w["n"], "d": w["d"], "r": w["r"], "col": w["col"], "len": len(w["a"]), "e": w["e"], "c": w["c"],
               "h": word_hash(p.id, i, w["a"])} for i, w in enumerate(numbered(p.words))]

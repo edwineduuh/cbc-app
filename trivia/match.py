@@ -97,6 +97,9 @@ def matches(request, game):
                 .filter(Q(white=me) | Q(black=me)).order_by("-updated_at")[:12])
         waiting = BoardMatch.objects.select_related("white").filter(game=game, white=me, status=BoardMatch.WAITING).order_by("-created_at")[:MAX_WAITING]
         return Response({"matches": [_out(m, me) for m in mine], "waiting": [_out(m, me) for m in waiting]})
+    from .board import paywall, premium
+    if not premium(me):
+        return paywall("Making an online game is part of the full package. Joining a friend's game is free.")
     rules = (request.data or {}).get("rules") or "street"
     if game == "draughts" and rules not in dr.RULES:
         return Response({"error": "Pick street or classic rules."}, status=400)

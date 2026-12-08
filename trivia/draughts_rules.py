@@ -1,23 +1,24 @@
 """Draughts rules on the server, for online matches - exactly the rules in
 frontend/src/components/board/draughts.js:
 
-  street  - Russian draughts (draughts-64): men capture forwards and backwards,
-            kings fly, a man crowned during a capture keeps capturing as a king,
-            light moves first.
+  street  - East African draughts ("drafti", Kenya and Tanzania): men move and
+            capture forwards only, kings fly, a man that reaches the far row
+            during a capture stops there, light moves first.
   classic - English draughts: men capture forwards only, kings step one square,
             crowning ends the move, dark moves first.
   Both: capturing is compulsory (free choice of which), sequences must be
   finished, jumped pieces stay until the move ends (no piece jumped twice); a
   flying king must land where it can keep capturing if such a square exists.
-  Draws: same position three times; street - 15 moves each with only kings
-  moving and no capture, or 3+ kings failing to catch a lone king in 15 moves;
+  Draws: same position three times; street - kings only, 1 v 1 or 2 v 2; 3+
+  kings failing to catch a lone king in 12 moves; 15 moves each with only kings
+  moving and no capture (so a game can't run forever);
   classic - 40 moves each with no capture and no man moved.
 
 A board is a 64-character string, index = row * 8 + col, row 0 at the top:
 "." empty, "w"/"b" men, "W"/"B" kings. White starts at the bottom and moves up."""
 
 RULES = {
-    "street": {"flying": True, "men_back": True, "mid_crown": True, "first": "w"},
+    "street": {"flying": True, "men_back": False, "mid_crown": False, "first": "w"},
     "classic": {"flying": False, "men_back": False, "mid_crown": False, "first": "b"},
 }
 DIRS = [(-1, -1), (-1, 1), (1, -1), (1, 1)]
@@ -146,7 +147,15 @@ def apply(b, m):
 
 
 QUIET_DRAW = {"street": 30, "classic": 80}       # plies
-LONE_KING_DRAW = 30
+LONE_KING_DRAW = 24
+
+
+def equal_kings(b):
+    ps = [p for p in b if p != "."]
+    if not ps or not all(is_king(p) for p in ps):
+        return False
+    w = sum(1 for p in ps if side(p) == "w")
+    return w == len(ps) - w and w in (1, 2)
 
 
 def lone_king(b):
@@ -172,10 +181,12 @@ def draw_reason(moves, rules_key, first):
         seen[turn + b] = seen.get(turn + b, 0) + 1
     if seen[turn + b] >= 3:
         return "same position three times"
+    if rules_key != "classic" and equal_kings(b):
+        return "only kings left, equal on both sides"
     if quiet >= QUIET_DRAW.get(rules_key, 30):
         return "40 moves each with no capture and no man moved" if rules_key == "classic" else "15 moves each with only kings moving"
     if lone >= LONE_KING_DRAW:
-        return "three kings couldn't catch the lone king in 15 moves"
+        return "three kings couldn't catch the lone king in 12 moves"
     return None
 
 

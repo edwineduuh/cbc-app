@@ -185,6 +185,8 @@ class TriviaProfile(models.Model):
     best_streak = models.PositiveIntegerField(default=0)
     current_streak = models.PositiveIntegerField(default=0)
     best_survival = models.PositiveIntegerField(default=0)
+    hearts = models.PositiveSmallIntegerField(default=5)          # lesson hearts (free accounts)
+    hearts_at = models.DateTimeField(null=True, blank=True)       # when the refill clock started
     daily_done = models.PositiveIntegerField(default=0)
     show_on_leaderboard = models.BooleanField(default=True)
     # Power-ups held, e.g. {"fifty": 2, "time": 1}. Null until first used, then
@@ -458,6 +460,7 @@ class SudokuProgress(models.Model):
     mistakes = models.PositiveIntegerField(default=0)
     hints = models.PositiveIntegerField(default=0)
     seconds = models.PositiveIntegerField(default=0)
+    revived = models.BooleanField(default=False)             # used the second chance this attempt
     solved = models.BooleanField(default=False)
     solved_at = models.DateTimeField(null=True, blank=True)
     xp = models.PositiveIntegerField(default=0)

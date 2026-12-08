@@ -7,6 +7,7 @@ import { triviaApi } from "@/components/trivia/shared";
 import { BackLink } from "@/components/board/ui";
 import CrosswordPlayer, { CW } from "@/components/crossword/CrosswordPlayer";
 import PuzzleCard, { LevelTabs, MiniGrid } from "@/components/crossword/PuzzleCard";
+import { showPaywall } from "@/components/ui/Paywall";
 
 const PACKS = [["easy", "Easy", "#5CCB8A"], ["medium", "Medium", "#F2C14E"], ["hard", "Hard", "#FF8A5B"]];
 
@@ -20,6 +21,8 @@ export default function CrosswordPage() {
 
   const list = d?.packs?.[pack] || [];
   const [, name, color] = PACKS.find((p) => p[0] === pack);
+  const paid = d && d.premium === false && pack !== "easy";
+  const openCard = (pid) => (paid ? showPaywall(`${name} crosswords are part of the full package.`) : setOpen(pid));
   return (
     <div className="min-h-screen text-white" style={{ background: CW.bg }}>
       <div className="max-w-5xl mx-auto px-4 py-5">
@@ -39,7 +42,7 @@ export default function CrosswordPage() {
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 pb-10">
           {list.map((p, i) => (
             <PuzzleCard key={p.id} i={i} number={p.number} title={p.title} done={p.done_words} total={p.words}
-              solved={p.solved} color={color} onClick={() => setOpen(p.id)}>
+              solved={p.solved} color={color} onClick={() => openCard(p.id)}>
               <MiniGrid w={p.width} h={p.height} cell={(k) => ({ background: p.mask[k] === "1" ? (p.solved ? CW.gold : "#E9DDBF") : "transparent" })} />
             </PuzzleCard>
           ))}

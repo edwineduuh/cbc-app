@@ -130,7 +130,7 @@ export const draughtsAdapter = {
     tips: ["Pieces in the middle are harder to trap.", "Keep your back row full. My pieces can't be crowned while it's guarded.", "Move in pairs so pieces protect each other.",
       "Sometimes giving one piece wins you two.", "Race for a king when the board opens up."],
     lossTip: "Keep your back row full for as long as you can. It stops the other side getting kings.",
-    stuck: (moves) => (moves.some((m) => m.cap) ? "You must capture! Find the piece that can jump." : "That piece is blocked. Try another one."),
+    stuck: (moves) => (moves.some((m) => m.cap) ? "You must capture! In draughts, if you can jump, you have to. Find the piece that can jump." : "That piece is blocked. Try another one."),
   },
 };
 

@@ -8,6 +8,10 @@ import { Kibo } from "./Coach";
 import { INK } from "./pieces";
 import { LessonPlayer, OnlineGame, OnlineSection, VsComputer } from "./play";
 import { BackLink, Menu, boardApi, matchApi } from "./ui";
+import { triviaApi } from "@/components/trivia/shared";
+import { showPaywall } from "@/components/ui/Paywall";
+
+const waitText = (s) => (s >= 3600 ? `${Math.ceil(s / 3600)} hours` : `${Math.max(1, Math.ceil(s / 60))} minutes`);
 
 export default function BoardGamePage({ adapter, lessons, makeLesson, hero, accent, rules, extra }) {
   const game = adapter.key;
@@ -26,7 +30,21 @@ export default function BoardGamePage({ adapter, lessons, makeLesson, hero, acce
     }
   }, [game]);
 
-  const save = async (p) => { const r = await p; setStats(r); return r; };
+  const save = async (p) => { const r = await p; setStats((o) => ({ ...o, ...r })); return r; };
+  const hearts = stats?.hearts;
+  const outOfHearts = (h) => showPaywall(`You're out of hearts. One comes back in ${waitText(h.next_in)}, or get unlimited hearts now.`);
+  const openLesson = (i) => {
+    if (hearts && !hearts.unlimited && hearts.hearts <= 0) { outOfHearts(hearts); return; }
+    setView({ v: "lesson", i });
+  };
+  const openLevel = (lv) => {
+    if (stats && !stats.premium && lv > (stats.free_levels || 2)) { showPaywall("The harder computer levels are part of the full package."); return; }
+    setView({ v: "game", level: lv, k: Date.now() });
+  };
+  const mistake = () => triviaApi("board/hearts/", { method: "POST" }).then((h) => {
+    setStats((o) => ({ ...o, hearts: h }));
+    if (!h.unlimited && h.hearts <= 0) { setView({ v: "menu" }); outOfHearts(h); }
+  }).catch(() => {});
   const menu = () => { setView({ v: "menu" }); boardApi(game).then(setStats).catch(() => {}); };
   const lesson = useMemo(() => (view.v === "lesson" ? makeLesson(lessons[view.i], rules) : null), [view, lessons, makeLesson, rules]);
 
@@ -44,8 +62,8 @@ export default function BoardGamePage({ adapter, lessons, makeLesson, hero, acce
           )}
         </AnimatePresence>
         <Menu name={adapter.title} hero={hero} accent={accent} stats={stats} lessons={lessons} extra={extra}
-          onLesson={(i) => setView({ v: "lesson", i })}
-          onLevel={(lv) => setView({ v: "game", level: lv, k: Date.now() })}
+          onLesson={openLesson}
+          onLevel={openLevel}
           online={<OnlineSection key={view.v} game={game} rules={rules} onOpen={(code) => setView({ v: "online", code })} />} />
       </div>
 
@@ -53,7 +71,7 @@ export default function BoardGamePage({ adapter, lessons, makeLesson, hero, acce
         const i = view.i, isLast = i === lessons.length - 1;
         return (
           <LessonPlayer key={`${i}-${rules || ""}`} adapter={adapter} L={lesson} title={lessons[i].title} index={i} total={lessons.length} isLast={isLast}
-            onBack={menu} onNext={() => setView(isLast ? { v: "game", level: 1, k: Date.now() } : { v: "lesson", i: i + 1 })}
+            onBack={menu} onNext={() => (isLast ? openLevel(1) : openLesson(i + 1))} onMistake={mistake}
             onDone={() => save(boardApi(game, "tutorial/", { step: lessons[i].key }))} />
         );
       })()}

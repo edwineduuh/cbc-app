@@ -184,8 +184,15 @@ class User(AbstractUser):
         return self.free_quiz_available_today
 
     @property
+    def in_trial(self):
+        """Inside the 3-day full-access trial given at signup."""
+        return bool(self.trial_end and self.trial_end > timezone.now())
+
+    @property
     def has_access(self):
         """Can this user start a quiz - today's free one, or a subscription."""
+        if self.in_trial:
+            return True
         try:
             if self.subscription.is_valid:
                 return True

@@ -1,5 +1,15 @@
+import { writeFileSync } from "node:fs";
+
+// Every build gets an id. It is baked into the app and written to
+// public/version.json, so an open tab can tell a new version is live
+// (components/ui/VersionWatch.js) and offer a refresh.
+// Set once in the main build process; workers it starts inherit the same id.
+const BUILD_ID = (process.env.NEXT_PUBLIC_BUILD_ID ||= String(Date.now()));
+try { writeFileSync(new URL("./public/version.json", import.meta.url), JSON.stringify({ v: BUILD_ID })); } catch { /* read-only build */ }
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: { NEXT_PUBLIC_BUILD_ID: BUILD_ID },
   // Lets a second dev server run beside the first (e.g. one against the
   // live API, one against a local Django). Unset = the normal ".next".
   distDir: process.env.NEXT_DIST_DIR || ".next",

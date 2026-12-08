@@ -27,6 +27,8 @@ def has_student_premium(user):
     """A current paid student subscription. Facilitators never need one."""
     if not (user and user.is_authenticated):
         return False
+    if getattr(user, "in_trial", False):          # 3-day full-access trial after signup
+        return True
     try:
         return bool(user.subscription.is_valid)
     except Exception:

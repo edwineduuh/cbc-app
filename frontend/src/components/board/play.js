@@ -8,11 +8,12 @@
      OnlineSection, WaitingRoom - creating, sharing and joining online games */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Copy, Eye, Flag, Lightbulb, Loader2, MessageCircle, Plus, RotateCcw, Undo2, Users } from "lucide-react";
+import { Copy, Eye, Flag, Heart, Lightbulb, Loader2, MessageCircle, Plus, RotateCcw, Undo2, Users } from "lucide-react";
 import { Coach, Kibo } from "./Coach";
 import { INK, PieceArt } from "./pieces";
 import { sfx } from "./sound";
 import { usePieces } from "./track";
+import { shortest } from "./solve";
 import { ActionButton, Board, GameShell, IconButton, LEVEL_NAMES, PlayerBar, ResultModal, Section, boardApi, matchApi } from "./ui";
 
 const pick = (list, n) => list[Math.abs(Math.floor(n)) % list.length];
@@ -32,6 +33,16 @@ function moveAlong(cells, from, prefix) {
   c[from] = null;
   c[prefix[prefix.length - 1]] = p;
   return c;
+}
+
+/** A draughts multi-jump played out one diagonal jump at a time, so a double
+ *  jump (down-left then down-right) never looks like a straight move. Returns
+ *  how long it takes; the caller shows the final board after that. */
+const HOP_MS = 520;
+function playHops(cells, from, path, setBoard) {
+  if (!path || path.length < 2) return 0;
+  path.slice(0, -1).forEach((_, k) => setTimeout(() => { setBoard(moveAlong(cells, from, path.slice(0, k + 1))); sfx("capture"); }, k * HOP_MS));
+  return (path.length - 1) * HOP_MS;
 }
 
 /**
@@ -181,8 +192,9 @@ export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLeve
     if (level >= 3) setCoach((c) => ({ say: c.mood === "wow" || c.mood === "oops" ? c.say : "Hmm, let me think...", mood: "think" }));
     setTimeout(() => {
       const mv = adapter.ai(list[list.length - 1], level, rules);
-      setThinking(false);
-      if (mv) commit(list, mv, false);
+      if (!mv) { setThinking(false); return; }
+      const wait = playHops(adapter.cells(list[list.length - 1]), mv.from, mv.path, setBoard);
+      setTimeout(() => { setThinking(false); commit(list, mv, false); }, wait);
     }, 1100);
   };
   // Some rules (classic draughts) let the dark side start: Kibo moves first.
@@ -353,7 +365,8 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
     const s = adapter.fromServer(m), now = adapter.cells(s), before = prevCells.current;
     seen.current = m.ply;
     prevCells.current = now;
-    setBoard(now);
+    const hops = m.last?.path && before ? playHops(before, m.last.from, m.last.path, setBoard) : 0;
+    setTimeout(() => setBoard(now), hops);
     input.clear();
     const took = lost(before, now, you, adapter.sideOf);
     sfx(took.length ? "capture" : "move");
@@ -506,9 +519,26 @@ export function OnlineSection({ game, rules, onOpen }) {
  * easy and get harder. Stars come from how few mistakes you make overall.
  * L comes from chessLesson() / draughtsLesson(): { intro, demo, demoStart, demoCells, steps }.
  */
-export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, onNext, isLast }) {
+const LIVES = 3;
+
+export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, onNext, isLast, onMistake }) {
   const steps = L.steps;
   const [si, setSi] = useState(0);
+  // Every exercise has a move target: the lesson's own challenge number, or
+  // the fewest moves it takes (one spare on longer ones).
+  const limits = useMemo(() => steps.map((x) => {
+    if (x.max) return x.max;
+    const d = shortest(x, 12, 60000);
+    return d == null ? null : d <= 1 ? 1 : d + 1;
+  }), [steps]);
+  const MAX = limits[si];
+  const taskOf = (k) => {
+    const x = steps[k], m = limits[k];
+    return m && !x.max && m > 1 ? `${x.task} Do it in ${m} moves or fewer.` : x.task;
+  };
+  const [lives, setLives] = useState(LIVES);
+  const [failed, setFailed] = useState(false);
+  const [usedHint, setUsedHint] = useState(false);
   const S = steps[si];
   const [st, setSt] = useState(steps[0].start);
   const [pieces, fx, setBoard] = usePieces(L.demoStart ? L.demoCells(L.demoStart) : steps[0].cells(steps[0].start), adapter.sideOf);
@@ -539,14 +569,14 @@ export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, 
   }, [demoRun, L, steps, setBoard]);
 
   const finished = phase === "play" && S.done(st);
-  const active = phase === "play" && !finished && !demoing && !busy && !won;
+  const active = phase === "play" && !finished && !demoing && !busy && !won && !failed;
   const moves = active ? S.moves(st) : [];
   const input = useMoveInput(moves, active ? S.autoSelect(st) : null);
   const cells = S.cells(st);
 
   const begin = () => {
     setPhase("play"); setBoard(S.cells(st)); setLast(null);
-    setCoach({ say: S.task, mood: "idle" }); sfx("pop");
+    setCoach({ say: taskOf(si), mood: "idle" }); sfx("pop");
   };
   const replay = () => {
     input.clear(); setHint(false); setLast(null);
@@ -556,12 +586,27 @@ export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, 
   };
   const resetStep = (say) => {
     setSt(S.start); setBoard(S.cells(S.start)); setN(0); setLast(null); setHint(false); input.clear();
-    setCoach({ say: say || S.task, mood: "idle" });
+    setCoach({ say: say || taskOf(si), mood: "idle" });
+  };
+  const restartLesson = () => {
+    const f0 = steps[0];
+    setFailed(false); setWon(null); setLives(LIVES); setUsedHint(false); setMistakes(0);
+    setSi(0); setSt(f0.start); setBoard(f0.cells(f0.start)); setN(0); setLast(null); setHint(false); setBusy(false); input.clear();
+    setCoach({ say: taskOf(0), mood: "idle" });
+  };
+  // A real mistake costs a heart: 3 per lesson. Free accounts also spend one
+  // of their daily hearts; with none left the paywall opens.
+  const loseLife = () => {
+    const left = lives - 1;
+    setLives(left);
+    onMistake?.();
+    if (left <= 0) { setTimeout(() => { sfx("wrong"); setFailed(true); }, 1400); return true; }
+    return false;
   };
 
   const stepDone = () => {
     if (si === steps.length - 1) {
-      const stars = mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1;
+      const stars = Math.max(1, Math.min(lives, usedHint ? 2 : 3));
       setCoach({ say: "You did it!", mood: "cheer" });
       setTimeout(() => sfx("win"), 400);
       setTimeout(() => setWon({ stars }), 1300);
@@ -574,7 +619,7 @@ export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, 
     setTimeout(() => {
       const nx = steps[si + 1];
       setSi(si + 1); setSt(nx.start); setBoard(nx.cells(nx.start)); setN(0); setLast(null); setHint(false); setBusy(false);
-      setCoach({ say: nx.task, mood: "idle" });
+      setCoach({ say: taskOf(si + 1), mood: "idle" });
     }, 2200);
   };
 
@@ -583,16 +628,17 @@ export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, 
     setSt(next); setBoard(S.cells(next)); setN(count); setLast(mv); setHint(false);
     sfx(mv.cap ? "capture" : "move");
     if (S.done(next)) { stepDone(); return; }
-    const slip = S.fail(next) || (S.max && count >= S.max ? `Out of moves! You only get ${S.max}. Try again.` : null);
+    const slip = S.fail(next) || (MAX && count >= MAX ? `Out of moves! You get ${MAX}.` : null);
     if (slip) {
       setMistakes((m) => m + 1); setBusy(true);
-      setCoach({ say: slip, mood: "oops" });
+      const out = loseLife();
+      setCoach({ say: out ? `${slip} No hearts left.` : `${slip} You lost a heart. Try again.`, mood: "oops" });
       setTimeout(() => sfx("wrong"), 500);
-      setTimeout(() => { resetStep(); setBusy(false); }, 2200);
+      if (!out) setTimeout(() => { resetStep(); setBusy(false); }, 2200);
       return;
     }
     const line = S.progress(next, st);
-    setCoach(line ? { say: line, mood: "happy" } : { say: S.task, mood: "idle" });
+    setCoach(line ? { say: line, mood: "happy" } : { say: taskOf(si), mood: "idle" });
   };
 
   const tap = (sq) => {
@@ -629,7 +675,14 @@ export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, 
                   animate={{ width: k < si || (k === si && finished) ? "100%" : k === si && !intro ? "35%" : "0%" }} transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }} />
               </div>
             ))}
-            {S.max && !intro && <span className="text-sm font-black opacity-80 ml-2 whitespace-nowrap">{n}/{S.max} moves</span>}
+            {MAX && !intro && <span className="text-sm font-black opacity-80 ml-2 whitespace-nowrap">{n}/{MAX} moves</span>}
+            <span className="flex items-center gap-0.5 ml-2" aria-label={`${lives} hearts left`}>
+              {Array.from({ length: LIVES }, (_, k) => (
+                <motion.span key={k} animate={k === lives ? { scale: [1, 1.5, 0.8], opacity: [1, 1, 0.35] } : {}} transition={{ duration: 0.5 }}>
+                  <Heart className="w-5 h-5" fill={k < lives ? "#FF5A6E" : "transparent"} color={k < lives ? "#FF5A6E" : "rgba(255,255,255,0.35)"} />
+                </motion.span>
+              ))}
+            </span>
           </div>
         )}
         board={<Board pieces={pieces} render={adapter.render} fx={fx} lifted={lifted} colors={adapter.colors} coords={adapter.coords} onTap={tap} marks={marks} slow={demoing} />}
@@ -643,15 +696,21 @@ export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, 
           <>
             {hasDemo && <ActionButton onClick={replay} disabled={demoing || busy}><Eye className="w-5 h-5" /> Watch</ActionButton>}
             <ActionButton onClick={() => resetStep()} disabled={demoing || busy}><RotateCcw className="w-5 h-5" /> Restart</ActionButton>
-            {S.hint && <ActionButton onClick={() => { setHint(true); setMistakes((m) => m + 1); setCoach({ say: "Try the glowing piece and the glowing square. (A hint costs a star.)", mood: "wow" }); }} disabled={hint || busy}>Show me</ActionButton>}
+            {S.hint && <ActionButton onClick={() => { setHint(true); setUsedHint(true); setCoach({ say: "Try the glowing piece and the glowing square. (With a hint, the best you can get is 2 stars.)", mood: "wow" }); }} disabled={hint || busy}>Show me</ActionButton>}
           </>
         )} />
       {won && (
         <ResultModal kind="win" title="Lesson complete!" stars={won.stars} xp={xp}
-          sub={mistakes === 0 ? "Perfect! No mistakes." : `${mistakes} ${mistakes === 1 ? "mistake" : "mistakes"}. Do it with none for 3 stars.`}
+          sub={lives === LIVES && !usedHint ? "Perfect! Not a single heart lost." : `${LIVES - lives} ${LIVES - lives === 1 ? "heart" : "hearts"} lost. Keep all 3 for 3 stars.`}
           onNext={onNext} nextLabel={isLast ? "Play the computer" : "Next lesson"}
-          onAgain={() => { setWon(null); setSi(0); setSt(steps[0].start); setBoard(steps[0].cells(steps[0].start)); setN(0); setMistakes(0); setLast(null); setCoach({ say: steps[0].task, mood: "idle" }); }}
+          onAgain={restartLesson}
           againLabel="Try again" onMenu={onBack} />
+      )}
+      {failed && (
+        <ResultModal kind="loss" title="Lesson failed"
+          sub="You ran out of hearts. Start the lesson again from the first exercise. You've got this."
+          say="Watch the moves again if you need to, then take your time."
+          onAgain={restartLesson} againLabel="Start again" onMenu={onBack} />
       )}
     </>
   );

@@ -2478,7 +2478,7 @@ export default function AttemptResultsPage() {
                 You&apos;ve used today&apos;s free quiz
               </p>
               <p style={{ fontSize: 13, color: "#7FB0EA", lineHeight: 1.5 }}>
-                Come back tomorrow for another free quiz, or subscribe from KES 349/week
+                Come back tomorrow for another free quiz, or subscribe from KES 750/month
                 for unlimited quizzes in every learning area.
               </p>
             </div>
@@ -2541,7 +2541,7 @@ export default function AttemptResultsPage() {
                     cursor: "pointer",
                   }}
                 >
-                  Unlock unlimited access - from KES 349/week
+                  Unlock unlimited access - from KES 750/month
                 </button>
                 <button
                   onClick={() => router.push(`/quizzes/${results.quiz?.id}`)}

@@ -1324,109 +1324,7 @@ export default function LandingPage() {
             </p>
           </FadeIn>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-            {/* Weekly */}
-            <FadeIn delay={0.1}>
-              <div
-                className="card-lift h-full flex flex-col"
-                style={{
-                  background: "var(--bg-card)",
-                  border: "1.5px solid var(--border)",
-                  borderRadius: 20,
-                  padding: 28,
-                }}
-              >
-                <div style={{ marginBottom: 20 }}>
-                  <h3
-                    style={{
-                      color: "var(--text)",
-                      fontSize: 11,
-                      fontWeight: 700,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.12em",
-                      marginBottom: 4,
-                    }}
-                  >
-                    Weekly
-                  </h3>
-                  <p style={{ color: "var(--text-muted)", fontSize: 12, marginBottom: 12 }}>Try it out</p>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "flex-end",
-                      gap: 6,
-                      marginBottom: 6,
-                    }}
-                  >
-                    <span style={{ color: "var(--text-muted)", fontSize: 13, fontWeight: 600, marginBottom: 10 }}>KES</span>
-                    <span
-                      style={{
-                        fontFamily: "var(--font-display)",
-                        fontSize: 52,
-                        fontWeight: 700,
-                        color: "var(--text)",
-                        lineHeight: 1,
-                      }}
-                    >
-                      349
-                    </span>
-                  </div>
-                  <p style={{ color: "var(--text-muted)", fontSize: 12, marginBottom: 4 }}>per week · 7 days</p>
-                  <p style={{ color: "var(--text)", fontSize: 12, fontWeight: 600 }}>KES 50/day</p>
-                </div>
-                <ul
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 10,
-                    flex: 1,
-                    marginBottom: 24,
-                  }}
-                >
-                  {[
-                    "Unlimited quizzes, every learning area",
-                    "Instant marking with clear explanations",
-                    "Premium revision notes, books and videos",
-                    "Progress tracking and parent reports",
-                  ].map((item) => (
-                    <li
-                      key={item}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 10,
-                        color: "var(--text)",
-                        fontSize: 14,
-                      }}
-                    >
-                      <CheckCircle
-                        className="w-4 h-4 shrink-0"
-                        style={{ color: "var(--accent)" }}
-                      />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-                <Link href="/subscribe">
-                  <button
-                    style={{
-                      width: "100%",
-                      padding: "13px 0",
-                      borderRadius: 12,
-                      border: "1.5px solid var(--border)",
-                      color: "var(--text)",
-                      background: "transparent",
-                      fontWeight: 700,
-                      fontSize: 14,
-                    }}
-                    className="hover:bg-gray-50 transition-all"
-                  >
-                    Choose Weekly →
-                  </button>
-                </Link>
-              </div>
-            </FadeIn>
-
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto">
             {/* Monthly - Popular */}
             <FadeIn delay={0.15}>
               <div
@@ -1495,12 +1393,12 @@ export default function LandingPage() {
                         lineHeight: 1,
                       }}
                     >
-                      999
+                      750
                     </span>
                   </div>
                   <p style={{ color: "var(--text-muted)", fontSize: 12, marginBottom: 6 }}>per month · 30 days</p>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ color: "var(--text)", fontSize: 12, fontWeight: 600 }}>KES 33/day</span>
+                    <span style={{ color: "var(--text)", fontSize: 12, fontWeight: 600 }}>KES 25/day</span>
                     <span style={{
                       background: "var(--bg-secondary)",
                       color: "#16a34a",
@@ -1508,7 +1406,7 @@ export default function LandingPage() {
                       fontWeight: 700,
                       padding: "2px 8px",
                       borderRadius: 100,
-                    }}>↑ Save 33%</span>
+                    }}>Full package</span>
                   </div>
                 </div>
                 <ul
@@ -1521,9 +1419,11 @@ export default function LandingPage() {
                   }}
                 >
                   {[
-                    "Everything in Weekly",
-                    "Save 33% vs paying weekly",
-                    "A full month of practice",
+                    "Unlimited quizzes, exams and past papers",
+                    "AI teacher marking and feedback",
+                    "StadiSpace Code: every lesson and project",
+                    "StadiPlay: unlimited games, puzzles and hints",
+                    "Progress tracking and parent reports",
                   ].map((item) => (
                     <li
                       key={item}
@@ -1631,12 +1531,12 @@ export default function LandingPage() {
                         lineHeight: 1,
                       }}
                     >
-                      2,199
+                      1,850
                     </span>
                   </div>
                   <p style={{ color: "var(--text-muted)", fontSize: 12, marginBottom: 6 }}>per term · 90 days</p>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ color: "var(--text)", fontSize: 12, fontWeight: 600 }}>KES 24/day</span>
+                    <span style={{ color: "var(--text)", fontSize: 12, fontWeight: 600 }}>KES 21/day</span>
                     <span style={{
                       background: "var(--bg-secondary)",
                       color: "#16a34a",
@@ -1644,7 +1544,7 @@ export default function LandingPage() {
                       fontWeight: 700,
                       padding: "2px 8px",
                       borderRadius: 100,
-                    }}>↑ Save 27%</span>
+                    }}>↑ Save KES 400</span>
                   </div>
                 </div>
                 <ul
@@ -1657,8 +1557,8 @@ export default function LandingPage() {
                   }}
                 >
                   {[
-                    "Everything in Weekly",
-                    "Save 27% vs paying monthly",
+                    "Everything in Monthly",
+                    "Save KES 400 vs paying monthly",
                     "Covers a whole school term",
                   ].map((item) => (
                     <li

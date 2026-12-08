@@ -4,9 +4,9 @@
    red straight away; right numbers lock. Progress is saved as you go. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Eraser, Lightbulb, Loader2, Pencil, Undo2, X } from "lucide-react";
+import { Eraser, Lightbulb, Loader2, Pause, Pencil, Play, Undo2, X } from "lucide-react";
 import { triviaApi } from "@/components/trivia/shared";
-import { ResultModal } from "@/components/board/ui";
+import { IconButton, ResultModal } from "@/components/board/ui";
 import { INK } from "@/components/board/pieces";
 import { sfx } from "@/components/board/sound";
 import { CW, Shell } from "@/components/crossword/CrosswordPlayer";
@@ -37,6 +37,10 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
   const [sel, setSel] = useState(null);
   const [pencil, setPencil] = useState(false);
   const [mistakes, setMistakes] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [over, setOver] = useState(false);            // 3rd mistake: game over
+  const [hintsUsed, setHintsUsed] = useState(0);
+  const [revived, setRevived] = useState(false);
   const [secs, setSecs] = useState(0);
   const [history, setHistory] = useState([]);
   const [hint, setHint] = useState(null);              // { cell, text, focus, wrong }
@@ -55,7 +59,8 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
       const sol = decode(d.id, d.key);
       setP({ ...d, sol, given: Array.from(d.givens, (c) => c !== "0") });
       setGrid(Array.from(d.grid, Number)); setNotes(d.notes || {});
-      setMistakes(d.mistakes || 0); setSecs(d.seconds || 0);
+      setMistakes(d.mistakes || 0); setSecs(d.seconds || 0); setHintsUsed(d.hints || 0); setRevived(!!d.revived);
+      if ((d.mistakes || 0) >= (d.max_mistakes || 3) && !d.solved) setOver(true);
       setSel(Array.from(d.grid).findIndex((c) => c === "0"));
     }).catch((e) => setErr(e.message));
     return () => { live = false; };
@@ -64,7 +69,7 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
   useEffect(() => { stateRef.current = { grid, notes, mistakes, secs }; }, [grid, notes, mistakes, secs]);
 
   const solved = !!P && grid.length === 81 && grid.every((v, i) => v === P.sol[i]);
-  const running = !!P && !solved && !done;
+  const running = !!P && !solved && !done && !paused && !over;
   useEffect(() => {
     if (!running) return;
     const t = setInterval(() => { if (!document.hidden) setSecs((s) => s + 1); }, 1000);
@@ -93,7 +98,7 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
   const remember = useCallback((at) => setHistory((h) => [...h.slice(-200), { grid, notes, at }]), [grid, notes]);
 
   const put = useCallback((d, at = sel, fromHint = false) => {
-    if (!P || at == null || at < 0 || done || locked(at)) return;
+    if (!P || at == null || at < 0 || done || paused || over || locked(at)) return;
     if (pencil && !fromHint) {
       remember(at);
       const cur = notes[at] || "";
@@ -113,12 +118,15 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
       if (g.every((v, i) => v === P.sol[i])) { sfx("win"); setTimeout(() => save(true), 0); }
       else sfx(full.length ? "star" : "pop");
     } else {
-      setMistakes((m) => m + 1); sfx("wrong");
+      const m = mistakes + 1;
+      setMistakes(m); sfx("wrong");
+      stateRef.current = { ...stateRef.current, mistakes: m };
+      if (m >= (P.max_mistakes || 3)) { setOver(true); setTimeout(() => save(true), 0); }
     }
     setGrid(g); setNotes(n);
     if (!fromHint) setHint(null);
     save();
-  }, [P, sel, done, locked, pencil, notes, grid, remember, save]);
+  }, [P, sel, done, paused, over, mistakes, locked, pencil, notes, grid, remember, save]);
 
   const erase = useCallback(() => {
     if (sel == null || locked(sel) || (!grid[sel] && !notes[sel])) return;
@@ -140,12 +148,33 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
     sfx("select"); save();
   }, [history, done, save]);
 
+  const restart = async () => {
+    setBusy(true); setNote("");
+    try {
+      await triviaApi(`sudoku/${id}/restart/`, { method: "POST" });
+      const g = Array.from(P.givens, Number);
+      setGrid(g); setNotes({}); setMistakes(0); setSecs(0); setHistory([]); setHinted(new Set()); setHint(null);
+      setOver(false); setRevived(false); setFlash(null);
+      stateRef.current = { grid: g, notes: {}, mistakes: 0, secs: 0 };
+      sfx("pop");
+    } catch (e) { setNote(e.message); } finally { setBusy(false); }
+  };
+  const revive = async () => {
+    setBusy(true); setNote("");
+    try {
+      const r = await triviaApi(`sudoku/${id}/revive/`, { method: "POST" });
+      setMistakes(r.mistakes); stateRef.current = { ...stateRef.current, mistakes: r.mistakes };
+      setRevived(true); setOver(false); setP((p) => ({ ...p, xp: r.xp })); sfx("star");
+    } catch (e) { setNote(e.message); } finally { setBusy(false); }
+  };
+
   const askHint = async () => {
-    if (busy || done) return;
+    if (busy || done || paused || over) return;
     setBusy(true); setNote("");
     try {
       const h = await triviaApi(`sudoku/${id}/hint/`, { method: "POST", body: { grid: grid.join("") } });
       setHint(h); setSel(h.cell);
+      if (h.hints_used != null) setHintsUsed(h.hints_used);
       setP((p) => ({ ...p, xp: h.xp }));
       if (!h.wrong) { setHinted((s) => new Set([...s, h.cell])); put(h.digit, h.cell, true); }
       else sfx("wrong");
@@ -154,7 +183,7 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
 
   useEffect(() => {
     const h = (e) => {
-      if (e.altKey || done) return;
+      if (e.altKey || done || paused || over) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
       if (e.ctrlKey || e.metaKey) return;
       if (/^[1-9]$/.test(e.key)) { e.preventDefault(); put(Number(e.key)); }
@@ -168,7 +197,7 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [put, erase, undo, done]);
+  }, [put, erase, undo, done, paused, over]);
 
   const leave = () => { save(true); onBack(); };
 
@@ -179,10 +208,18 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
   const focus = hint ? new Set(hint.focus) : null;
 
   return (
-    <Shell onBack={leave} title={`${levelName} · ${P.number}`} sub={`${clock(secs)} · ${mistakes} mistake${mistakes === 1 ? "" : "s"}`}>
+    <Shell onBack={leave} title={`${levelName} · ${P.number}`} sub={`${clock(secs)} · Mistakes ${mistakes}/${P.max_mistakes || 3}`}
+      actions={!done && !over && <IconButton onClick={() => setPaused((x) => !x)} label={paused ? "Resume" : "Pause"}>{paused ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}</IconButton>}>
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row lg:gap-8 lg:px-6 lg:pb-6">
         {/* grid */}
-        <div className="flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4" style={{ containerType: "size" }}>
+        <div className="relative flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4" style={{ containerType: "size" }}>
+          {paused && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4" style={{ background: SD.bg }}>
+              <p className="text-3xl font-black">Paused</p>
+              <p className="font-bold opacity-70">{clock(secs)} · Mistakes {mistakes}/{P.max_mistakes || 3}</p>
+              <button onClick={() => setPaused(false)} className="rounded-2xl px-8 py-3 font-black text-lg flex items-center gap-2" style={{ background: SD.cell, color: INK }}><Play className="w-5 h-5" /> Resume</button>
+            </div>
+          )}
           <div className="grid grid-cols-3 rounded-2xl" style={{ width: "min(100cqw, 100cqh)", aspectRatio: "1", gap: "5px", padding: "5px", background: INK }}>
             {Array.from({ length: 9 }, (_, b) => (
               <div key={b} className="grid grid-cols-3 grid-rows-3" style={{ gap: "2px" }}>
@@ -233,7 +270,8 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
             <Tool label="Undo" icon={Undo2} onClick={undo} off={!history.length} />
             <Tool label="Erase" icon={Eraser} onClick={erase} off={sel == null || locked(sel)} />
             <Tool label={pencil ? "Notes on" : "Notes"} icon={Pencil} on={pencil} onClick={() => { setPencil((p) => !p); sfx("select"); }} />
-            <Tool label={`Hint · ${P.hint_xp} XP`} icon={busy ? Loader2 : Lightbulb} spin={busy} onClick={askHint} off={busy} />
+            <Tool label={P.premium ? `Hint · ${Math.max(0, (P.max_hints || 3) - hintsUsed)} left` : "Hint · 1 free a day"} icon={busy ? Loader2 : Lightbulb} spin={busy} onClick={askHint}
+              off={busy || (P.premium && hintsUsed >= (P.max_hints || 3))} />
           </div>
           {note && <p className="text-xs font-bold text-center" style={{ color: "#FFB4B4" }}>{note}</p>}
           <div className="grid grid-cols-9 lg:grid-cols-3 gap-1.5 lg:gap-2.5 select-none">
@@ -252,6 +290,13 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
         </aside>
       </div>
 
+      {over && !done && (
+        <ResultModal kind="loss" title="Game over"
+          sub={`That was mistake number ${P.max_mistakes || 3}. Start the puzzle again from the beginning${revived ? "." : `, or use a second chance for ${P.revive_xp || 20} XP and keep going.`}`}
+          say={note || (revived ? "You've used your second chance on this one." : "One more chance: one more mistake ends it.")}
+          onAgain={restart} againLabel="Start again"
+          onNext={revived ? null : revive} nextLabel={`Second chance · ${P.revive_xp || 20} XP`} onMenu={leave} />
+      )}
       {done && (
         <ResultModal kind="win" title="Sudoku solved!" xp={done.xp}
           sub={done.xp ? `${clock(secs)} · ${mistakes} mistake${mistakes === 1 ? "" : "s"} · ${hinted.size} hint${hinted.size === 1 ? "" : "s"}` : "You've solved this one before, so no XP this time."}

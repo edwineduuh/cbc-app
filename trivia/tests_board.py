@@ -1,3 +1,4 @@
+from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -41,6 +42,7 @@ class BoardGames(TestCase):
         self.assertEqual(APIClient(HTTP_HOST="localhost").get("/api/trivia/board/chess/").status_code, 401)
 
 
+@patch("trivia.board.premium", new=lambda user: True)
 class OnlineMatches(TestCase):
     def setUp(self):
         self.a = User.objects.create_user("ma", "ma@example.invalid", "pw-12345!", role="student", grade=7, first_name="Amani")
@@ -136,6 +138,7 @@ class Hints(TestCase):
         self.assertEqual(BoardGameStat.objects.get(user=u, game="chess").hints_used, 2)
 
 
+@patch("trivia.board.premium", new=lambda user: True)
 class DraughtsRules(TestCase):
     """The server's rules match the documented rule sets (and the browser's)."""
     def board(self, pieces):
@@ -144,12 +147,20 @@ class DraughtsRules(TestCase):
             b[r * 8 + c] = p
         return "".join(b)
 
-    def test_street_rules_are_russian_draughts(self):
+    def test_street_rules_are_east_african_drafti(self):
         from .draughts_rules import RULES, legal_moves
         b = self.board({(2, 1): "w", (1, 2): "b", (2, 5): "b"})
         moves = [(m["path"], m["caps"], m["crown"]) for m in legal_moves(b, "w", RULES["street"])]
-        self.assertEqual(moves, [([3, 30], [10, 21], True), ([3, 39], [10, 21], True)])   # crowned mid-jump, keeps going as a flying king
-        self.assertEqual([m["path"] for m in legal_moves(self.board({(4, 3): "w", (5, 2): "b"}), "w", RULES["street"])], [[49]])  # men capture backwards
+        self.assertEqual(moves, [([3], [10], True)])                 # reaching the far row mid-capture ends the move
+        self.assertEqual([m["path"] for m in legal_moves(self.board({(4, 3): "w", (5, 2): "b"}), "w", RULES["street"])], [[26], [28]])  # men never capture backwards
+        fly = legal_moves(self.board({(7, 0): "W"}), "w", RULES["street"])
+        self.assertEqual(sorted(m["path"][0] for m in fly), [7, 14, 21, 28, 35, 42, 49])   # kings fly along the diagonal
+
+    def test_street_equal_kings_draw(self):
+        from . import draughts_rules as dr
+        self.assertTrue(dr.equal_kings(self.board({(7, 0): "W", (0, 7): "B"})))
+        self.assertFalse(dr.equal_kings(self.board({(7, 0): "W", (0, 7): "B", (0, 5): "B"})))
+        self.assertFalse(dr.equal_kings(self.board({(7, 0): "W", (0, 7): "b"})))
 
     def test_classic_rules_are_english_draughts(self):
         from .draughts_rules import RULES, legal_moves
@@ -167,7 +178,7 @@ class DraughtsRules(TestCase):
 
 
 class DraughtsRulesAudit(TestCase):
-    """Rules checked against the Russian (street) and English (classic) rulebooks."""
+    """Rules checked against the East African drafti (street) and English (classic) rulebooks."""
     def board(self, pieces):
         b = ["."] * 64
         for (r, c), p in pieces.items():
@@ -186,7 +197,7 @@ class DraughtsRulesAudit(TestCase):
         from . import draughts_rules as dr
         self.assertIsNone(dr.draw_reason([], "street", "w"))
         # men moving back and forth is impossible; build a repetition with kings from a custom start
-        b0 = self.board({(7, 2): "W", (0, 5): "B"})
+        b0 = self.board({(7, 2): "W", (7, 6): "W", (0, 5): "B"})
         orig = dr.initial
         dr.initial = lambda: b0
         try:
@@ -196,3 +207,46 @@ class DraughtsRulesAudit(TestCase):
             self.assertIsNone(dr.draw_reason(moves[:4], "street", "w"))
         finally:
             dr.initial = orig
+
+
+class PaywallAndHearts(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from .tests import client_for
+        self.u = get_user_model().objects.create_user(username="pw", email="pw@t.local", password="x12345678!")
+        self.c = client_for(self.u)
+
+    def test_free_levels_online_and_hearts(self):
+        from unittest.mock import patch
+        from .models import BoardGameStat, TriviaProfile
+        BoardGameStat.objects.create(user=self.u, game="chess", level_beaten=2)
+        r = self.c.post("/api/trivia/board/chess/result/", {"level": 3, "result": "win"}, format="json")
+        self.assertEqual(r.status_code, 403)
+        self.assertTrue(r.json()["paywall"])
+        self.assertEqual(self.c.post("/api/trivia/board/chess/matches/", {}, format="json").status_code, 403)
+        h = self.c.get("/api/trivia/board/hearts/").json()
+        self.assertEqual(h["hearts"], 5)
+        for k in range(6):
+            h = self.c.post("/api/trivia/board/hearts/").json()
+        self.assertEqual(h["hearts"], 0)
+        self.assertGreater(h["next_in"], 0)
+        import datetime
+        TriviaProfile.objects.filter(user=self.u).update(hearts_at=TriviaProfile.objects.get(user=self.u).hearts_at - datetime.timedelta(hours=9))
+        self.assertEqual(self.c.get("/api/trivia/board/hearts/").json()["hearts"], 2)     # one back every 4 hours
+        with patch("library.entitlements.has_student_premium", return_value=True):
+            self.assertTrue(self.c.get("/api/trivia/board/hearts/").json()["unlimited"])
+            self.assertEqual(self.c.post("/api/trivia/board/chess/result/", {"level": 3, "result": "win"}, format="json").status_code, 200)
+
+    def test_trial_on_signup_once_per_phone(self):
+        from django.contrib.auth import get_user_model
+        from users.signals import start_trial
+        U = get_user_model()
+        a = U.objects.create_user(username="ta", email="ta@t.local", password="x", parent_phone="254700000001")
+        start_trial(a)
+        self.assertTrue(a.in_trial)
+        from library.entitlements import has_student_premium
+        self.assertTrue(has_student_premium(a))
+        b = U.objects.create_user(username="tb", email="tb@t.local", password="x", parent_phone="254700000001")
+        start_trial(b)
+        self.assertFalse(b.in_trial)
+        self.assertFalse(self.u.in_trial)                    # accounts made outside signup get no trial

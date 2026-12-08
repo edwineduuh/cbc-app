@@ -536,7 +536,7 @@ export default function SettingsPage() {
                                   "linear-gradient(135deg, #f59e0b, #ea580c)",
                               }}
                             >
-                              Subscribe - From KES 349/week
+                              Subscribe - From KES 750/month
                             </button>
                           </Link>
                         </div>
@@ -545,26 +545,20 @@ export default function SettingsPage() {
                           <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold mb-4">
                             Plans
                           </p>
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             {[
                               {
-                                name: "Weekly",
-                                price: "KES 349",
-                                period: "/week",
-                                highlight: false,
-                              },
-                              {
                                 name: "Monthly",
-                                price: "KES 999",
+                                price: "KES 750",
                                 period: "/month",
-                                note: "Save 33%",
+                                note: "Full package",
                                 highlight: false,
                               },
                               {
                                 name: "Termly",
-                                price: "KES 2,199",
+                                price: "KES 1,850",
                                 period: "/term",
-                                note: "Save 27% vs monthly",
+                                note: "Save KES 400 vs monthly",
                                 highlight: true,
                               },
                             ].map((plan) => (

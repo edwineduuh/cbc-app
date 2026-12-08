@@ -28,7 +28,21 @@ from .models import Sudoku, SudokuProgress, TriviaProfile
 
 LEVELS = ("easy", "medium", "hard", "expert")
 SOLVE_XP = {"easy": 10, "medium": 20, "hard": 30, "expert": 45}
-HINT_XP = 5
+HINT_XP = 15                    # subscribers: each hint costs this much XP
+MAX_HINTS = 3                   # subscribers: hints per puzzle
+FREE_HINTS_PER_DAY = 1          # free accounts: hints per day, then the paywall
+MAX_MISTAKES = 3                # the 3rd mistake ends the game
+REVIVE_XP = 20                  # "second chance" after game over, once per attempt
+FREE_LEVELS = ("easy", "medium")
+
+
+def premium(user):
+    from library.entitlements import has_student_premium
+    return bool(user.is_staff or has_student_premium(user))
+
+
+def paywall(msg):
+    return Response({"error": msg, "paywall": True}, status=403)
 # level -> (fewest givens, most givens, hardest technique allowed, hardest technique required)
 SPEC = {"easy": (36, 40, 1, 1), "medium": (29, 33, 1, 1), "hard": (25, 31, 2, 2), "expert": (22, 30, 4, 3)}
 
@@ -381,8 +395,8 @@ def levels(request):
     for p in live:
         if p.level in out:
             out[p.level].append(_card(p, progs.get(p.id)))
-    return Response({"levels": out, "solve_xp": SOLVE_XP, "hint_xp": HINT_XP,
-                     "solved": sum(1 for g in progs.values() if g.solved), "xp": engine.profile_for(request.user).xp})
+    return Response({"levels": out, "solve_xp": SOLVE_XP, "hint_xp": HINT_XP, "premium": premium(request.user),
+                     "free_levels": FREE_LEVELS, "solved": sum(1 for g in progs.values() if g.solved), "xp": engine.profile_for(request.user).xp})
 
 
 def _get(pk):
@@ -413,6 +427,8 @@ def puzzle(request, pk):
     p = _get(pk)
     if not p:
         return Response({"error": "That sudoku isn't available."}, status=404)
+    if p.level not in FREE_LEVELS and not premium(request.user):
+        return paywall(f"{p.level.title()} sudoku is part of the full package.")
     prog = SudokuProgress.objects.filter(user=request.user, puzzle=p).first()
     same = list(Sudoku.objects.filter(status="live", level=p.level).order_by("number", "id").values_list("id", flat=True))
     at = same.index(p.id) if p.id in same else -1
@@ -421,8 +437,9 @@ def puzzle(request, pk):
                      "grid": prog.grid if prog and prog.grid else p.givens, "notes": prog.notes if prog else {},
                      "mistakes": prog.mistakes if prog else 0, "hints": prog.hints if prog else 0,
                      "seconds": prog.seconds if prog else 0, "solved": bool(prog and prog.solved), "setter": p.setter,
-                     "next": nxt, "solve_xp": SOLVE_XP[p.level], "hint_xp": HINT_XP,
-                     "xp": engine.profile_for(request.user).xp})
+                     "next": nxt, "solve_xp": SOLVE_XP[p.level], "hint_xp": HINT_XP, "max_hints": MAX_HINTS,
+                     "max_mistakes": MAX_MISTAKES, "revive_xp": REVIVE_XP, "revived": bool(prog and prog.revived),
+                     "premium": premium(request.user), "xp": engine.profile_for(request.user).xp})
 
 
 @api_view(["POST"])
@@ -445,6 +462,9 @@ def save(request, pk):
         except (TypeError, ValueError):
             pass
         xp = 0
+        if prog.mistakes >= MAX_MISTAKES:                # game over: nothing counts until a restart or second chance
+            prog.save()
+            return Response({"solved": False, "xp": 0, "game_over": True})
         if grid == p.solution and not prog.solved:
             prog.solved, prog.solved_at = True, timezone.now()
             xp = engine.award_xp(request.user, SOLVE_XP[p.level], "sudoku", f"sudoku:{request.user.pk}:{p.pk}")
@@ -468,16 +488,61 @@ def hint_view(request, pk):
         return Response({"error": "This one is already solved."}, status=400)
     h = hint(p.givens, p.solution, grid)
     if not h.get("wrong"):
-        engine.profile_for(request.user)
-        with transaction.atomic():
-            paid = TriviaProfile.objects.filter(user=request.user, xp__gte=HINT_XP).update(xp=F("xp") - HINT_XP)
-            if not paid:
-                return Response({"error": f"A hint costs {HINT_XP} XP. Solve puzzles and play games to earn XP."}, status=402)
-            prog, _ = SudokuProgress.objects.select_for_update().get_or_create(user=request.user, puzzle=p)
-            prog.hints += 1
-            prog.save(update_fields=["hints"])
+        if not premium(request.user):                    # free: one hint a day, no XP cost
+            from django.core.cache import cache
+            key = f"sudoku-hint:{request.user.pk}:{engine.local_today()}"
+            if (cache.get(key) or 0) >= FREE_HINTS_PER_DAY:
+                return paywall("That was today's free hint. The full package gives you hints in every puzzle.")
+            cache.set(key, (cache.get(key) or 0) + 1, 60 * 60 * 26)
+            prog, _ = SudokuProgress.objects.get_or_create(user=request.user, puzzle=p)
+            SudokuProgress.objects.filter(pk=prog.pk).update(hints=F("hints") + 1)
+        else:
+            prog = SudokuProgress.objects.filter(user=request.user, puzzle=p).first()
+            if prog and prog.hints >= MAX_HINTS:
+                return Response({"error": f"You've used all {MAX_HINTS} hints for this puzzle. You can do the rest!"}, status=400)
+            engine.profile_for(request.user)
+            with transaction.atomic():
+                paid = TriviaProfile.objects.filter(user=request.user, xp__gte=HINT_XP).update(xp=F("xp") - HINT_XP)
+                if not paid:
+                    return Response({"error": f"A hint costs {HINT_XP} XP. Solve puzzles and play games to earn XP."}, status=402)
+                prog, _ = SudokuProgress.objects.select_for_update().get_or_create(user=request.user, puzzle=p)
+                prog.hints += 1
+                prog.save(update_fields=["hints"])
+        h["hints_used"] = SudokuProgress.objects.get(user=request.user, puzzle=p).hints
     h["xp"] = engine.profile_for(request.user).xp
     return Response(h)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def restart(request, pk):
+    """Start the puzzle again from the givens (after game over, or any time).
+    Hints already used stay used."""
+    p = _get(pk)
+    if not p:
+        return Response({"error": "That sudoku isn't available."}, status=404)
+    SudokuProgress.objects.filter(user=request.user, puzzle=p, solved=False).update(grid="", notes={}, mistakes=0, seconds=0, revived=False)
+    return Response({"grid": p.givens})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def revive(request, pk):
+    """Second chance after the 3rd mistake: keep the grid, one more mistake
+    allowed, for REVIVE_XP. Once per attempt."""
+    p = _get(pk)
+    prog = SudokuProgress.objects.filter(user=request.user, puzzle=p).first() if p else None
+    if not prog or prog.mistakes < MAX_MISTAKES:
+        return Response({"error": "Nothing to continue."}, status=400)
+    if prog.revived:
+        return Response({"error": "You've had your second chance on this one. Start again!"}, status=400)
+    engine.profile_for(request.user)
+    with transaction.atomic():
+        paid = TriviaProfile.objects.filter(user=request.user, xp__gte=REVIVE_XP).update(xp=F("xp") - REVIVE_XP)
+        if not paid:
+            return Response({"error": f"A second chance costs {REVIVE_XP} XP."}, status=402)
+        SudokuProgress.objects.filter(pk=prog.pk).update(mistakes=MAX_MISTAKES - 1, revived=True)
+    return Response({"mistakes": MAX_MISTAKES - 1, "xp": engine.profile_for(request.user).xp})
 
 
 # ── Admin API ─────────────────────────────────────────────────
