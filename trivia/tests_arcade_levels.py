@@ -191,3 +191,26 @@ class TriviaModesThatCount(TriviaBase):
         self.assertIsNotNone(res["level_result"])
         _, last = self.play(mode="category", right=True, category=self.sci.pk)
         self.assertIsNone(last["results"]["level_result"])
+
+
+class Riddles(TestCase):
+    def test_clean_seed_and_serve(self):
+        from django.contrib.auth import get_user_model
+        from . import arcade, arcade_content
+        from .models import ArcadeItem
+        d = arcade_content.clean("riddles", {"q": " What has keys? ", "a": "A piano", "w": ["a piano", "A map", "A map", "A door", "A diary", "x"], "h": "", "x": "Music"})
+        self.assertEqual(d, {"q": "What has keys?", "a": "A piano", "w": ["A map", "A door", "A diary"], "x": "Music"})
+        with self.assertRaises(arcade_content.ContentError):
+            arcade_content.clean("riddles", {"q": "", "a": "x"})
+        # the migration seeded the starter set, all three kinds, every one valid
+        live = ArcadeItem.objects.filter(game="riddles", status="live")
+        self.assertGreaterEqual(live.count(), 120)
+        self.assertEqual(set(live.values_list("kind", flat=True)), {"classic", "kitendawili", "brain"})
+        for it in live:
+            self.assertEqual(arcade_content.clean("riddles", it.data)["a"], it.data["a"])
+        u = get_user_model().objects.create_user(username="riddler", email="r@t.local", password="x12345678!")
+        r = arcade.start(u, "riddles")
+        self.assertEqual(len(r["items"][:8]), 8)
+        self.assertTrue(all(i["q"] and i["a"] for i in r["items"]))
+        with self.assertRaises(arcade.ArcadeError):
+            arcade.start(u, "grid-hunt")          # retired: switched off

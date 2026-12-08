@@ -1,0 +1,70 @@
+[
+  {"title": "Animals of the Mara", "pack": "easy", "theme": "Wildlife", "words": [
+    ["Lion", "King of the savannah, with a big mane"], ["Zebra", "Grazer with black and white stripes"],
+    ["Giraffe", "The tallest animal on Earth"], ["Hippo", "Huge animal that spends its days in rivers"],
+    ["Rhino", "Horned animal guarded by rangers at Ol Pejeta"], ["Cheetah", "The fastest animal on land"],
+    ["Elephant", "Has a trunk and tusks"], ["Hyena", "Scavenger famous for its laughing call"]]},
+  {"title": "At school", "pack": "easy", "theme": "School", "words": [
+    ["Chalk", "The teacher writes on the board with it"], ["Desk", "You sit at it in class"],
+    ["Bell", "It rings for break time"], ["Ruler", "Helps you draw straight lines"],
+    ["Book", "You read it page by page"], ["Pencil", "Write with it, then rub out mistakes"],
+    ["Exam", "A test at the end of term"], ["Lunch", "The midday meal break"]]},
+  {"title": "Your body", "pack": "easy", "theme": "Science", "words": [
+    ["Heart", "It pumps blood around your body"], ["Lungs", "You breathe with them"],
+    ["Brain", "You think with it"], ["Teeth", "You chew with them"],
+    ["Skin", "Your largest organ: it covers your whole body"], ["Knee", "The joint in the middle of your leg"],
+    ["Ear", "You hear with it"], ["Nose", "You smell with it"]]},
+  {"title": "Flag colours and shapes", "pack": "easy", "theme": "Kenya", "words": [
+    ["Red", "Kenyan flag colour for the blood shed for freedom"], ["Green", "Kenyan flag colour for the land"],
+    ["Black", "Kenyan flag colour for the people"], ["White", "Kenyan flag colour for peace"],
+    ["Circle", "A perfectly round shape"], ["Square", "A shape with four equal sides and four right angles"],
+    ["Triangle", "A shape with three sides"], ["Oval", "The shape of an egg"]]},
+  {"title": "Food at home", "pack": "easy", "theme": "Kenyan food", "words": [
+    ["Ugali", "Maize-flour staple, often served with sukuma"], ["Chapati", "Soft, round flatbread"],
+    ["Mandazi", "Sweet fried dough, great with tea"], ["Githeri", "Maize and beans boiled together"],
+    ["Pilau", "Spiced rice dish from the coast"], ["Sukuma", "___ wiki: kale that pushes the week along"],
+    ["Chai", "Tea, usually with milk"], ["Nyama choma", "Roasted meat"]]},
+  {"title": "Weather watch", "pack": "easy", "theme": "Weather", "words": [
+    ["Rain", "Water falling from clouds"], ["Sun", "Our nearest star, bright in the day"],
+    ["Cloud", "Floating white or grey mass in the sky"], ["Wind", "Moving air"],
+    ["Storm", "Bad weather with strong wind and heavy rain"], ["Thunder", "The loud bang after lightning"],
+    ["Rainbow", "Seven colours across the sky after rain"], ["Fog", "Cloud close to the ground that makes it hard to see"]]},
+
+  {"title": "Around Kenya", "pack": "medium", "theme": "Geography", "words": [
+    ["Nairobi", "Kenya's capital city"], ["Mombasa", "Kenya's biggest port, on the Indian Ocean"],
+    ["Kisumu", "City on the shores of Lake Victoria"], ["Turkana", "The world's largest desert lake, in northern Kenya"],
+    ["Rift", "The Great ___ Valley"], ["Tana", "Kenya's longest river"],
+    ["Meru", "Town and county on the eastern side of Mount Kenya"], ["Amboseli", "Park famous for elephants below Kilimanjaro"],
+    ["Nakuru", "Lake and city famous for flamingos"], ["Lamu", "Old Swahili island town, a World Heritage Site"]]},
+  {"title": "How plants work", "pack": "medium", "theme": "Science", "words": [
+    ["Photosynthesis", "How plants make food from sunlight"], ["Chlorophyll", "The green pigment in leaves"],
+    ["Root", "Takes in water from the soil"], ["Stem", "Holds the plant up and carries water"],
+    ["Leaf", "Flat green part where food is made"], ["Oxygen", "The gas plants give off"],
+    ["Pollen", "Yellow dust that bees carry between flowers"], ["Seed", "It grows into a new plant"],
+    ["Germination", "A seed starting to grow"], ["Xylem", "Tubes that carry water up a plant"]]},
+  {"title": "Kiswahili words", "pack": "medium", "theme": "Kiswahili", "words": [
+    ["Shule", "School"], ["Mwalimu", "Teacher"], ["Rafiki", "Friend"], ["Chakula", "Food"],
+    ["Maji", "Water"], ["Simba", "Lion"], ["Habari", "News, and a way of saying hello"],
+    ["Asante", "Thank you"], ["Karibu", "Welcome"], ["Nyumba", "House"]]},
+  {"title": "Maths words", "pack": "medium", "theme": "Mathematics", "words": [
+    ["Fraction", "A part of a whole, like one half"], ["Decimal", "A number with a point, like 2.5"],
+    ["Perimeter", "The distance all the way around a shape"], ["Area", "The space inside a shape"],
+    ["Angle", "Measured in degrees where two lines meet"], ["Radius", "Half of a circle's diameter"],
+    ["Prime", "A number with exactly two factors"], ["Even", "Divisible by two"],
+    ["Sum", "The answer to an addition"], ["Product", "The answer to a multiplication"]]},
+
+  {"title": "Kenya's story", "pack": "hard", "theme": "History", "words": [
+    ["Uhuru", "Freedom: Kenya won it in 1963"], ["Mau Mau", "Fighters for land and freedom in the 1950s"],
+    ["Kenyatta", "Surname of Kenya's first president"], ["Maathai", "Nobel Peace Prize winner who founded the Green Belt Movement"],
+    ["Constitution", "Kenya's new one was promulgated in 2010"], ["Madaraka", "Day on 1 June marking self-rule"],
+    ["Mashujaa", "Heroes' Day, on 20 October"], ["Jamhuri", "Day on 12 December celebrating the republic"],
+    ["Parliament", "Where the National Assembly and the Senate make laws"], ["Dedan Kimathi", "Mau Mau leader whose statue stands in Nairobi"],
+    ["Odinga", "Jaramogi Oginga ___, Kenya's first vice-president"]]},
+  {"title": "Space and forces", "pack": "hard", "theme": "Physics", "words": [
+    ["Gravity", "The force that pulls things towards the Earth"], ["Orbit", "The path of a planet around the Sun"],
+    ["Galaxy", "A huge group of stars, like the Milky Way"], ["Asteroid", "A rocky object orbiting the Sun, smaller than a planet"],
+    ["Eclipse", "When the Moon blocks the Sun, or the Earth's shadow covers the Moon"], ["Atmosphere", "The layer of gases around the Earth"],
+    ["Friction", "The force that slows things sliding over each other"], ["Magnet", "It attracts iron"],
+    ["Velocity", "Speed in a given direction"], ["Neptune", "The planet farthest from the Sun"],
+    ["Satellite", "An object that orbits a planet"], ["Telescope", "Instrument for looking at distant stars"]]}
+]

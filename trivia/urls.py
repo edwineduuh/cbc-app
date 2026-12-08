@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import admin_views, board, match, views
+from . import admin_views, board, crossword, match, views
 
 urlpatterns = [
     # Players
@@ -15,6 +15,14 @@ urlpatterns = [
     path("trivia/achievements/", views.achievements, name="trivia-achievements"),
     path("trivia/leaderboard/", views.leaderboard, name="trivia-leaderboard"),
     path("trivia/profile/", views.profile, name="trivia-profile"),
+    path("trivia/crosswords/", crossword.packs, name="crosswords"),
+    path("trivia/crosswords/<int:pk>/", crossword.puzzle, name="crossword"),
+    path("trivia/crosswords/<int:pk>/save/", crossword.save, name="crossword-save"),
+    path("trivia/crosswords/<int:pk>/reveal/", crossword.reveal, name="crossword-reveal"),
+    path("admin/trivia/crosswords/", crossword.admin_list, name="crossword-admin"),
+    path("admin/trivia/crosswords/arrange/", crossword.admin_arrange, name="crossword-admin-arrange"),
+    path("admin/trivia/crosswords/clue/", crossword.admin_clue, name="crossword-admin-clue"),
+    path("admin/trivia/crosswords/<int:pk>/", crossword.admin_detail, name="crossword-admin-detail"),
     path("trivia/board/match/<str:code>/", match.match, name="board-match"),
     path("trivia/board/match/<str:code>/join/", match.join, name="board-match-join"),
     path("trivia/board/match/<str:code>/move/", match.move, name="board-match-move"),

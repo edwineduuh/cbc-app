@@ -140,6 +140,7 @@ export function ArcadeGames({ goContent, only, openGame }) {
 /* ───────────── Content ───────────── */
 function preview(game, d) {
   switch (game) {
+    case "riddles": return <><b>{d.q}</b><span className="block text-xs truncate" style={C.muted}>{d.a}{d.w?.length ? ` · not: ${d.w.join(", ")}` : ""}</span></>;
     case "emoji-riddle": return <><span className="text-xl mr-2">{d.e}</span>{d.a}</>;
     case "who-am-i": return <><b>{d.a}</b><span className="block text-xs truncate" style={C.muted}>{(d.c || []).join(" → ")}</span></>;
     case "closest-wins": return <>{d.q} <b style={{ color: "#20B8A6" }}>{Number(d.a).toLocaleString()}</b><span className="text-xs" style={C.muted}> ({d.min}-{d.max})</span></>;
@@ -198,9 +199,11 @@ function ItemEditor({ game, schema, item, onClose, onSaved }) {
                     style={f[fl.k] === v ? { background: v ? "#3CCB8B" : "#F07178", color: "#080F1D" } : C.field}>{v ? "True" : "False"}</button>
                 ))}
               </div>
+            ) : fl.type === "long" ? (
+              <textarea rows={3} value={f[fl.k]} onChange={(e) => setF({ ...f, [fl.k]: e.target.value })} className={input} style={C.field} />
             ) : fl.type === "list" || fl.type === "pairs" ? (
               <textarea rows={fl.type === "pairs" ? 8 : fl.n || 3} value={f[fl.k]} onChange={(e) => setF({ ...f, [fl.k]: e.target.value })}
-                placeholder={fl.type === "pairs" ? "Cheetah = 110\nLion = 80" : fl.n ? "One clue per line, vaguest first" : "Words, separated by commas"}
+                placeholder={fl.type === "pairs" ? "Cheetah = 110\nLion = 80" : fl.k === "w" ? "One wrong option per line" : fl.n ? "One clue per line, vaguest first" : "Words, separated by commas"}
                 className={input} style={C.field} />
             ) : (
               <input type={fl.type === "number" ? "number" : "text"} value={f[fl.k]} onChange={(e) => setF({ ...f, [fl.k]: e.target.value })} className={input} style={C.field} />
@@ -227,6 +230,7 @@ function ItemEditor({ game, schema, item, onClose, onSaved }) {
 }
 
 const CSV_HINT = {
+  "riddles": "kind,q,a,w,h,x\nclassic,What has keys but can't open locks?,A piano,A map|A door|A diary,It makes music.,\nkitendawili,Popo mbili zavuka mto.,Macho,Mbawa|Miguu|Masikio,Unatumia kuona.,",
   "emoji-riddle": "kind,e,a\nmovie,🦁👑,The Lion King",
   "who-am-i": "kind,a,c\nanimal,Zebra,I graze|I live in herds|Lions hunt me|My stripes are black and white",
   "closest-wins": "q,a,min,max\nHow many legs do 9 spiders have?,72,0,150",

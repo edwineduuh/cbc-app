@@ -25,6 +25,7 @@ from .models import ArcadePlay, ArcadeProgress
 
 # key: (name, max score in one play, most points a second a superb player can make)
 GAMES = {
+    "riddles":        ("Riddles", 40000, 900),
     "colour-clash":   ("Colour Clash", 60000, 900),
     "bubble-burst":   ("Bubble Burst", 60000, 900),
     "fuse":           ("Fuse", 80000, 900),

@@ -128,7 +128,7 @@ function Results({ meta, res, local, onAgain, onPick, perGame }) {
   }, [onAgain, res]);
   const score = res?.score ?? local.score;
   const nextMix = res?.mix?.games?.find((g) => !res.mix.done.includes(g) && g !== meta.key);
-  const others = GAMES.filter((g) => g.key !== meta.key && g.C);
+  const others = GAMES.filter((g) => g.key !== meta.key && g.C && !g.retired);
   const suggestion = GAME_BY_KEY[nextMix] || others[Math.floor((score / 7) % others.length)];
   const gap = res && res.best > score ? res.best - score : 0;
   return (

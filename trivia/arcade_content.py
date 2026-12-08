@@ -1,8 +1,8 @@
 """Arcade content the admin owns: what's in it, how it's checked, how it's
 served without repeats, and AI drafts the admin reviews before they go live.
 
-Six games read their rounds from here (emoji-riddle, who-am-i, closest-wins,
-fuse, higher-lower, grid-hunt). The rest build every round from rules, so
+Seven games read their rounds from here (riddles, emoji-riddle, who-am-i,
+closest-wins, fuse, higher-lower, grid-hunt). The rest build every round from rules, so
 they never run out.
 """
 from __future__ import annotations
@@ -17,6 +17,16 @@ from .models import ArcadeItem, ArcadeSeen
 
 # game -> (label, fields help, rounds served per play, default kinds)
 SCHEMAS = {
+    "riddles": {
+        "label": "Riddles", "rounds": 8, "kinds": ["classic", "kitendawili", "brain"],
+        "help": ("A real riddle with one clear answer. classic = English riddles, kitendawili = Kiswahili "
+                 "vitendawili (players tap 'Tega!' first), brain = logic and number tricks. Give 3 wrong options "
+                 "that sound possible but can't also be right; with fewer, wrong options come from other riddles."),
+        "fields": [{"k": "q", "label": "Riddle", "type": "long"}, {"k": "a", "label": "Answer", "type": "text"},
+                   {"k": "w", "label": "Wrong options (3, one per line)", "type": "list", "n": 3},
+                   {"k": "h", "label": "Hint (optional, costs half the points)", "type": "text"},
+                   {"k": "x", "label": "Explanation shown after answering (optional)", "type": "long"}],
+    },
     "emoji-riddle": {
         "label": "Emoji Riddle", "rounds": 12, "kinds": ["word", "movie", "job"],
         "help": "Emojis that spell an answer. Wrong options come from other items of the same kind.",
@@ -51,9 +61,9 @@ SCHEMAS = {
         "fields": [{"k": "theme", "label": "Theme", "type": "text"}, {"k": "words", "label": "Words", "type": "list"}],
     },
 }
-KEY_FIELD = {"emoji-riddle": "a", "who-am-i": "a", "closest-wins": "q", "fuse": "s", "higher-lower": "m",
+KEY_FIELD = {"riddles": "q", "emoji-riddle": "a", "who-am-i": "a", "closest-wins": "q", "fuse": "s", "higher-lower": "m",
              "grid-hunt": "theme"}                   # the field that makes an item unique
-DISTRACTOR_GAMES = {"emoji-riddle", "who-am-i"}      # options come from other items
+DISTRACTOR_GAMES = {"riddles", "emoji-riddle", "who-am-i"}      # options come from other items
 EXTRA_FOR_OPTIONS = 60
 
 
@@ -80,6 +90,19 @@ def clean(game: str, data: dict) -> dict:
         if not v:
             raise ContentError(f"{name} is required.")
         return v
+    if game == "riddles":
+        a = txt("a", "Answer")[:80]
+        wrong = []
+        for w in d.get("w") or []:
+            w = str(w).strip()[:80]
+            if w and w.lower() != a.lower() and w.lower() not in [x.lower() for x in wrong]:
+                wrong.append(w)
+        out = {"q": txt("q", "Riddle")[:300], "a": a, "w": wrong[:3]}
+        for k, n in (("h", 120), ("x", 300)):
+            v = str(d.get(k) or "").strip()[:n]
+            if v:
+                out[k] = v
+        return out
     if game == "emoji-riddle":
         return {"e": txt("e", "Emojis")[:40], "a": txt("a", "Answer")[:60]}
     if game == "who-am-i":
@@ -175,6 +198,8 @@ def counts() -> dict:
 # ── AI drafts ────────────────────────────────────────────────
 
 _SHAPE = {
+    "riddles": ('{"kind": "classic|kitendawili|brain", "q": "the riddle", "a": "short answer", '
+                '"w": ["wrong", "wrong", "wrong"], "h": "small hint", "x": "one line on why the answer works"}'),
     "emoji-riddle": '{"kind": "word|movie|job", "e": "2-4 emojis", "a": "answer"}',
     "who-am-i": '{"kind": "animal|place|person", "a": "answer", "c": ["vague clue", "clue", "sharper clue", "giveaway clue"]}',
     "closest-wins": '{"q": "question with a number answer", "a": 206, "min": 0, "max": 500}',
@@ -198,6 +223,10 @@ def draft_with_ai(game: str, n: int = 20, grade_from=None, grade_to=None, topic:
     avoid = ", ".join(sorted(existing)[:150])
     system = ("You write content for fast, fun brain games for school students. Facts must be true and "
               "checkable; numbers must be accurate. Mix Kenyan, African and world content. Return JSON only.")
+    if game == "riddles":
+        system += (" Riddles must be clever (wordplay, double meanings, a trick), have exactly one answer, and "
+                   "none of the wrong options may also fit. Write vitendawili in correct, natural Kiswahili in "
+                   "the traditional style, with Kiswahili answers and options.")
     prompt = (f"Write {n} NEW items for the game '{SCHEMAS[game]['label']}'. {SCHEMAS[game]['help']}\n"
               f"Audience: {level}. Fun, surprising, never babyish.\n"
               + (f"Topic focus: {topic}\n" if topic else "")

@@ -389,3 +389,43 @@ class BoardMatch(models.Model):
     class Meta:
         db_table = "board_matches"
         indexes = [models.Index(fields=["status", "updated_at"])]
+
+
+class Crossword(models.Model):
+    """A crossword the admin set: every answer and clue is theirs; the grid
+    layout comes from crossword.arrange(). `words`: [{a, e, c, r, col, d}]."""
+    title = models.CharField(max_length=80)
+    pack = models.CharField(max_length=8, default="easy", db_index=True)     # easy / medium / hard
+    number = models.PositiveIntegerField(default=1)                          # order inside the pack
+    theme = models.CharField(max_length=60, blank=True, default="")
+    setter = models.CharField(max_length=60, blank=True, default="")         # byline: "Set by ..."
+    words = models.JSONField(default=list)
+    width = models.PositiveSmallIntegerField(default=0)
+    height = models.PositiveSmallIntegerField(default=0)
+    min_grade = models.PositiveSmallIntegerField(null=True, blank=True)
+    max_grade = models.PositiveSmallIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=8, default="draft", db_index=True)  # draft / live
+    source = models.CharField(max_length=12, default="admin")                # builtin / admin
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "trivia_crosswords"
+        ordering = ["pack", "number", "id"]
+
+
+class CrosswordProgress(models.Model):
+    """A player's letters in one crossword. letters: {"r,c": "A"}; correct: word indices."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    puzzle = models.ForeignKey(Crossword, on_delete=models.CASCADE, related_name="progress")
+    letters = models.JSONField(default=dict)
+    correct = models.JSONField(default=list)
+    solved = models.BooleanField(default=False)
+    solved_at = models.DateTimeField(null=True, blank=True)
+    reveals = models.PositiveIntegerField(default=0)
+    xp = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "trivia_crossword_progress"
+        constraints = [models.UniqueConstraint(fields=["user", "puzzle"], name="crossword_progress_once")]
