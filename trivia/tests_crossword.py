@@ -22,8 +22,9 @@ class Crosswords(TestCase):
         self.c = client_for(self.u)
 
     def test_seed_is_valid(self):
-        live = Crossword.objects.filter(status="live")
+        live = Crossword.objects.filter(source="builtin")
         self.assertEqual(live.count(), 12)
+        self.assertFalse(live.filter(status="live").exists())       # starters stay hidden until the admin publishes
         seed_words = {"easy": 6 * 8, "medium": 4 * 10, "hard": 11 + 12}
         for pack, n in seed_words.items():
             self.assertEqual(sum(len(p.words) for p in live.filter(pack=pack)), n, pack)   # nothing dropped
@@ -48,6 +49,8 @@ class Crosswords(TestCase):
                                                       {"a": "DOG", "c": "x", "r": 0, "col": 0, "d": "d"}]})
 
     def test_play_save_solve_once_and_reveal(self):
+        self.assertEqual(self.c.get("/api/trivia/crosswords/").json()["packs"]["easy"], [])
+        Crossword.objects.filter(pack="easy").update(status="live")
         p = Crossword.objects.filter(pack="easy").first()
         packs = self.c.get("/api/trivia/crosswords/").json()
         self.assertEqual(len(packs["packs"]["easy"]), 6)

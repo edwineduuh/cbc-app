@@ -234,8 +234,9 @@ export default function ArcadeHome() {
           </motion.section>
 
           {/* Board games */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
             {[{ href: "/play/crossword", emoji: "▦", name: "Crosswords", tag: "Packs from easy to hard. Every right word turns gold.", grad: ["#2F7D5B", "#11202B"], label: "WORD PUZZLE · NEW" },
+              { href: "/play/sudoku", emoji: "⊞", name: "Sudoku", tag: "Easy to expert, with hints that teach you the trick.", grad: ["#2B5F9E", "#11202B"], label: "NUMBER PUZZLE · NEW" },
               { href: "/play/chess", emoji: "♞", name: "Chess", tag: "Learn every piece, then beat the computer from Rookie to Master.", grad: ["#8B5CF6", "#4C1D95"] },
               { href: "/play/draughts", emoji: "⛀", name: "Draughts", tag: "Street or classic rules. Jumps, kings and a tough computer.", grad: ["#F59E0B", "#7C2D12"] }].map((g, i) => (
               <motion.div key={g.href} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 * i }} whileHover={{ y: -4 }} whileTap={{ scale: 0.97 }}

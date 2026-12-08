@@ -429,3 +429,39 @@ class CrosswordProgress(models.Model):
     class Meta:
         db_table = "trivia_crossword_progress"
         constraints = [models.UniqueConstraint(fields=["user", "puzzle"], name="crossword_progress_once")]
+
+
+class Sudoku(models.Model):
+    """One sudoku with a single solution. givens / solution: 81 digits, row by
+    row, "0" for an empty square. grade: hardest technique needed (1-3, 9 = more)."""
+    level = models.CharField(max_length=8, default="easy", db_index=True)     # easy / medium / hard / expert
+    number = models.PositiveIntegerField(default=1)
+    givens = models.CharField(max_length=81)
+    solution = models.CharField(max_length=81)
+    grade = models.PositiveSmallIntegerField(default=1)
+    status = models.CharField(max_length=8, default="live", db_index=True)
+    source = models.CharField(max_length=12, default="builtin")              # builtin / generated
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "trivia_sudoku"
+        ordering = ["level", "number", "id"]
+
+
+class SudokuProgress(models.Model):
+    """A player's grid in one sudoku. notes: {"cell index": "128"}."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    puzzle = models.ForeignKey(Sudoku, on_delete=models.CASCADE, related_name="progress")
+    grid = models.CharField(max_length=81, blank=True, default="")
+    notes = models.JSONField(default=dict)
+    mistakes = models.PositiveIntegerField(default=0)
+    hints = models.PositiveIntegerField(default=0)
+    seconds = models.PositiveIntegerField(default=0)
+    solved = models.BooleanField(default=False)
+    solved_at = models.DateTimeField(null=True, blank=True)
+    xp = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "trivia_sudoku_progress"
+        constraints = [models.UniqueConstraint(fields=["user", "puzzle"], name="sudoku_progress_once")]

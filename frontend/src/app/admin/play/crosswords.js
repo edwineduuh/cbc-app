@@ -112,7 +112,7 @@ function Editor({ item, onClose, onSaved }) {
           </div>
           {paste != null && (
             <div className="mb-3">
-              <textarea rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} className={input} style={C.field} placeholder={"One per line:\nNAIROBI = Kenya's capital city\nMOUNT KENYA = Africa's second-highest mountain"} />
+              <textarea rows={6} value={paste} onChange={(e) => setPaste(e.target.value)} className={input} style={C.field} placeholder={"One per line:\nANSWER = your clue\nANOTHER ANSWER = another clue"} />
               <div className="flex gap-2 mt-2"><button onClick={addPasted} className={btn} style={primary}>Add these</button><button onClick={() => setPaste(null)} className={btn} style={C.field}>Cancel</button></div>
             </div>
           )}

@@ -318,7 +318,7 @@ export default function CrosswordPlayer({ id, onBack, onOpen, packName }) {
   );
 }
 
-function Shell({ onBack, title, sub, actions, children }) {
+export function Shell({ onBack, title, sub, actions, children }) {
   return (
     <motion.div className="fixed inset-0 z-[90] flex flex-col text-white overflow-hidden" style={{ background: CW.bg }} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
       <header className="flex items-center gap-2 px-3 sm:px-5 pt-3 pb-1 shrink-0">
