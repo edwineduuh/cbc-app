@@ -247,7 +247,7 @@ THE KICD DESIGN ABOVE IS THE SYLLABUS. Follow it exactly:
 
 Subject: {topic.subject.name}
 Grade: {topic.grade}
-Strand: {topic.name}{focus}{kicd_rules}{_source_block(topic)}{_knowledge_block(topic, substrand, notes=6, questions=3, bank=0, max_chars=4500)}
+Strand: {topic.name}{focus}{kicd_rules}{_source_block(topic)}{_knowledge_block(topic, substrand, notes=8, questions=6, bank=2, max_chars=30000, whole=True)}
 Teach from ALL of the material above together: the KICD design sets what to teach, the class notes
 how it is taught in Kenyan classrooms (use their terms, definitions and examples), the past questions
 how it is examined (make sure the lesson prepares the learner for exactly that), and the question
@@ -304,7 +304,7 @@ words are enough. Never draw with text characters.
 
 # Bump to rewrite every cached lesson the next time it is opened (the old one
 # is shown until the new one is ready). v2: KICD-led + diagrams.
-LESSON_VERSION = 2
+LESSON_VERSION = 3          # 3: written from every note and past question filed under it
 
 
 def _prepare_figures(lesson: dict) -> None:
@@ -360,7 +360,7 @@ A card is a short, specific front and a precise answer, plus a real explanation 
 You may use LaTeX for maths (\\( \\) inline, \\[ \\] display).
 Respond with VALID JSON ONLY."""
 
-CARDS_VERSION = 2          # older decks are rewritten when opened
+CARDS_VERSION = 3          # older decks are rewritten when opened
 
 
 def generate_flashcards(topic, substrand=None, count: int = 20) -> list:
@@ -378,7 +378,7 @@ Subject: {topic.subject.name}
 Grade: {topic.grade}
 Strand: {topic.name}{focus}
 {_kicd_block(topic, substrand)}
-{_source_block(topic)}{_knowledge_block(topic, substrand, notes=6, questions=6, bank=0, max_chars=6000)}
+{_source_block(topic)}{_knowledge_block(topic, substrand, notes=8, questions=8, bank=3, max_chars=30000, whole=True)}
 COVERAGE (most important):
 - First list for yourself every specific learning outcome above and every key term, fact,
   rule, formula, process and example in the class notes. Every one of them gets at least
@@ -534,7 +534,7 @@ def tutor_chat(topic, history: list, attachment: dict = None, max_tokens: int = 
     # the cached history still matches.
     asked = str(messages[-1]["content"] or "")
     try:
-        extra = _knowledge_block(topic, None, query=asked, notes=3, questions=2, bank=2, max_chars=2200)
+        extra = _knowledge_block(topic, None, query=asked, notes=5, questions=3, bank=2, max_chars=4500)
     except Exception:
         extra = ""
     if extra and len(asked.strip()) >= 8:

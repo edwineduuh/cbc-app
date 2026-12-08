@@ -107,6 +107,27 @@ class BankFromUploads(Fixture):
                                             topic=self.sub.topic, query="maintain a jembe")
         self.assertEqual((block, used), ("", []))
 
+    def test_lessons_and_cards_read_every_note_filed_under_the_substrand(self):
+        from questions import tutor
+        self.upload(NOTES_TEXT, doc_kind="notes")
+        ex = PaperExemplar.objects.get()
+        for k in range(15):                     # far more passages than a search would pick
+            KnowledgeChunk.objects.create(exemplar=ex, kind="note", grade=9, subject=self.agri, substrand=self.sub,
+                                          text=f"Passage {k}: oil the moving parts of tool number {k}.",
+                                          tokens="oil", fingerprint=f"fp{k}")
+        whole, _ = knowledge.context_for(subject=self.agri, grade=9, substrand=self.sub, topic=self.sub.topic,
+                                         notes=6, questions=0, bank=0, max_chars=30000, whole=True)
+        for k in range(15):
+            self.assertIn(f"Passage {k}:", whole)
+        some, _ = knowledge.context_for(subject=self.agri, grade=9, substrand=self.sub, topic=self.sub.topic,
+                                        notes=6, questions=0, bank=0)
+        self.assertLess(some.count("Passage "), 15)
+        # the deck prompt is built from all of them
+        seen = {}
+        with mock.patch.object(tutor, "_write_content", side_effect=lambda s, u, *a, **k: seen.setdefault("u", u) and '{"cards": []}'):
+            tutor.generate_flashcards(self.sub.topic, self.sub)
+        self.assertIn("Passage 14:", seen["u"])
+
     def test_assessment_prompt_carries_the_bank(self):
         from questions import assessments
         self.upload(NOTES_TEXT, doc_kind="notes")

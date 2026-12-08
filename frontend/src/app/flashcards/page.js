@@ -100,8 +100,9 @@ function Deck({ selection, onBack }) {
             return incoming;
           }
           // A deeper rewrite of a deck replaces the old cards not reached yet.
-          const fresh = new Set(incoming.filter((c) => (c.v || 1) >= 2).map((c) => c.substrand));
-          prev = prev.filter((c, k) => k <= iRef.current || c.type === "review" || (c.v || 1) >= 2 || !fresh.has(c.substrand));
+          const newest = {};
+          for (const c of incoming) newest[c.substrand] = Math.max(newest[c.substrand] || 1, c.v || 1);
+          prev = prev.filter((c, k) => k <= iRef.current || c.type === "review" || (c.v || 1) >= (newest[c.substrand] || 1));
           const seen = new Set(prev.map((c) => `${c.substrand}|${c.front}`));
           return [...prev, ...incoming.filter((c) => !seen.has(`${c.substrand}|${c.front}`))];
         });
