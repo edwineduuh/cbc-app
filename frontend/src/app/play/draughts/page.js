@@ -4,7 +4,8 @@
 import { useSyncExternalStore } from "react";
 import { motion } from "framer-motion";
 import BoardGamePage from "@/components/board/BoardGamePage";
-import { DRAUGHTS_LESSONS, RULES, draughtsAdapter, draughtsLesson } from "@/components/board/draughts";
+import { draughtsAdapter } from "@/components/board/adapters";
+import { DRAUGHTS_LESSONS, RULES, draughtsLesson } from "@/components/board/draughts";
 import { DiscArt, INK } from "@/components/board/pieces";
 
 const KEY = "draughts-rules";

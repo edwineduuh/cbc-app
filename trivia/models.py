@@ -354,6 +354,7 @@ class BoardGameStat(models.Model):
     friend_wins = models.PositiveIntegerField(default=0)             # online games against friends
     friend_losses = models.PositiveIntegerField(default=0)
     friend_draws = models.PositiveIntegerField(default=0)
+    hints_used = models.PositiveIntegerField(default=0)              # hints bought with XP in games against the computer
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -381,6 +382,7 @@ class BoardMatch(models.Model):
     result = models.CharField(max_length=5, blank=True, default="")   # w | b | draw
     reason = models.CharField(max_length=40, blank=True, default="")
     rematch = models.CharField(max_length=8, blank=True, default="")  # code of the rematch, once made
+    winner_xp = models.PositiveSmallIntegerField(default=0)          # XP the winner earned, shown on their result screen
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

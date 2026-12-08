@@ -24,6 +24,7 @@ urlpatterns = [
     path("trivia/board/<str:game>/", board.stats, name="board-stats"),
     path("trivia/board/<str:game>/result/", board.result, name="board-result"),
     path("trivia/board/<str:game>/tutorial/", board.tutorial, name="board-tutorial"),
+    path("trivia/board/<str:game>/hint/", board.hint, name="board-hint"),
     path("trivia/arcade/", views.arcade_hub, name="arcade-hub"),
     path("trivia/arcade/start/", views.arcade_start, name="arcade-start"),
     path("trivia/arcade/finish/", views.arcade_finish, name="arcade-finish"),

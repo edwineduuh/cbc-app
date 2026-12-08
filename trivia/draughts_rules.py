@@ -1,11 +1,20 @@
-"""Draughts rules on the server, for online matches (the same rules as
-frontend/src/components/board/draughts.js). A board is a 64-character string,
-index = row * 8 + col, row 0 at the top: "." empty, "w"/"b" men, "W"/"B" kings.
-White starts at the bottom and moves up."""
+"""Draughts rules on the server, for online matches - exactly the rules in
+frontend/src/components/board/draughts.js:
+
+  street  - Russian draughts (draughts-64): men capture forwards and backwards,
+            kings fly, a man crowned during a capture keeps capturing as a king,
+            light moves first.
+  classic - English draughts: men capture forwards only, kings step one square,
+            crowning ends the move, dark moves first.
+  Both: capturing is compulsory (free choice of which), sequences must be
+  finished, jumped pieces stay until the move ends (no piece jumped twice).
+
+A board is a 64-character string, index = row * 8 + col, row 0 at the top:
+"." empty, "w"/"b" men, "W"/"B" kings. White starts at the bottom and moves up."""
 
 RULES = {
-    "street": {"flying": True, "men_back": True},
-    "classic": {"flying": False, "men_back": False},
+    "street": {"flying": True, "men_back": True, "mid_crown": True, "first": "w"},
+    "classic": {"flying": False, "men_back": False, "mid_crown": False, "first": "b"},
 }
 DIRS = [(-1, -1), (-1, 1), (1, -1), (1, 1)]
 
@@ -30,11 +39,15 @@ def _fwd(s):
     return -1 if s == "w" else 1
 
 
+def _crown_row(s):
+    return 0 if s == "w" else 7
+
+
 def _on(r, c):
     return 0 <= r < 8 and 0 <= c < 8
 
 
-def _jumps(b, frm, piece, rules, captured, path, out):
+def _jumps(b, frm, piece, rules, captured, path, out, crowned=False):
     r0, c0, s = frm // 8, frm % 8, side(piece)
     extended = False
     for dr, dc in DIRS:
@@ -55,7 +68,7 @@ def _jumps(b, frm, piece, rules, captured, path, out):
                 nb = list(b)
                 nb[land], nb[frm] = piece, "."
                 extended = True
-                _jumps(nb, land, piece, rules, captured + [mid], path + [land], out)
+                _jumps(nb, land, piece, rules, captured + [mid], path + [land], out, crowned)
                 lr, lc = lr + dr, lc + dc
         else:
             mr, mc, lr, lc = r0 + dr, c0 + dc, r0 + 2 * dr, c0 + 2 * dc
@@ -65,15 +78,20 @@ def _jumps(b, frm, piece, rules, captured, path, out):
             if b[mid] == "." or side(b[mid]) == s or mid in captured or b[land] != ".":
                 continue
             extended = True
-            crowns = not is_king(piece) and lr in (0, 7) and lr != (7 if s == "w" else 0)
-            if crowns:                                  # crowning ends the move
-                out.append({"path": path + [land], "caps": captured + [mid]})
-                continue
             nb = list(b)
-            nb[land], nb[frm] = piece, "."
-            _jumps(nb, land, piece, rules, captured + [mid], path + [land], out)
+            nb[frm] = "."
+            if not is_king(piece) and lr == _crown_row(s):
+                if not rules["mid_crown"]:              # English: crowning ends the move
+                    out.append({"path": path + [land], "caps": captured + [mid], "crown": True})
+                    continue
+                king = piece.upper()                    # Russian: carry on as a king
+                nb[land] = king
+                _jumps(nb, land, king, rules, captured + [mid], path + [land], out, True)
+                continue
+            nb[land] = piece
+            _jumps(nb, land, piece, rules, captured + [mid], path + [land], out, crowned)
     if not extended and captured:
-        out.append({"path": path, "caps": captured})
+        out.append({"path": path, "caps": captured, "crown": crowned})
 
 
 def legal_moves(b, s, rules):
@@ -94,7 +112,7 @@ def legal_moves(b, s, rules):
                 continue
             r, c = r0 + dr, c0 + dc
             while _on(r, c) and b[r * 8 + c] == ".":
-                simple.append({"from": i, "path": [r * 8 + c], "caps": []})
+                simple.append({"from": i, "path": [r * 8 + c], "caps": [], "crown": not is_king(p) and r == _crown_row(s)})
                 if not (is_king(p) and rules["flying"]):
                     break
                 r, c = r + dr, c + dc
@@ -108,7 +126,8 @@ def apply(b, m):
     for k in m["caps"]:
         nb[k] = "."
     row = to // 8
-    nb[to] = "W" if p == "w" and row == 0 else "B" if p == "b" and row == 7 else p
+    crown = m.get("crown") or (p == "w" and row == 0) or (p == "b" and row == 7)
+    nb[to] = p.upper() if crown else p
     return "".join(nb)
 
 

@@ -1,19 +1,33 @@
-/* Draughts on an 8x8 board. Two rule sets:
-   classic - kings move one square, men capture forwards only (English draughts)
-   street  - flying kings (any distance) and men may capture backwards
-   Captures are compulsory and multi-jumps must be finished. Board: 64 cells,
-   index = row * 8 + col, row 0 at the top. You (white) start at the bottom. */
-import { DiscArt } from "./pieces";
+/* Draughts on an 8x8 board (pure rules, no React - the server runs the same
+   rules in trivia/draughts_rules.py). Two documented rule sets:
 
+   street  - Russian draughts (draughts-64): men move forwards but capture
+             forwards AND backwards; kings fly (any distance); a man that reaches
+             the far row during a capture is crowned and keeps capturing as a
+             king; light moves first.
+   classic - English draughts: men capture forwards only; kings move and capture
+             one square at a time; reaching the far row ends the move; dark
+             moves first.
+
+   Both: play on the dark squares; capturing is compulsory, but you may choose
+   which capture (no "most pieces" rule); a capture sequence must be finished;
+   jumped pieces stay on the board until the move ends, so no piece can be
+   jumped twice. You lose when you can't move.
+   Board: 64 cells, index = row * 8 + col, row 0 at the top. White starts at
+   the bottom and moves up. */
 export const RULES = {
-  street: { key: "street", name: "Street rules", flying: true, menBack: true, note: "Flying kings, men can capture backwards." },
-  classic: { key: "classic", name: "Classic rules", flying: false, menBack: false, note: "Kings move one square, men capture forwards only." },
+  street: { key: "street", name: "Street rules", flying: true, menBack: true, midCrown: true, first: "w",
+    note: "Men capture backwards too, kings fly, and a man crowned mid-jump keeps jumping." },
+  classic: { key: "classic", name: "Classic rules", flying: false, menBack: false, midCrown: false, first: "b",
+    note: "English draughts: men capture forwards only, kings step one square, dark moves first." },
 };
 const DIRS = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 const on = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
 export const side = (p) => (p ? p.toLowerCase() : null);
 export const isKing = (p) => p === "W" || p === "B";
 const fwd = (s) => (s === "w" ? -1 : 1);
+const crownRow = (s) => (s === "w" ? 0 : 7);
+export const rulesOf = (key) => RULES[key] || RULES.street;
 
 export function initial() {
   const b = Array(64).fill(null);
@@ -24,7 +38,8 @@ export function initial() {
   return b;
 }
 
-function jumps(b, from, piece, rules, captured, path, out) {
+/** Every way the piece on `from` can keep capturing. Jumped pieces stay on the board until the end. */
+function jumps(b, from, piece, rules, captured, path, out, crowned) {
   const r0 = Math.floor(from / 8), c0 = from % 8, s = side(piece);
   let extended = false;
   for (const [dr, dc] of DIRS) {
@@ -40,7 +55,7 @@ function jumps(b, from, piece, rules, captured, path, out) {
         const land = lr * 8 + lc;
         const nb = b.slice(); nb[land] = piece; nb[from] = null;
         extended = true;
-        jumps(nb, land, piece, rules, [...captured, mid], [...path, land], out);
+        jumps(nb, land, piece, rules, [...captured, mid], [...path, land], out, crowned);
         lr += dr; lc += dc;
       }
     } else {
@@ -49,23 +64,29 @@ function jumps(b, from, piece, rules, captured, path, out) {
       const mid = mr * 8 + mc, land = lr * 8 + lc;
       if (!b[mid] || side(b[mid]) === s || captured.includes(mid) || b[land]) continue;
       extended = true;
-      const crowns = !isKing(piece) && (lr === 0 || lr === 7) && lr !== (s === "w" ? 7 : 0);
-      if (crowns) { out.push({ path: [...path, land], caps: [...captured, mid] }); continue; }   // crowning ends the move
-      const nb = b.slice(); nb[land] = piece; nb[from] = null;
-      jumps(nb, land, piece, rules, [...captured, mid], [...path, land], out);
+      const nb = b.slice(); nb[from] = null;
+      if (!isKing(piece) && lr === crownRow(s)) {
+        if (!rules.midCrown) { out.push({ path: [...path, land], caps: [...captured, mid], crown: true }); continue; }   // English: crowning ends the move
+        const king = piece.toUpperCase();                                                                           // Russian: carry on as a king
+        nb[land] = king;
+        jumps(nb, land, king, rules, [...captured, mid], [...path, land], out, true);
+        continue;
+      }
+      nb[land] = piece;
+      jumps(nb, land, piece, rules, [...captured, mid], [...path, land], out, crowned);
     }
   }
-  if (!extended && captured.length) out.push({ path, caps: captured });
+  if (!extended && captured.length) out.push({ path, caps: captured, crown: !!crowned });
 }
 
-/** All legal moves for a side: [{from, path: [squares...], caps: [squares...]}]. Captures are compulsory. */
+/** All legal moves for a side: [{from, path, caps, crown}]. Captures are compulsory. */
 export function legalMoves(b, s, rules) {
   const caps = [], simple = [];
   for (let i = 0; i < 64; i++) {
     const p = b[i];
     if (side(p) !== s) continue;
     const found = [];
-    jumps(b, i, p, rules, [], [], found);
+    jumps(b, i, p, rules, [], [], found, false);
     found.forEach((m) => caps.push({ from: i, ...m }));
     if (caps.length) continue;
     const r0 = Math.floor(i / 8), c0 = i % 8;
@@ -73,7 +94,7 @@ export function legalMoves(b, s, rules) {
       if (!isKing(p) && dr !== fwd(s)) continue;
       let r = r0 + dr, c = c0 + dc;
       while (on(r, c) && !b[r * 8 + c]) {
-        simple.push({ from: i, path: [r * 8 + c], caps: [] });
+        simple.push({ from: i, path: [r * 8 + c], caps: [], crown: !isKing(p) && r === crownRow(s) });
         if (!(isKing(p) && rules.flying)) break;
         r += dr; c += dc;
       }
@@ -88,7 +109,7 @@ export function apply(b, m) {
   nb[m.from] = null;
   m.caps.forEach((k) => { nb[k] = null; });
   const r = Math.floor(to / 8);
-  nb[to] = p === "w" && r === 0 ? "W" : p === "b" && r === 7 ? "B" : p;
+  nb[to] = m.crown || (p === "w" && r === 0) || (p === "b" && r === 7) ? p.toUpperCase() : p;
   return nb;
 }
 
@@ -107,126 +128,150 @@ function evaluate(b, rules) {
     val += centre;
     v += side(p) === "b" ? val : -val;
   }
-  return v;   // positive is good for the computer (black)
+  return v;   // positive is good for black
 }
 
-function search(b, s, depth, alpha, beta, rules) {
+const TIMEOUT = new Error("time");
+function search(b, s, depth, alpha, beta, rules, deadline) {
+  if (Date.now() > deadline) throw TIMEOUT;
   const moves = legalMoves(b, s, rules);
   if (!moves.length) return s === "b" ? -100000 - depth : 100000 + depth;
   if (depth === 0) return evaluate(b, rules);
   if (s === "b") {
-    let best = -Infinity;
+    let v = -Infinity;
     for (const m of moves) {
-      best = Math.max(best, search(apply(b, m), "w", depth - 1, alpha, beta, rules));
-      alpha = Math.max(alpha, best);
+      v = Math.max(v, search(apply(b, m), "w", depth - 1, alpha, beta, rules, deadline));
+      alpha = Math.max(alpha, v);
       if (alpha >= beta) break;
     }
-    return best;
+    return v;
   }
-  let best = Infinity;
+  let v = Infinity;
   for (const m of moves) {
-    best = Math.min(best, search(apply(b, m), "b", depth - 1, alpha, beta, rules));
-    beta = Math.min(beta, best);
+    v = Math.min(v, search(apply(b, m), "b", depth - 1, alpha, beta, rules, deadline));
+    beta = Math.min(beta, v);
     if (alpha >= beta) break;
   }
-  return best;
+  return v;
 }
 
-/** The computer (black) picks a move. Level 1 plays loosely; level 4 looks 7 moves ahead. */
+/** Best move for side s, searching deeper while time allows. */
+function best(b, s, depths, rules, ms, noise = 0) {
+  const moves = legalMoves(b, s, rules).sort(() => Math.random() - 0.5);
+  if (!moves.length) return null;
+  let answer = moves[0];
+  const deadline = Date.now() + ms;
+  for (const depth of depths) {
+    try {
+      let pick = null, pickV = s === "b" ? -Infinity : Infinity;
+      for (const m of moves) {
+        const v = search(apply(b, m), other(s), depth - 1, -Infinity, Infinity, rules, deadline) + (Math.random() - 0.5) * noise;
+        if (s === "b" ? v > pickV : v < pickV) { pickV = v; pick = m; }
+      }
+      answer = pick;
+    } catch (e) { if (e !== TIMEOUT) throw e; break; }
+  }
+  return answer;
+}
+
+/** The computer (black) picks a move. Level 1 plays loosely; level 4 looks far ahead. */
 export function computerMove(b, level, rules) {
   const moves = legalMoves(b, "b", rules);
   if (!moves.length) return null;
-  if (level === 1 && Math.random() < 0.55) return moves[Math.floor(Math.random() * moves.length)];
-  const depth = { 1: 1, 2: 3, 3: 5, 4: 7 }[level] || 3;
-  let best = null, bestV = -Infinity;
-  for (const m of moves.sort(() => Math.random() - 0.5)) {
-    const v = search(apply(b, m), "w", depth - 1, -Infinity, Infinity, rules) + (level <= 2 ? Math.random() * 30 : 0);
-    if (v > bestV) { bestV = v; best = m; }
-  }
-  return best;
+  if (level === 1 && Math.random() < 0.5) return moves[Math.floor(Math.random() * moves.length)];
+  const plan = { 1: [1], 2: [2, 3], 3: [3, 5], 4: [4, 6, 8] }[level] || [3];
+  return best(b, "b", plan, rules, level === 4 ? 2200 : 1500, level <= 2 ? 40 : 0);
 }
 
-/** Build a tutorial board from {"r,c": piece}. */
+/** The move Kibo would suggest for white (a paid hint). */
+export const hintMove = (b, rules) => best(b, "w", [2, 4, 6], rules, 1500);
+
+/** A white piece black could jump next turn, if any (Kibo's warning at easy levels). */
+export function threatened(b, rules) {
+  const m = legalMoves(b, "b", rules).find((x) => x.caps.length);
+  return m ? m.caps[0] : null;
+}
+
+/** Build a board from {"r,c": piece}. */
 export function boardFrom(pieces) {
   const b = Array(64).fill(null);
   Object.entries(pieces).forEach(([k, p]) => { const [r, c] = k.split(",").map(Number); b[r * 8 + c] = p; });
   return b;
 }
 
+/* ── Lessons: Kibo explains (and sometimes demonstrates), then a ladder of
+   exercises from easy to hard. Only white moves; black pieces stand still.
+   goal: reach (square) | clear (capture everything) | crown (get a king). ── */
+const X = (pieces, goal, task) => ({ pieces, goal, task });
 export const DRAUGHTS_LESSONS = [
-  { key: "move", title: "Moving", pieces: { "6,1": "w" }, goal: { reach: 2 * 8 + 5 }, par: 4, demo: [[49, 42], [42, 35]],
+  { key: "move", title: "Moving", demoPieces: { "6,1": "w" }, demo: [[49, 42], [42, 35]],
     text: "Draughts pieces live on the dark squares. They move one step diagonally forwards. Watch.",
-    task: "Your turn. Walk your piece to the yellow circle.", wrong: "Pieces move one square diagonally forwards, on dark squares only." },
-  { key: "capture", title: "Capturing", pieces: { "5,2": "w", "4,3": "b" }, goal: { clear: true }, par: 1,
-    text: "To capture, jump diagonally over an enemy piece onto the empty square behind it. The piece you jump is gone.",
-    task: "Your turn. Jump the black piece.", wrong: "Jump diagonally over the black piece, onto the empty square behind it." },
-  { key: "forced", title: "You must capture", pieces: { "5,0": "w", "5,6": "w", "4,5": "b" }, goal: { clear: true }, par: 1,
-    text: "Here's the big rule: if you can capture, you MUST. When a capture is possible, no other move is allowed.",
-    task: "Your turn. Find the piece that must capture.", wrong: "A capture is possible, so you must take it. Which piece can jump?" },
-  { key: "multi", title: "Double jump", pieces: { "6,1": "w", "5,2": "b", "3,4": "b" }, goal: { clear: true }, par: 1,
-    text: "After a jump, if the same piece can jump again, it keeps going. One move can capture many pieces!",
-    task: "Your turn. Capture both pieces in one move.", wrong: "Jump, then keep jumping with the same piece." },
-  { key: "king", title: "Crown a king", pieces: { "1,2": "w", "1,4": "b" }, goal: { clear: true }, par: 2,
-    text: "Reach the far row and your piece is crowned a king. Kings can move backwards too, which makes them powerful.",
-    task: "Your turn. Get crowned, then capture with your king.", wrong: "Head for the far row first to get crowned." },
+    wrong: "Pieces move one square diagonally forwards, on dark squares only.",
+    steps: [
+      X({ "6,1": "w" }, { reach: 42 }, "Move one step to the circle."),
+      X({ "6,1": "w" }, { reach: 21 }, "Walk your piece to the circle."),
+      X({ "6,3": "w", "5,4": "b", "4,5": "b" }, { reach: 26 }, "Black pieces are in the way. Walk around them to the circle."),
+    ] },
+  { key: "capture", title: "Capturing",
+    text: "To capture, jump diagonally over an enemy piece onto the empty square right behind it. The piece you jump is out.",
+    wrong: "Jump diagonally over a black piece, onto the empty square behind it.",
+    steps: [
+      X({ "5,2": "w", "4,3": "b" }, { clear: true }, "Jump the black piece."),
+      X({ "6,1": "w", "5,2": "b", "2,5": "b" }, { clear: true }, "Capture one, walk on, capture the other."),
+      X({ "5,2": "w", "6,5": "w", "4,1": "b", "5,6": "b" }, { clear: true }, "Capture both black pieces."),
+    ] },
+  { key: "forced", title: "You must capture",
+    text: "The big rule: if you can capture, you MUST. When a capture is possible, no other move is allowed.",
+    wrong: "A capture is possible, so you must take it. Which piece can jump?",
+    steps: [
+      X({ "5,0": "w", "5,6": "w", "4,5": "b" }, { clear: true }, "Find the piece that must capture."),
+      X({ "6,1": "w", "6,5": "w", "5,6": "b", "3,2": "b" }, { clear: true }, "Capture, then hunt down the last piece."),
+      X({ "5,2": "w", "5,4": "w", "7,0": "w", "4,3": "b", "2,1": "b" }, { clear: true }, "Two pieces can capture. Pick the one that helps you win."),
+    ] },
+  { key: "multi", title: "Double jump",
+    text: "After a jump, if the same piece can jump again, it must keep going. Tap each jump in turn. One move can capture many pieces!",
+    wrong: "Jump, then keep jumping with the same piece.",
+    steps: [
+      X({ "6,1": "w", "5,2": "b", "3,4": "b" }, { clear: true }, "Capture both pieces in one move."),
+      X({ "7,0": "w", "6,1": "b", "4,3": "b", "2,5": "b" }, { clear: true }, "Three in one move! Tap each jump."),
+      X({ "6,1": "w", "6,5": "w", "5,2": "b", "3,4": "b", "5,6": "b" }, { clear: true }, "Capture all three pieces."),
+    ] },
+  { key: "king", title: "Crown a king",
+    text: "Reach the far row and your piece is crowned a king. Kings move backwards too. With street rules they fly any distance.",
+    wrong: "Head for the far row to get crowned.",
+    steps: [
+      X({ "1,2": "w" }, { crown: true }, "Move to the far row to be crowned."),
+      X({ "1,2": "w", "1,4": "b" }, { clear: true }, "Get crowned, then capture with your king."),
+      X({ "7,0": "W", "3,4": "b", "2,1": "b" }, { clear: true }, "Your king can move backwards. Capture both pieces."),
+    ] },
 ];
 
-/* ── Adapter for the shared playing screens (components/board/play.js) ── */
-const toMove = (m) => ({ from: m.from, to: m.path[m.path.length - 1], cap: m.caps.length > 0, caps: m.caps, path: m.path, send: { from: m.from, path: m.path } });
-const count = (b, s) => b.filter((p) => side(p) === s).length;
-
-export const draughtsAdapter = {
-  key: "draughts", title: "Draughts",
-  bg: "#1B2620",
-  colors: { light: "#F1E3C6", dark: "#3E6B4E", frame: "#6B3F1F", frameShadow: "#2A170A", last: "rgba(255,194,61,0.45)", sel: "rgba(255,194,61,0.8)", hint: "#FFC23D" },
-  coords: null,
-  start: (rules = "street") => ({ b: initial(), s: "w", quiet: 0, rules }),
-  cells: (st) => st.b,
-  sideOf: (code) => code.toLowerCase(),
-  render: (code) => <DiscArt code={code} />,
-  name: (code) => (isKing(code) ? "king" : "piece"),
-  turn: (st) => st.s,
-  moves: (st) => legalMoves(st.b, st.s, RULES[st.rules] || RULES.street).map(toMove),
-  play: (st, mv) => ({ ...st, b: apply(st.b, { from: mv.from, path: mv.path, caps: mv.caps }), s: other(st.s), quiet: mv.caps?.length ? 0 : st.quiet + 1 }),
-  check: () => null,
-  over: (hist) => {
-    const st = hist[hist.length - 1];
-    if (!legalMoves(st.b, st.s, RULES[st.rules] || RULES.street).length) return { result: other(st.s), reason: st.s === "w" ? "You have no moves left" : "Kibo has no moves left" };
-    if (st.quiet >= 50) return { result: "draw", reason: "Fifty moves with no capture" };
-    return null;
-  },
-  ai: (st, level) => { const m = computerMove(st.b, level, RULES[st.rules] || RULES.street); return m ? toMove(m) : null; },
-  fromServer: (m) => ({ b: m.state.split("").map((c) => (c === "." ? null : c)), s: m.turn, quiet: 0, rules: m.rules || "street" }),
-  lastMove: (l) => ({ from: l.from, to: l.path[l.path.length - 1] }),
-  score: (cells, s) => `${count(cells, s)} pieces`,
-  rulesName: (r) => RULES[r]?.name || "",
-  lines: {
-    start: "You're white and move first. Pieces move diagonally forwards, on the dark squares.",
-    inCheck: "",
-    afterLoss: ["Can you jump back?", "Keep your pieces close together.", "Watch out for double jumps!"],
-    tips: ["Pieces in the middle are harder to trap.", "Keep your back row full. It stops kings.", "Move in pairs so pieces protect each other.",
-      "Sometimes giving one piece wins you two.", "Race for a king when the board opens up."],
-    lossTip: "Keep your back row full for as long as you can. It stops the other side getting kings.",
-    stuck: (moves) => (moves.some((m) => m.cap) ? "You must capture! Find the piece that can jump." : "That piece is blocked. Try another one."),
-  },
-};
-
-/** Lesson runtime for components/board/play.js LessonPlayer. */
+/** A lesson as the lesson player needs it. */
 export function draughtsLesson(lesson, rulesKey = "street") {
-  const rules = RULES[rulesKey] || RULES.street;
-  const start = boardFrom(lesson.pieces);
+  const rules = rulesOf(rulesKey);
+  const toMove = (m) => ({ from: m.from, to: m.path[m.path.length - 1], cap: m.caps.length > 0, caps: m.caps, path: m.path, crown: m.crown });
   const moves = (b) => legalMoves(b, "w", rules).map(toMove);
-  const play = (b, mv) => apply(b, { from: mv.from, path: mv.path, caps: mv.caps });
-  const isDone = (b) => (lesson.goal.reach != null ? side(b[lesson.goal.reach]) === "w" : !b.some((p) => side(p) === "b"));
+  const play = (b, mv) => apply(b, mv);
+  const count = (b, s) => b.filter((p) => side(p) === s).length;
+  const kings = (b) => b.filter((p) => p === "W").length;
+  const demoStart = lesson.demoPieces ? boardFrom(lesson.demoPieces) : null;
   const demo = [];
-  (lesson.demo || []).reduce((b, [from, to]) => { const m = moves(b).find((x) => x.from === from && x.to === to); if (!m) return b; demo.push(m); return play(b, m); }, start);
-  const blacks = count(start, "b");
+  if (demoStart) {
+    (lesson.demo || []).reduce((b, [from, to]) => { const m = moves(b).find((x) => x.from === from && x.to === to); if (!m) return b; demo.push(m); return play(b, m); }, demoStart);
+  }
   return {
-    start, play, moves, demo, intro: lesson.text, task: lesson.task, wrong: lesson.wrong, par: lesson.par,
-    cells: (b) => b, done: isDone, fail: () => null, target: lesson.goal.reach ?? null,
-    progress: (b, prev) => (b.filter(isKing).length > prev.filter(isKing).length ? "Crowned! Your king can move backwards now."
-      : count(b, "b") < count(prev, "b") && !isDone(b) ? "Got one!" : null),
-    autoSelect: (b) => { const mine = b.map((p, i) => (side(p) === "w" ? i : -1)).filter((i) => i >= 0); return mine.length === 1 ? mine[0] : null; },
-    count: (b) => (lesson.goal.reach != null ? { done: isDone(b) ? 1 : 0, total: 1 } : { done: blacks - count(b, "b"), total: blacks }),
+    intro: lesson.text, demo, demoStart, demoCells: (b) => b,
+    steps: lesson.steps.map((ex) => {
+      const start = boardFrom(ex.pieces);
+      const kings0 = kings(start);
+      const done = (b) => (ex.goal.reach != null ? side(b[ex.goal.reach]) === "w" : ex.goal.crown ? kings(b) > kings0 : !b.some((p) => side(p) === "b"));
+      return {
+        start, task: ex.task, wrong: lesson.wrong, max: null, target: ex.goal.reach ?? null, goal: ex.goal,
+        cells: (b) => b, moves, play, done, fail: () => null,
+        progress: (b, prev) => (kings(b) > kings(prev) && !done(b) ? "Crowned! Your king can move backwards now."
+          : count(b, "b") < count(prev, "b") && !done(b) ? "Got one!" : null),
+        autoSelect: (b) => { const mine = b.map((p, i) => (side(p) === "w" ? i : -1)).filter((i) => i >= 0); return mine.length === 1 ? mine[0] : null; },
+      };
+    }),
   };
 }

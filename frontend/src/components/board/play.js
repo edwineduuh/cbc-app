@@ -1,20 +1,22 @@
 "use client";
 /* The playing screens shared by every StadiPlay board game. A game supplies an
-   adapter (see chess.js / draughts.js): how to read its board, list legal
-   moves, play a move, spot the end and pick the computer's move.
-     VsComputer  - you against Kibo's engine, four levels
-     OnlineGame  - you against a friend on their own device (polls the server)
+   adapter (adapters.js): how to read its board, list legal moves, play a move,
+   spot the end, pick the computer's move, give a hint and spot a threat.
+     VsComputer    - you against Kibo's engine, four levels (hints cost XP)
+     OnlineGame    - you against a friend on their own device (no hints)
+     LessonPlayer  - a lesson: explanation, demonstration, then a ladder of exercises
      OnlineSection, WaitingRoom - creating, sharing and joining online games */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Copy, Flag, Loader2, MessageCircle, Plus, RotateCcw, Undo2, Users } from "lucide-react";
+import { Copy, Eye, Flag, Lightbulb, Loader2, MessageCircle, Plus, RotateCcw, Undo2, Users } from "lucide-react";
 import { Coach, Kibo } from "./Coach";
 import { INK } from "./pieces";
 import { sfx } from "./sound";
 import { usePieces } from "./track";
 import { ActionButton, Board, GameShell, IconButton, LEVEL_NAMES, PlayerBar, ResultModal, Section, boardApi, matchApi } from "./ui";
 
-const pick = (list, n) => list[n % list.length];
+const pick = (list, n) => list[Math.abs(Math.floor(n)) % list.length];
+const pathOf = (m) => m.path || [m.to];
 
 /** Pieces of `side` that disappeared between two boards. */
 function lost(before, after, side, sideOf) {
@@ -23,38 +25,101 @@ function lost(before, after, side, sideOf) {
   return Object.keys(a).filter((k) => (b[k] || 0) < a[k]);
 }
 
-/** Taps -> selection and legal targets, shared by both modes. */
-function useSelection(adapter, state, canMove, you) {
-  const [sel, setSel] = useState(null);
-  const moves = useMemo(() => (canMove ? adapter.moves(state) : []), [adapter, state, canMove]);
-  const targets = sel == null ? [] : moves.filter((m) => m.from === sel);
-  return { sel, setSel, moves, targets, ownAt: (cells, sq) => cells[sq] && adapter.sideOf(cells[sq]) === you };
+/** The board while a multi-jump is half done: the piece sits on its latest landing square. */
+function moveAlong(cells, from, prefix) {
+  const c = cells.slice();
+  const p = c[from];
+  c[from] = null;
+  c[prefix[prefix.length - 1]] = p;
+  return c;
 }
 
-function boardMarks({ sel, targets, last, check, cells }) {
-  return (sq) => {
-    if (sq === sel) return { mark: "sel" };
-    const t = targets.findIndex((m) => m.to === sq);
-    if (t >= 0) return { mark: cells[sq] || targets[t].cap ? "capture" : "move", delay: t * 0.025 };
-    if (sq === check) return { mark: "check" };
-    if (last && (last.from === sq || last.to === sq)) return { mark: "last" };
-    return null;
+/**
+ * Tap input that understands moves of several steps: a draughts capture is
+ * tapped one jump at a time, so you choose your own route. Chess moves are one
+ * step. auto = a square to treat as selected (lessons with a single piece).
+ */
+function useMoveInput(moves, auto = null) {
+  const [picked, setPicked] = useState(null);
+  const [prefix, setPrefix] = useState([]);
+  const sel = picked ?? auto;
+  const opts = sel == null ? [] : moves.filter((m) => m.from === sel && prefix.every((s, i) => pathOf(m)[i] === s));
+  const next = [...new Set(opts.map((m) => pathOf(m)[prefix.length]).filter((x) => x != null))];
+  const mid = prefix.length > 0;
+  const clear = () => { setPicked(null); setPrefix([]); };
+  return {
+    sel, mid, next, prefix, capturing: opts.some((m) => m.cap),
+    at: mid ? prefix[prefix.length - 1] : sel,
+    doomed: mid && opts[0] ? (opts[0].caps || []).slice(0, prefix.length) : [],
+    select: (sq) => { setPicked(sq); setPrefix([]); },
+    clear,
+    /** -> { move } when a move is complete, { hop } for one jump of several, or null. */
+    step: (sq) => {
+      if (!next.includes(sq)) return null;
+      const np = [...prefix, sq];
+      const here = opts.filter((m) => pathOf(m)[prefix.length] === sq);
+      const full = here.find((m) => pathOf(m).length === np.length);
+      if (full) { clear(); return { move: full }; }
+      setPrefix(np);
+      return { hop: np };
+    },
   };
+}
+
+function marksFor({ input, last, check, cells, hint, threat, danger, target }) {
+  return (sq) => {
+    const d = danger?.has(sq) || undefined;
+    if (hint && (sq === hint.from || sq === hint.to)) return { mark: "hint", danger: d };
+    if (input.doomed.includes(sq)) return { mark: "check" };
+    if (sq === input.at) return { mark: "sel", danger: d };
+    const t = input.next.indexOf(sq);
+    if (t >= 0) return { mark: cells[sq] || input.capturing ? "capture" : "move", delay: t * 0.03, danger: d };
+    if (sq === threat || sq === check) return { mark: "check" };
+    if (target === sq && !cells[sq]) return { mark: "target", danger: d };
+    if (last && (last.from === sq || last.to === sq)) return { mark: "last", danger: d };
+    return d ? { danger: d } : null;
+  };
+}
+
+/**
+ * One tap on the board: finish or continue a move, pick a piece, or explain why not.
+ * on: { move(m), hop(prefix), wrong(text), stuck() }
+ */
+function handleTap(sq, { input, cells, moves, mine, adapter, on }) {
+  const r = input.step(sq);
+  if (r?.move) { on.move(r.move); return; }
+  if (r?.hop) { on.hop(r.hop); return; }
+  if (input.mid) { sfx("wrong"); on.wrong("Keep jumping! A capture must be finished."); return; }
+  if (cells[sq] && adapter.sideOf(cells[sq]) === mine) {
+    if (!moves.some((m) => m.from === sq)) { sfx("wrong"); on.wrong(adapter.lines.stuck(moves)); return; }
+    sfx("select");
+    if (sq === input.sel) input.clear(); else input.select(sq);
+    return;
+  }
+  if (input.sel != null && on.miss) { on.miss(); return; }
+  input.clear();
 }
 
 /* ───────────── vs the computer ───────────── */
 export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLevel }) {
-  const [hist, setHist] = useState(() => [adapter.start(rules)]);
+  const startLine = typeof adapter.lines.start === "function" ? adapter.lines.start(rules) : adapter.lines.start;
+  const [game, setGame] = useState(() => ({ id: 1, start: adapter.start(rules) }));
+  const [hist, setHist] = useState(() => [game.start]);
   const state = hist[hist.length - 1];
   const cells = adapter.cells(state);
   const [pieces, fx, setBoard] = usePieces(cells, adapter.sideOf);
   const [last, setLast] = useState(null);
   const [thinking, setThinking] = useState(false);
   const [over, setOver] = useState(null);
-  const [coach, setCoach] = useState({ say: adapter.lines.start, mood: "happy" });
+  const [coach, setCoach] = useState({ say: startLine, mood: "happy" });
   const [moveNo, setMoveNo] = useState(0);
+  const [hint, setHint] = useState(null);
+  const [hintBusy, setHintBusy] = useState(false);
+  const [threat, setThreat] = useState(null);
   const turn = adapter.turn(state);
-  const { sel, setSel, moves, targets, ownAt } = useSelection(adapter, state, !over && !thinking && turn === "w", "w");
+  const yourTurn = !over && !thinking && turn === "w";
+  const moves = useMemo(() => (yourTurn ? adapter.moves(state) : []), [adapter, state, yourTurn]);
+  const input = useMoveInput(moves);
 
   const finish = async (end, list) => {
     const kind = end.result === "draw" ? "draw" : end.result === "w" ? "win" : "loss";
@@ -70,19 +135,22 @@ export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLeve
     const next = adapter.play(list[list.length - 1], mv);
     const after = adapter.cells(next);
     const nl = [...list, next];
-    setHist(nl); setBoard(after); setLast({ from: mv.from, to: mv.to }); setSel(null);
+    setHist(nl); setBoard(after); setLast({ from: mv.from, to: mv.to }); input.clear(); setHint(null); setThreat(null);
     const took = lost(before, after, byYou ? "b" : "w", adapter.sideOf);
     const end = adapter.over(nl, rules);
     const chk = adapter.check(next);
     sfx(took.length ? "capture" : "move");
-    if (chk != null && !end) setTimeout(() => sfx("check"), 120);
-    if (end) { finish(end, nl); return { nl, end }; }
+    if (chk != null && !end) setTimeout(() => sfx("check"), 300);
+    if (end) { setTimeout(() => finish(end, nl), 900); return { nl, end }; }
     const n = moveNo + 1;
     setMoveNo(n);
+    const warn = !byYou && level <= 2 ? adapter.threat?.(next) : null;
     if (took.length) setCoach(byYou ? { say: `You took my ${adapter.name(took[0])}!`, mood: "wow" } : { say: `I took your ${adapter.name(took[0])}. ${pick(adapter.lines.afterLoss, n)}`, mood: "happy" });
     else if (chk != null) setCoach(byYou ? { say: "Check! My king is in danger.", mood: "oops" } : { say: adapter.lines.inCheck, mood: "wow" });
-    else if (byYou && n === 1) setCoach({ say: "Good start. My turn now...", mood: "happy" });
+    else if (warn) { setCoach({ say: warn.say, mood: "wow" }); setThreat(warn.sq); }
+    else if (byYou && n <= 2) setCoach({ say: "Good. My turn now...", mood: "happy" });
     else if (byYou && n % 3 === 0) setCoach({ say: pick(adapter.lines.tips, n / 3), mood: "idle" });
+    if (took.length && warn) setThreat(warn.sq);
     return { nl, end };
   };
 
@@ -93,41 +161,52 @@ export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLeve
       const mv = adapter.ai(list[list.length - 1], level, rules);
       setThinking(false);
       if (mv) commit(list, mv, false);
-    }, 350);
+    }, 1100);
   };
+  // Some rules (classic draughts) let the dark side start: Kibo moves first.
+  const aiRef = useRef(aiTurn);
+  useEffect(() => { aiRef.current = aiTurn; });
+  useEffect(() => {
+    if (adapter.turn(game.start) !== "b") return undefined;
+    const t = setTimeout(() => aiRef.current([game.start]), 1400);
+    return () => clearTimeout(t);
+  }, [game, adapter]);
 
   const tap = (sq) => {
-    if (over || thinking || turn !== "w") return;
-    const options = targets.filter((m) => m.to === sq);
-    if (options.length) {
-      const mv = options.reduce((a, b) => ((b.caps?.length || 0) > (a.caps?.length || 0) ? b : a));
-      const { nl, end } = commit(hist, mv, true);
-      if (!end) aiTurn(nl);
-      return;
-    }
-    if (ownAt(cells, sq)) {
-      const mine = moves.filter((m) => m.from === sq);
-      if (!mine.length) { sfx("wrong"); setCoach({ say: adapter.lines.stuck(moves), mood: "oops" }); setSel(null); return; }
-      sfx("select"); setSel(sq === sel ? null : sq);
-      return;
-    }
-    setSel(null);
+    if (!yourTurn) return;
+    handleTap(sq, { input, cells, moves, mine: "w", adapter, on: {
+      move: (mv) => { const { nl, end } = commit(hist, mv, true); if (!end) aiTurn(nl); },
+      hop: (np) => { setBoard(moveAlong(cells, input.sel, np)); sfx("move"); setCoach({ say: "Keep jumping!", mood: "wow" }); },
+      wrong: (say) => setCoach({ say, mood: "oops" }),
+    } });
   };
 
+  const askHint = async () => {
+    if (!yourTurn || hintBusy || input.mid) return;
+    setHintBusy(true);
+    try {
+      await boardApi(adapter.key, "hint/", {});
+      const h = adapter.hint(state, rules);
+      if (h) { setHint({ from: h.from, to: h.to }); setCoach({ say: "Try moving the glowing piece to the glowing square.", mood: "wow" }); sfx("pop"); }
+    } catch (e) {
+      setCoach({ say: e.message || "No hint right now.", mood: "oops" });
+    } finally { setHintBusy(false); }
+  };
   const undo = () => {
     const nl = hist.slice(0, Math.max(1, hist.length - 2));
-    setHist(nl); setBoard(adapter.cells(nl[nl.length - 1])); setSel(null); setLast(null);
+    setHist(nl); setBoard(adapter.cells(nl[nl.length - 1])); input.clear(); setLast(null); setHint(null); setThreat(null);
     setCoach({ say: "Taking it back. Try something else.", mood: "idle" });
   };
   const restart = () => {
     const s = adapter.start(rules);
-    setHist([s]); setBoard(adapter.cells(s)); setSel(null); setLast(null); setOver(null); setMoveNo(0);
-    setCoach({ say: adapter.lines.start, mood: "happy" });
+    setGame((g) => ({ id: g.id + 1, start: s }));
+    setHist([s]); setBoard(adapter.cells(s)); input.clear(); setLast(null); setOver(null); setMoveNo(0); setHint(null); setThreat(null);
+    setCoach({ say: startLine, mood: "happy" });
   };
   const resign = () => { if (!over) finish({ result: "b", reason: "You resigned" }, hist); };
 
   const check = adapter.check(state);
-  const lifted = sel == null ? null : pieces.find((p) => p.sq === sel)?.id;
+  const lifted = input.at == null ? null : pieces.find((p) => p.sq === input.at)?.id;
   const kind = over?.kind;
   return (
     <>
@@ -136,11 +215,14 @@ export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLeve
         top={<PlayerBar name={`Kibo · ${LEVEL_NAMES[level - 1]}`} color="b" active={turn === "b" && !over} thinking={thinking} right={adapter.score?.(cells, "b")} />}
         bottom={<PlayerBar name="You" color="w" active={turn === "w" && !over} right={adapter.score?.(cells, "w")} />}
         board={<Board pieces={pieces} render={adapter.render} fx={fx} lifted={lifted} colors={adapter.colors} coords={adapter.coords} onTap={tap}
-          marks={boardMarks({ sel, targets, last, check, cells })} />}
+          marks={marksFor({ input, last, check, cells, hint, threat })} />}
         coach={<Coach say={coach.say} mood={coach.mood} size={64} />}
         controls={<>
+          <ActionButton onClick={askHint} disabled={!yourTurn || hintBusy || input.mid}>
+            {hintBusy ? <Loader2 className="w-5 h-5 animate-spin" /> : <Lightbulb className="w-5 h-5" />} <span className="whitespace-nowrap">Hint <span className="opacity-70 text-sm">5 XP</span></span>
+          </ActionButton>
           {level <= 2 && <ActionButton onClick={undo} disabled={hist.length < 3 || thinking || !!over}><Undo2 className="w-5 h-5" /> Undo</ActionButton>}
-          <ActionButton onClick={restart} disabled={thinking}><RotateCcw className="w-5 h-5" /> New game</ActionButton>
+          <ActionButton onClick={restart} disabled={thinking}><RotateCcw className="w-5 h-5" /> New</ActionButton>
         </>} />
       {over && (
         <ResultModal kind={kind} title={kind === "win" ? "You win!" : kind === "loss" ? "Kibo wins" : "It's a draw"} sub={over.reason}
@@ -237,7 +319,9 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
   const prevCells = useRef(cells);
   const [shownOver, setShownOver] = useState(false);
   const live = match.status === "active";
-  const { sel, setSel, moves, targets, ownAt } = useSelection(adapter, state, live && !sending && match.turn === you, you);
+  const myTurn = live && !sending && match.turn === you;
+  const moves = useMemo(() => (myTurn ? adapter.moves(state) : []), [adapter, state, myTurn]);
+  const input = useMoveInput(moves);
 
   // The server has news: their move, or the board after a refused move.
   const onServer = (m) => {
@@ -246,7 +330,7 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
     seen.current = m.ply;
     prevCells.current = now;
     setBoard(now);
-    setSel(null);
+    input.clear();
     const took = lost(before, now, you, adapter.sideOf);
     sfx(took.length ? "capture" : "move");
     if (m.status === "over") return;
@@ -263,7 +347,7 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
     // Show the move straight away; the server confirms it.
     seen.current = match.ply + 1;
     prevCells.current = after;
-    setBoard(after); setSel(null); setSending(true);
+    setBoard(after); setSending(true);
     const took = lost(before, after, you === "w" ? "b" : "w", adapter.sideOf);
     sfx(took.length ? "capture" : "move");
     setCoach(took.length ? { say: `You took their ${adapter.name(took[0])}!`, mood: "wow" } : { say: `Waiting for ${opp(match)}...`, mood: "think" });
@@ -279,14 +363,12 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
   };
 
   const tap = (sq) => {
-    if (!live || sending || match.turn !== you) return;
-    const options = targets.filter((m) => m.to === sq);
-    if (options.length) { send(options.reduce((a, b) => ((b.caps?.length || 0) > (a.caps?.length || 0) ? b : a))); return; }
-    if (ownAt(cells, sq)) {
-      if (!moves.some((m) => m.from === sq)) { sfx("wrong"); setCoach({ say: adapter.lines.stuck(moves), mood: "oops" }); return; }
-      sfx("select"); setSel(sq === sel ? null : sq); return;
-    }
-    setSel(null);
+    if (!myTurn) return;
+    handleTap(sq, { input, cells, moves, mine: you, adapter, on: {
+      move: send,
+      hop: (np) => { setBoard(moveAlong(cells, input.sel, np)); sfx("move"); setCoach({ say: "Keep jumping!", mood: "wow" }); },
+      wrong: (say) => setCoach({ say, mood: "oops" }),
+    } });
   };
 
   const resign = async () => {
@@ -299,23 +381,22 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
 
   const lastMv = match.last ? adapter.lastMove(match.last) : null;
   const check = adapter.check(state);
-  const lifted = sel == null ? null : pieces.find((p) => p.sq === sel)?.id;
+  const lifted = input.at == null ? null : pieces.find((p) => p.sq === input.at)?.id;
   const them = you === "w" ? "b" : "w";
   const outcome = match.status === "over" ? (match.result === "draw" ? "draw" : match.result === you ? "win" : "loss") : null;
-  const xp = match.xp;
   return (
     <>
-      <GameShell bg={adapter.bg} title={`vs ${opp(match)}`} sub={`${adapter.title} · online · code ${match.code}`} onBack={onBack}
+      <GameShell bg={adapter.bg} title={`vs ${opp(match)}`} sub={`${adapter.title}${match.rules ? ` · ${adapter.rulesName(match.rules)}` : ""} · code ${match.code}`} onBack={onBack}
         actions={<IconButton onClick={resign} label="Resign" disabled={!live}><Flag className="w-5 h-5" /></IconButton>}
         top={<PlayerBar name={opp(match)} color={them} active={live && match.turn === them} thinking={live && match.turn === them} right={adapter.score?.(cells, them)} />}
         bottom={<PlayerBar name="You" color={you} active={live && match.turn === you} right={adapter.score?.(cells, you)} />}
         board={<Board pieces={pieces} render={adapter.render} fx={fx} lifted={lifted} colors={adapter.colors} coords={adapter.coords} onTap={tap} flipped={you === "b"}
-          marks={boardMarks({ sel, targets, last: lastMv, check, cells })} />}
+          marks={marksFor({ input, last: lastMv, check, cells })} />}
         coach={<Coach say={coach.say} mood={coach.mood} size={64} />}
         controls={match.status === "over" ? <ActionButton primary onClick={rematch}><RotateCcw className="w-5 h-5" /> Rematch</ActionButton> : null} />
       {outcome && !shownOver && (
         <ResultModal kind={outcome} title={outcome === "win" ? "You win!" : outcome === "loss" ? `${opp(match)} wins` : "It's a draw"} sub={match.reason === "resigned" ? (outcome === "win" ? `${opp(match)} resigned` : "You resigned") : reasonText(match.reason)}
-          xp={xp} onAgain={rematch} againLabel="Rematch" onMenu={() => setShownOver(true)} />
+          xp={match.xp} onAgain={rematch} againLabel="Rematch" onMenu={() => setShownOver(true)} />
       )}
     </>
   );
@@ -395,118 +476,157 @@ export function OnlineSection({ game, rules, onOpen }) {
 
 /* ───────────── Lessons ───────────── */
 /**
- * A lesson in the style of a good teacher: Kibo explains, the legal squares
- * light up, Kibo demonstrates, then you try - with a reaction to every tap.
- * L is a lesson runtime from chessLesson() / draughtsLesson().
+ * A lesson the way a good teacher runs it: Kibo explains and demonstrates
+ * (replay any time with "Watch again"), then a ladder of exercises that start
+ * easy and get harder. Stars come from how few mistakes you make overall.
+ * L comes from chessLesson() / draughtsLesson(): { intro, demo, demoStart, demoCells, steps }.
  */
 export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, onNext, isLast }) {
-  const [st, setSt] = useState(L.start);
-  const [pieces, fx, setBoard] = usePieces(L.cells(L.start), adapter.sideOf);
-  const [ready, setReady] = useState(!L.demo.length);
+  const steps = L.steps;
+  const [si, setSi] = useState(0);
+  const S = steps[si];
+  const [st, setSt] = useState(steps[0].start);
+  const [pieces, fx, setBoard] = usePieces(L.demoStart ? L.demoCells(L.demoStart) : steps[0].cells(steps[0].start), adapter.sideOf);
+  const [demoRun, setDemoRun] = useState(L.demo.length ? 1 : 0);
+  const [demoing, setDemoing] = useState(L.demo.length > 0);
   const [phase, setPhase] = useState("intro");
   const [n, setN] = useState(0);
-  const [pick, setPick] = useState(null);
+  const [mistakes, setMistakes] = useState(0);
   const [last, setLast] = useState(null);
   const [hint, setHint] = useState(false);
   const [coach, setCoach] = useState({ say: L.intro, mood: "happy" });
   const [won, setWon] = useState(null);
   const [xp, setXp] = useState(0);
-  const [locked, setLocked] = useState(false);
+  const [busy, setBusy] = useState(false);          // between steps, or resetting after a slip
 
-  // Kibo demonstrates, then puts the board back.
+  // What the board should show once a demonstration ends.
+  const restoreRef = useRef(null);
+  useEffect(() => { restoreRef.current = () => (phase === "intro" ? (L.demoStart ? L.demoCells(L.demoStart) : S.cells(S.start)) : S.cells(st)); });
+
+  // Kibo demonstrates slowly, one move at a time, then puts the board back.
   useEffect(() => {
-    if (!L.demo.length) return undefined;
-    let s = L.start;
-    const timers = L.demo.map((mv, k) => setTimeout(() => { s = L.play(s, mv); setBoard(L.cells(s)); setLast(mv); sfx("move"); }, 1500 + k * 800));
-    timers.push(setTimeout(() => { setBoard(L.cells(L.start)); setLast(null); setReady(true); }, 1500 + L.demo.length * 800 + 600));
+    if (!demoRun || !L.demo.length) return undefined;
+    let s = L.demoStart;
+    const first = demoRun === 1 ? 2600 : 1000, gap = 2100;
+    const timers = L.demo.map((mv, k) => setTimeout(() => { s = L.play ? L.play(s, mv) : steps[0].play(s, mv); setBoard(L.demoCells(s)); setLast(mv); sfx("move"); }, first + k * gap));
+    timers.push(setTimeout(() => { setBoard(restoreRef.current()); setLast(null); setDemoing(false); }, first + L.demo.length * gap + 1200));
     return () => timers.forEach(clearTimeout);
-  }, [L, setBoard]);
+  }, [demoRun, L, steps, setBoard]);
 
-  const finished = L.done(st);
-  const sel = phase === "play" && !finished ? (L.autoSelect(st) ?? pick) : null;
-  const moves = phase === "play" && !finished ? L.moves(st) : [];
-  const targets = sel == null ? [] : moves.filter((m) => m.from === sel);
-  const cells = L.cells(st);
-  const progress = L.count(st);
+  const finished = phase === "play" && S.done(st);
+  const active = phase === "play" && !finished && !demoing && !busy && !won;
+  const moves = active ? S.moves(st) : [];
+  const input = useMoveInput(moves, active ? S.autoSelect(st) : null);
+  const cells = S.cells(st);
 
-  const begin = () => { setPhase("play"); setCoach({ say: L.task, mood: "idle" }); sfx("pop"); };
-  const reset = () => { setSt(L.start); setBoard(L.cells(L.start)); setN(0); setPick(null); setLast(null); setHint(false); setWon(null); setXp(0); setLocked(false); setCoach({ say: L.task, mood: "idle" }); };
+  const begin = () => {
+    setPhase("play"); setBoard(S.cells(st)); setLast(null);
+    setCoach({ say: S.task, mood: "idle" }); sfx("pop");
+  };
+  const replay = () => {
+    input.clear(); setHint(false); setLast(null);
+    setBoard(L.demoStart ? L.demoCells(L.demoStart) : S.cells(S.start));
+    setDemoing(true); setDemoRun((r) => r + 1);
+    setCoach({ say: "Watch again. Follow the piece.", mood: "happy" });
+  };
+  const resetStep = (say) => {
+    setSt(S.start); setBoard(S.cells(S.start)); setN(0); setLast(null); setHint(false); input.clear();
+    setCoach({ say: say || S.task, mood: "idle" });
+  };
 
-  const tap = async (sq) => {
-    if (phase !== "play") { if (ready) begin(); return; }
-    if (won || locked) return;
-    const options = targets.filter((m) => m.to === sq);
-    if (options.length) {
-      const mv = options.reduce((a, b) => ((b.caps?.length || 0) > (a.caps?.length || 0) ? b : a));
-      const next = L.play(st, mv), moves = n + 1;
-      setSt(next); setBoard(L.cells(next)); setN(moves); setPick(null); setLast(mv); setHint(false);
-      sfx(mv.cap ? "capture" : "move");
-      if (L.done(next)) {
-        const stars = moves <= L.par ? 3 : moves <= L.par + 2 ? 2 : 1;
-        setCoach({ say: "You did it!", mood: "cheer" });
-        setTimeout(() => sfx("win"), 250);
-        setTimeout(() => setWon({ stars }), 700);
-        try { const r = await onDone(); setXp(r?.xp || 0); } catch { /* offline */ }
-        return;
-      }
-      const failed = L.fail(next);
-      if (failed) {
-        setLocked(true);
-        setCoach({ say: failed, mood: "oops" });
-        setTimeout(() => sfx("wrong"), 200);
-        setTimeout(() => { setSt(L.start); setBoard(L.cells(L.start)); setLast(null); setLocked(false); }, 1500);
-        return;
-      }
-      const line = L.progress(next, st);
-      setCoach(line ? { say: line, mood: "happy" } : { say: L.task, mood: "idle" });
+  const stepDone = () => {
+    if (si === steps.length - 1) {
+      const stars = mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1;
+      setCoach({ say: "You did it!", mood: "cheer" });
+      setTimeout(() => sfx("win"), 400);
+      setTimeout(() => setWon({ stars }), 1300);
+      onDone().then((r) => setXp(r?.xp || 0)).catch(() => {});
       return;
     }
-    const own = cells[sq] && adapter.sideOf(cells[sq]) === "w";
-    if (own && moves.some((m) => m.from === sq)) { sfx("select"); setPick(sq === pick ? null : sq); return; }
-    sfx("wrong");
-    setCoach({ say: L.wrong, mood: "oops" });
+    setBusy(true);
+    setCoach({ say: `${pick(["Nice!", "Great move!", "Perfect!", "You got it!"], si)} The next one is a little harder.`, mood: "cheer" });
+    setTimeout(() => sfx("star"), 300);
+    setTimeout(() => {
+      const nx = steps[si + 1];
+      setSi(si + 1); setSt(nx.start); setBoard(nx.cells(nx.start)); setN(0); setLast(null); setHint(false); setBusy(false);
+      setCoach({ say: nx.task, mood: "idle" });
+    }, 2200);
   };
 
-  const marks = (sq) => {
-    if (phase === "intro" && !L.demo.length) {
-      const k = L.moves(L.start).findIndex((m) => m.to === sq);
-      if (k >= 0) return { mark: "hint", delay: 0.6 + k * 0.06 };
+  const playMove = (mv) => {
+    const next = S.play(st, mv), count = n + 1;
+    setSt(next); setBoard(S.cells(next)); setN(count); setLast(mv); setHint(false);
+    sfx(mv.cap ? "capture" : "move");
+    if (S.done(next)) { stepDone(); return; }
+    const slip = S.fail(next) || (S.max && count >= S.max ? `Out of moves! You only get ${S.max}. Try again.` : null);
+    if (slip) {
+      setMistakes((m) => m + 1); setBusy(true);
+      setCoach({ say: slip, mood: "oops" });
+      setTimeout(() => sfx("wrong"), 500);
+      setTimeout(() => { resetStep(); setBusy(false); }, 2200);
+      return;
     }
-    if (hint && L.hint && (sq === L.hint.from || sq === L.hint.to)) return { mark: "hint" };
-    if (sq === sel) return { mark: "sel" };
-    const t = targets.findIndex((m) => m.to === sq);
-    if (t >= 0) return { mark: cells[sq] || targets[t].cap ? "capture" : "move", delay: t * 0.03 };
-    if (L.target === sq && !cells[sq]) return { mark: "target" };
-    if (last && (last.from === sq || last.to === sq)) return { mark: "last" };
-    return null;
+    const line = S.progress(next, st);
+    setCoach(line ? { say: line, mood: "happy" } : { say: S.task, mood: "idle" });
   };
 
-  const lifted = sel == null ? null : pieces.find((p) => p.sq === sel)?.id;
+  const tap = (sq) => {
+    if (phase !== "play") { if (!demoing) begin(); return; }
+    if (!active) return;
+    handleTap(sq, { input, cells, moves, mine: "w", adapter, on: {
+      move: playMove,
+      hop: (np) => { setBoard(moveAlong(cells, input.sel, np)); sfx("move"); setCoach({ say: "Keep jumping!", mood: "wow" }); },
+      wrong: (say) => setCoach({ say, mood: "oops" }),
+      miss: () => { sfx("wrong"); setMistakes((m) => m + 1); setCoach({ say: S.wrong, mood: "oops" }); },
+    } });
+  };
+
+  const intro = phase === "intro";
+  const marks = (sq) => {
+    if (intro && !L.demo.length) {
+      const k = S.moves(S.start).findIndex((m) => m.to === sq);
+      if (k >= 0) return { mark: "hint", delay: 0.8 + k * 0.1 };
+    }
+    if (intro || demoing) return last && (last.from === sq || last.to === sq) ? { mark: "last" } : null;
+    return marksFor({ input, last, cells, hint: hint ? S.hint : null, danger: S.danger, target: S.target })(sq);
+  };
+
+  const lifted = input.at == null ? null : pieces.find((p) => p.sq === input.at)?.id;
+  const hasDemo = L.demo.length > 0;
   return (
     <>
-      <GameShell bg={adapter.bg} title={title} sub={`Lesson ${index + 1} of ${total}`} onBack={onBack}
+      <GameShell bg={adapter.bg} title={title} sub={`Lesson ${index + 1} of ${total}${intro ? "" : ` · exercise ${si + 1} of ${steps.length}`}`} onBack={onBack}
         top={(
-          <div className="flex items-center gap-3 w-full">
-            <div className="flex-1 h-3.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.12)" }}>
-              <motion.div className="h-full rounded-full" style={{ background: "#FFC23D" }} animate={{ width: `${(progress.done / progress.total) * 100}%` }} transition={{ type: "spring", stiffness: 160, damping: 20 }} />
-            </div>
-            <span className="text-sm font-black opacity-80">{n} {n === 1 ? "move" : "moves"} · 3 stars in {L.par}</span>
+          <div className="flex items-center gap-1.5 w-full">
+            {steps.map((_, k) => (
+              <div key={k} className="flex-1 h-3.5 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.12)" }}>
+                <motion.div className="h-full rounded-full" style={{ background: "#FFC23D" }} initial={false}
+                  animate={{ width: k < si || (k === si && finished) ? "100%" : k === si && !intro ? "35%" : "0%" }} transition={{ duration: 0.8, ease: [0.4, 0, 0.2, 1] }} />
+              </div>
+            ))}
+            {S.max && !intro && <span className="text-sm font-black opacity-80 ml-2 whitespace-nowrap">{n}/{S.max} moves</span>}
           </div>
         )}
-        board={<Board pieces={pieces} render={adapter.render} fx={fx} lifted={lifted} colors={adapter.colors} coords={adapter.coords} onTap={tap} marks={marks} />}
+        board={<Board pieces={pieces} render={adapter.render} fx={fx} lifted={lifted} colors={adapter.colors} coords={adapter.coords} onTap={tap} marks={marks} slow={demoing} />}
         coach={<Coach say={coach.say} mood={coach.mood} size={70} />}
-        controls={phase === "intro" ? (
-          <ActionButton primary onClick={begin} disabled={!ready}>{ready ? "Let me try" : "Watch Kibo..."}</ActionButton>
+        controls={intro ? (
+          <>
+            {hasDemo && <ActionButton onClick={replay} disabled={demoing}><Eye className="w-5 h-5" /> Watch again</ActionButton>}
+            <ActionButton primary onClick={begin} disabled={demoing}>{demoing ? "Watch Kibo..." : "Let me try"}</ActionButton>
+          </>
         ) : (
           <>
-            <ActionButton onClick={reset}><RotateCcw className="w-5 h-5" /> Restart</ActionButton>
-            {L.hint && <ActionButton onClick={() => { setHint(true); setCoach({ say: "Try the glowing piece, and the glowing square.", mood: "wow" }); }}>Show me</ActionButton>}
+            {hasDemo && <ActionButton onClick={replay} disabled={demoing || busy}><Eye className="w-5 h-5" /> Watch</ActionButton>}
+            <ActionButton onClick={() => resetStep()} disabled={demoing || busy}><RotateCcw className="w-5 h-5" /> Restart</ActionButton>
+            {S.hint && <ActionButton onClick={() => { setHint(true); setMistakes((m) => m + 1); setCoach({ say: "Try the glowing piece and the glowing square. (A hint costs a star.)", mood: "wow" }); }} disabled={hint || busy}>Show me</ActionButton>}
           </>
         )} />
       {won && (
         <ResultModal kind="win" title="Lesson complete!" stars={won.stars} xp={xp}
-          sub={won.stars === 3 ? "Perfect!" : `Do it in ${L.par} ${L.par === 1 ? "move" : "moves"} for 3 stars.`}
-          onNext={onNext} nextLabel={isLast ? "Play the computer" : "Next lesson"} onAgain={reset} againLabel="Try again" onMenu={onBack} />
+          sub={mistakes === 0 ? "Perfect! No mistakes." : `${mistakes} ${mistakes === 1 ? "mistake" : "mistakes"}. Do it with none for 3 stars.`}
+          onNext={onNext} nextLabel={isLast ? "Play the computer" : "Next lesson"}
+          onAgain={() => { setWon(null); setSi(0); setSt(steps[0].start); setBoard(steps[0].cells(steps[0].start)); setN(0); setMistakes(0); setLast(null); setCoach({ say: steps[0].task, mood: "idle" }); }}
+          againLabel="Try again" onMenu={onBack} />
       )}
     </>
   );

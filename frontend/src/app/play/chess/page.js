@@ -3,7 +3,8 @@
    computer level by level, or play friends online. */
 import { motion } from "framer-motion";
 import BoardGamePage from "@/components/board/BoardGamePage";
-import { CHESS_LESSONS, chessAdapter, chessLesson } from "@/components/board/chess";
+import { chessAdapter } from "@/components/board/adapters";
+import { CHESS_LESSONS, chessLesson } from "@/components/board/chess";
 import { INK, PieceArt } from "@/components/board/pieces";
 
 /** A small board where a knight hops around in its L shape. */

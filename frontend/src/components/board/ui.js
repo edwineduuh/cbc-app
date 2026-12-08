@@ -1,6 +1,7 @@
 "use client";
 /* Shared look and motion for StadiPlay board games: the animated board, the
    full-screen game layout, player bars, the game menu and the result screen. */
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Check, Lock, Star, Volume2, VolumeX } from "lucide-react";
@@ -21,14 +22,14 @@ function Burst({ at }) {
   return (
     <span className="absolute pointer-events-none" style={{ left: pct((at & 7) + 0.5), top: pct((at >> 3) + 0.5) }}>
       <motion.span className="absolute rounded-full" style={{ border: `4px solid #FFC23D`, left: 0, top: 0 }}
-        initial={{ width: 0, height: 0, x: 0, y: 0, opacity: 1 }} animate={{ width: 90, height: 90, x: -45, y: -45, opacity: 0 }} transition={{ duration: 0.45, ease: "easeOut" }} />
+        initial={{ width: 0, height: 0, x: 0, y: 0, opacity: 0 }} animate={{ width: 90, height: 90, x: -45, y: -45, opacity: [1, 0] }} transition={{ duration: 0.9, ease: "easeOut", delay: 0.55 }} />
       {BURST.map((c, k) => {
         const a = (k / BURST.length) * Math.PI * 2 + 0.3;
         return (
           <motion.span key={k} className="absolute w-2.5 h-2.5" style={{ background: c, border: `2px solid ${INK}`, left: -5, top: -5 }}
-            initial={{ x: 0, y: 0, rotate: 0, opacity: 1, scale: 1 }}
-            animate={{ x: Math.cos(a) * 52, y: Math.sin(a) * 52, rotate: 200, opacity: 0, scale: 0.4 }}
-            transition={{ duration: 0.6, ease: "easeOut" }} />
+            initial={{ x: 0, y: 0, rotate: 0, opacity: 0, scale: 1 }}
+            animate={{ x: Math.cos(a) * 52, y: Math.sin(a) * 52, rotate: 200, opacity: [1, 1, 0], scale: 0.4 }}
+            transition={{ duration: 1, ease: "easeOut", delay: 0.55 }} />
         );
       })}
     </span>
@@ -37,22 +38,28 @@ function Burst({ at }) {
 
 /**
  * pieces: [{id, sq, code}]   render(code) -> piece art
- * marks(sq) -> { mark: "sel"|"move"|"capture"|"last"|"check"|"target"|"hint", delay }
+ * marks(sq) -> { mark: "sel"|"move"|"capture"|"last"|"check"|"target"|"hint", delay, danger } (danger = red tint: a guarded square)
  * Squares are 0..63, row 0 at the top. flipped shows the board from black's side.
  */
-export function Board({ pieces, render, marks, onTap, flipped = false, colors, coords, fx = [], lifted, intro = true }) {
+export function Board({ pieces, render, marks, onTap, flipped = false, colors, coords, fx = [], lifted, intro = true, slow = false }) {
+  const glide = { type: "tween", ease: [0.4, 0, 0.2, 1], duration: slow ? 1.4 : 0.8 };
   const view = (sq) => (flipped ? 63 - sq : sq);
+  // The staggered drop-in is for the board's first appearance only; later pieces
+  // (a new exercise, a promotion) and lifts respond at once.
+  const [entering, setEntering] = useState(intro);
+  useEffect(() => { if (!entering) return undefined; const t = setTimeout(() => setEntering(false), 2600); return () => clearTimeout(t); }, [entering]);
   return (
     <div className="relative w-full h-full rounded-[14px] p-[2.2%]" style={{ background: colors.frame, boxShadow: `0 8px 0 ${colors.frameShadow}, 0 0 0 3px ${INK}` }}>
       <div className="relative w-full h-full rounded-md overflow-hidden select-none touch-manipulation" style={{ boxShadow: `0 0 0 3px ${INK}` }}>
         <div className="grid grid-cols-8 grid-rows-8 w-full h-full">
           {Array.from({ length: 64 }, (_, k) => {
             const sq = view(k), r = k >> 3, c = k & 7, dark = (r + c) % 2 === 1;
-            const { mark, delay = 0 } = marks(sq) || {};
+            const { mark, delay = 0, danger } = marks(sq) || {};
             return (
               <motion.button key={k} onClick={() => onTap?.(sq)} aria-label={coords ? coords(sq) : `square ${sq}`}
-                initial={intro ? { opacity: 0, scale: 0.5 } : false} animate={{ opacity: 1, scale: 1 }} transition={{ delay: (r + c) * 0.018, type: "spring", stiffness: 300, damping: 22 }}
+                initial={intro ? { opacity: 0, scale: 0.5 } : false} animate={{ opacity: 1, scale: 1 }} transition={{ delay: (r + c) * 0.045, duration: 0.7, ease: [0.25, 0.8, 0.3, 1] }}
                 className="relative flex items-center justify-center outline-none" style={{ background: dark ? colors.dark : colors.light }}>
+                {danger && <span className="absolute inset-0" style={{ background: "rgba(230,57,70,0.28)", boxShadow: "inset 0 0 0 2px rgba(230,57,70,0.55)" }} />}
                 {mark === "last" && <span className="absolute inset-0" style={{ background: colors.last }} />}
                 {mark === "sel" && <motion.span layoutId="sel" className="absolute inset-0" style={{ background: colors.sel }} />}
                 {mark === "check" && (
@@ -68,11 +75,11 @@ export function Board({ pieces, render, marks, onTap, flipped = false, colors, c
                 )}
                 {mark === "move" && (
                   <motion.span className="absolute w-[28%] h-[28%] rounded-full z-20" style={{ background: "rgba(27,21,48,0.32)" }}
-                    initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ delay, type: "spring", stiffness: 500, damping: 18 }} />
+                    initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: delay * 1.6, duration: 0.35, ease: "easeOut" }} />
                 )}
                 {mark === "capture" && (
                   <motion.span className="absolute inset-[5%] rounded-full z-20" style={{ border: "5px solid rgba(255,59,48,0.75)" }}
-                    initial={{ scale: 1.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay, type: "spring", stiffness: 400, damping: 16 }} />
+                    initial={{ scale: 1.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: delay * 1.6, duration: 0.4, ease: "easeOut" }} />
                 )}
                 {coords && c === 0 && <span className="absolute left-[4%] top-[2%] text-[clamp(7px,1.4cqw,11px)] font-black opacity-70" style={{ color: dark ? colors.light : colors.dark }}>{coords(sq).slice(1)}</span>}
                 {coords && r === 7 && <span className="absolute right-[5%] bottom-0 text-[clamp(7px,1.4cqw,11px)] font-black opacity-70" style={{ color: dark ? colors.light : colors.dark }}>{coords(sq)[0]}</span>}
@@ -87,11 +94,11 @@ export function Board({ pieces, render, marks, onTap, flipped = false, colors, c
               const v = view(p.sq), up = p.id === lifted;
               return (
                 <motion.div key={p.id} className="absolute p-[0.9%]" style={{ width: "12.5%", height: "12.5%", zIndex: up ? 30 : 10 }}
-                  initial={intro ? { left: pct(v & 7), top: pct(v >> 3), y: "-70%", opacity: 0, scale: 0.6 } : { left: pct(v & 7), top: pct(v >> 3), scale: 0, opacity: 0 }}
-                  animate={{ left: pct(v & 7), top: pct(v >> 3), y: up ? "-10%" : "0%", opacity: 1, scale: up ? 1.14 : 1 }}
-                  exit={{ scale: 1.6, opacity: 0, rotate: 30, transition: { duration: 0.25 } }}
-                  transition={{ left: { type: "spring", stiffness: 420, damping: 32 }, top: { type: "spring", stiffness: 420, damping: 32 },
-                    default: { type: "spring", stiffness: 500, damping: 24, delay: intro ? 0.35 + n * 0.012 : 0 } }}>
+                  initial={entering ? { left: pct(v & 7), top: pct(v >> 3), y: "-70%", opacity: 0, scale: 0.6 } : { left: pct(v & 7), top: pct(v >> 3), scale: 0, opacity: 0 }}
+                  animate={{ left: pct(v & 7), top: pct(v >> 3), y: up ? "-8%" : "0%", opacity: 1, scale: up ? 1.1 : 1 }}
+                  exit={{ scale: 1.4, opacity: 0, rotate: 20, transition: { duration: 0.6, ease: "easeOut", delay: 0.45 } }}
+                  transition={{ left: glide, top: glide,
+                    default: { type: "tween", ease: [0.25, 0.8, 0.3, 1], duration: 0.6, delay: entering ? 1 + n * 0.035 : 0 } }}>
                   {render(p.code)}
                 </motion.div>
               );

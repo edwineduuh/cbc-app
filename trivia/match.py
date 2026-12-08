@@ -44,6 +44,7 @@ def _out(m, user, **extra):
             "white": _name(m.white), "black": _name(m.black), "state": m.state, "turn": m.turn,
             "last": m.moves[-1] if m.moves else None, "ply": len(m.moves), "status": m.status,
             "result": m.result, "reason": m.reason, "rematch": m.rematch,
+            "xp": m.winner_xp if m.result and m.result == _colour(m, user) else 0,
             "updated": m.updated_at.isoformat(), **extra}
 
 
@@ -52,8 +53,9 @@ def _start_state(game):
 
 
 def _create(user, game, rules, white=None, black=None):
+    turn = dr.RULES[rules]["first"] if game == "draughts" else "w"      # English draughts: dark moves first
     return BoardMatch.objects.create(code=_new_code(), game=game, rules=rules if game == "draughts" else "",
-                                     white=white or user, black=black, state=_start_state(game),
+                                     white=white or user, black=black, state=_start_state(game), turn=turn,
                                      status=BoardMatch.ACTIVE if black else BoardMatch.WAITING)
 
 
@@ -75,6 +77,7 @@ def _finish(m, result, reason):
         for n in range(1, FRIEND_WINS_PAID + 1):
             xp = engine.award_xp(winner, FRIEND_WIN_XP, m.game, f"board:{m.game}:friend:{winner.id}:{loser.id}:{today}:{n}")
             if xp:
+                m.winner_xp = xp
                 return xp
     return 0
 

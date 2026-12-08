@@ -2,15 +2,17 @@
 rules, the computer opponent and the tutorials - and report results here for
 progress and XP. Levels open one at a time: beat a level to unlock the next."""
 from django.db import transaction
+from django.db.models import F
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import engine
-from .models import BoardGameStat
+from .models import BoardGameStat, TriviaProfile
 
 LEVELS = 4                                   # computer levels per game
 TUTORIAL_XP = 10
+HINT_XP = 5                                  # a hint in a game against the computer costs this much XP
 GAMES = {k for k, _ in BoardGameStat.GAMES}
 
 
@@ -26,7 +28,7 @@ def _out(s):
     return {"game": s.game, "level_beaten": s.level_beaten, "unlocked": min(LEVELS, s.level_beaten + 1), "levels": LEVELS,
             "wins": s.wins, "losses": s.losses, "draws": s.draws, "tutorial": s.tutorial,
             "friend": {"wins": s.friend_wins, "losses": s.friend_losses, "draws": s.friend_draws},
-            "win_xp": {lv: win_xp(lv) for lv in range(1, LEVELS + 1)}}
+            "win_xp": {lv: win_xp(lv) for lv in range(1, LEVELS + 1)}, "hint_xp": HINT_XP}
 
 
 @api_view(["GET"])
@@ -90,3 +92,22 @@ def tutorial(request, game):
             s.save(update_fields=["tutorial", "updated_at"])
     xp = engine.award_xp(request.user, TUTORIAL_XP, game, f"board:{game}:tut:{step}")
     return Response({**_out(s), "xp": xp})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def hint(request, game):
+    """Buy a hint in a game against the computer. Costs HINT_XP from your XP,
+    so hints help when you're stuck but can't carry you through every game.
+    (No hints in online games - that would be cheating.)"""
+    if game not in GAMES:
+        return Response({"error": "Unknown game."}, status=404)
+    engine.profile_for(request.user)
+    with transaction.atomic():
+        paid = TriviaProfile.objects.filter(user=request.user, xp__gte=HINT_XP).update(xp=F("xp") - HINT_XP)
+        if not paid:
+            return Response({"error": f"A hint costs {HINT_XP} XP. Win a game or finish a lesson to earn more."}, status=402)
+        BoardGameStat.objects.get_or_create(user=request.user, game=game)
+        BoardGameStat.objects.filter(user=request.user, game=game).update(hints_used=F("hints_used") + 1)
+    xp = TriviaProfile.objects.get(user=request.user).xp
+    return Response({"cost": HINT_XP, "xp": xp})

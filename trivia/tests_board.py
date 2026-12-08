@@ -75,6 +75,8 @@ class OnlineMatches(TestCase):
         r = self.mv(self.cb, code, "d8h4").json()
         self.assertEqual((r["status"], r["result"], r["reason"], r["xp"]), ("over", "b", "checkmate", 15))
         self.assertEqual(self.mv(self.ca, code, "a2a3").status_code, 409)           # game over
+        self.assertEqual(self.cb.get(f"/api/trivia/board/match/{code}/").json()["xp"], 15)            # the winner sees it later too
+        self.assertEqual(self.ca.get(f"/api/trivia/board/match/{code}/").json()["xp"], 0)
         stats = self.cb.get("/api/trivia/board/chess/").json()["friend"]
         self.assertEqual(stats["wins"], 1)
         # A third player can't see or join a running game.
@@ -99,7 +101,7 @@ class OnlineMatches(TestCase):
         self.assertEqual(TriviaXP.objects.filter(user=self.a, key__contains=":friend:").count(), 3)
 
     def test_draughts_moves_follow_the_rules(self):
-        code = self.new("draughts", rules="classic")
+        code = self.new("draughts", rules="street")
         # White man from row 5 col 0 (index 40) to row 4 col 1 (33).
         self.assertEqual(self.mv(self.ca, code, {"from": 40, "path": [24]}).status_code, 400)   # too far
         r = self.mv(self.ca, code, {"from": 40, "path": [33]})
@@ -115,3 +117,50 @@ class OnlineMatches(TestCase):
         self.assertEqual(self.ca.get("/api/trivia/board/chess/matches/").json()["waiting"][0]["code"], code)
         self.assertTrue(self.ca.post(f"/api/trivia/board/match/{code}/resign/").json()["cancelled"])
         self.assertEqual(self.cb.post(f"/api/trivia/board/match/{code}/join/").status_code, 404)
+
+
+
+class Hints(TestCase):
+    def test_hints_cost_xp_and_stop_when_you_run_out(self):
+        from .models import BoardGameStat, TriviaProfile
+        from . import engine
+        u = User.objects.create_user("hx", "hx@example.invalid", "pw-12345!", role="student", grade=7)
+        c = APIClient(HTTP_HOST="localhost")
+        c.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(u).access_token}")
+        self.assertEqual(c.post("/api/trivia/board/chess/hint/").status_code, 402)          # no XP yet
+        engine.award_xp(u, 12, "test", "test:hx")
+        self.assertEqual(c.post("/api/trivia/board/chess/hint/").json()["xp"], 7)
+        self.assertEqual(c.post("/api/trivia/board/chess/hint/").json()["xp"], 2)
+        self.assertEqual(c.post("/api/trivia/board/chess/hint/").status_code, 402)          # 2 XP left: not enough
+        self.assertEqual(TriviaProfile.objects.get(user=u).xp, 2)
+        self.assertEqual(BoardGameStat.objects.get(user=u, game="chess").hints_used, 2)
+
+
+class DraughtsRules(TestCase):
+    """The server's rules match the documented rule sets (and the browser's)."""
+    def board(self, pieces):
+        b = ["."] * 64
+        for (r, c), p in pieces.items():
+            b[r * 8 + c] = p
+        return "".join(b)
+
+    def test_street_rules_are_russian_draughts(self):
+        from .draughts_rules import RULES, legal_moves
+        b = self.board({(2, 1): "w", (1, 2): "b", (2, 5): "b"})
+        moves = [(m["path"], m["caps"], m["crown"]) for m in legal_moves(b, "w", RULES["street"])]
+        self.assertEqual(moves, [([3, 30], [10, 21], True), ([3, 39], [10, 21], True)])   # crowned mid-jump, keeps going as a flying king
+        self.assertEqual([m["path"] for m in legal_moves(self.board({(4, 3): "w", (5, 2): "b"}), "w", RULES["street"])], [[49]])  # men capture backwards
+
+    def test_classic_rules_are_english_draughts(self):
+        from .draughts_rules import RULES, legal_moves
+        b = self.board({(2, 1): "w", (1, 2): "b", (2, 5): "b"})
+        self.assertEqual([(m["path"], m["crown"]) for m in legal_moves(b, "w", RULES["classic"])], [([3], True)])   # crowning ends the move
+        self.assertEqual([m["path"] for m in legal_moves(self.board({(4, 3): "w", (5, 2): "b"}), "w", RULES["classic"])], [[26], [28]])
+        self.assertEqual([m["path"] for m in legal_moves(self.board({(7, 0): "W", (4, 3): "b"}), "w", RULES["classic"])], [[49]])
+
+    def test_classic_online_games_start_with_dark(self):
+        a = User.objects.create_user("da", "da@example.invalid", "pw-12345!", role="student", grade=7)
+        c = APIClient(HTTP_HOST="localhost")
+        c.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(a).access_token}")
+        self.assertEqual(c.post("/api/trivia/board/draughts/matches/", {"rules": "classic"}, format="json").json()["turn"], "b")
+        self.assertEqual(c.post("/api/trivia/board/draughts/matches/", {"rules": "street"}, format="json").json()["turn"], "w")

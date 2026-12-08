@@ -100,7 +100,7 @@ export function Coach({ say, mood = "idle", size = 64, dark = true, className = 
           <motion.div key={say} initial={{ opacity: 0, scale: 0.7, x: -10 }} animate={{ opacity: 1, scale: 1, x: 0 }} exit={{ opacity: 0, scale: 0.85 }}
             transition={{ type: "spring", stiffness: 380, damping: 24 }} style={{ originX: 0, originY: 1, background: "#FFFFFF", color: INK, border: `3px solid ${INK}`, boxShadow: dark ? "0 4px 0 rgba(0,0,0,0.35)" : `0 4px 0 ${INK}` }}
             className="relative mb-3 rounded-2xl rounded-bl-md px-3.5 py-2.5 text-[15px] font-bold leading-snug max-w-[34ch]">
-            <motion.span initial="h" animate="s" variants={{ s: { transition: { staggerChildren: 0.035 } } }}>
+            <motion.span initial="h" animate="s" variants={{ s: { transition: { staggerChildren: 0.06 } } }}>
               {words.map((w, i) => (
                 <motion.span key={i} variants={{ h: { opacity: 0, y: 4 }, s: { opacity: 1, y: 0 } }} className="inline-block mr-[0.28em]">{w}</motion.span>
               ))}
