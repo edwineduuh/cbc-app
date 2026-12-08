@@ -25,7 +25,7 @@ import {
   CalendarDays, FileText, NotebookPen, LayoutDashboard,
   FileQuestion, ListChecks, ScrollText, BookText, Network, Upload,
   Quote, PanelLeftClose, PanelLeftOpen, UserCircle,
-  UserCog, PlayCircle, Gamepad2, Files, Code2,
+  UserCog, PlayCircle, Gamepad2, Files, Code2, LayoutGrid, CreditCard, ChevronUp,
 } from "lucide-react";
 
 const ADMIN_ROLES = ["admin", "superadmin"];
@@ -46,16 +46,18 @@ const NAV = {
         { href: "/explore", label: "Learn", icon: BookOpen, mobile: true, match: ["/explore", "/attempts"] },
         { href: "/tutor", label: "Tutor", icon: GraduationCap, mobile: true },
         { href: "/play", label: "StadiPlay", icon: Gamepad2, mobile: true, match: ["/play", "/trivia"] },
-        { href: "/code", label: "Code", icon: Code2 },
-        { href: "/flashcards", label: "Flash cards", icon: Layers },
-        { href: "/progress", label: "My progress", icon: BarChart3, mobile: true },
       ]},
-      { title: "Library", items: [
+      { title: "Practise", items: [
+        { href: "/flashcards", label: "Flash cards", icon: Layers },
+        { href: "/code", label: "Code", icon: Code2 },
+        { href: "/progress", label: "My progress", icon: BarChart3 },
+      ]},
+      { title: "Read and watch", items: [
         { href: "/library", label: "PDF library", icon: FileText },
         { href: "/books", label: "Books", icon: BookText },
         { href: "/videos", label: "Videos", icon: PlayCircle },
       ]},
-      { title: "More", items: [
+      { title: "Grow", items: [
         { href: "/live", label: "Live lessons", icon: Video },
         { href: "/life-skills", label: "Life skills", icon: Heart },
       ]},
@@ -182,6 +184,8 @@ export default function Navbar() {
   const allItems = nav.groups.flatMap((g) => g.items);
   const footerProps = { pathname, showUpgrade, onLogout: handleLogout, user, initial, roleLabel };
   const mobileItems = allItems.filter((i) => i.mobile).slice(0, 4);
+  const moreActive = portal === "student" && allItems.some((i) => !mobileItems.includes(i) && isActive(i, pathname));
+  const menuProps = { user, initial, roleLabel, showUpgrade, onLogout: handleLogout, student: portal === "student" };
 
   return (
     <>
@@ -203,7 +207,15 @@ export default function Navbar() {
           </button>
         )}
         <NavGroups nav={nav} pathname={pathname} compact={collapsed} />
-        <ShellFooter {...footerProps} compact={collapsed} />
+        <div className="px-3 pb-3 pt-2 ss-footer">
+          {showUpgrade && !collapsed && (
+            <Link href="/subscribe" className="ss-upgrade mb-2">
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              <span>Upgrade to Premium</span>
+            </Link>
+          )}
+          <ProfileMenu {...menuProps} placement="up" compact={collapsed} />
+        </div>
       </aside>
 
       {/* ── Phone/tablet top bar ── */}
@@ -222,11 +234,7 @@ export default function Navbar() {
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> Upgrade
             </Link>
           )}
-          {portal === "student" && (
-            <button type="button" onClick={() => setDrawer(true)} className="ss-avatar" aria-label="Account and more">
-              {initial}
-            </button>
-          )}
+          <ProfileMenu {...menuProps} placement="down" compact />
         </div>
       </header>
 
@@ -244,9 +252,10 @@ export default function Navbar() {
               </Link>
             );
           })}
-          <button type="button" onClick={() => setDrawer(true)} className="ss-tab" data-active={drawer || undefined}>
-            <UserCircle className="w-5 h-5" aria-hidden="true" />
-            <span>Me</span>
+          <button type="button" onClick={() => setDrawer(true)} className="ss-tab"
+            data-active={drawer || moreActive || undefined} aria-label="More features">
+            <LayoutGrid className="w-5 h-5" aria-hidden="true" />
+            <span>More</span>
           </button>
         </nav>
       )}
@@ -256,7 +265,7 @@ export default function Navbar() {
         <div className="lg:hidden fixed inset-0 z-[70]" role="dialog" aria-modal="true" aria-label="Menu">
           <button type="button" className="absolute inset-0 w-full h-full ss-scrim" aria-label="Close menu"
             onClick={() => setDrawer(false)} />
-          <div className={portal === "student" ? "ss-sheet" : "ss-drawer"}>
+          <div className={portal === "student" ? "ss-sheet ss-sheet-glass" : "ss-drawer"}>
             <div className="flex items-center justify-between h-14 px-4">
               <Logo size={19} />
               <button type="button" onClick={() => setDrawer(false)} className="ss-icon-btn" aria-label="Close menu">
@@ -264,15 +273,14 @@ export default function Navbar() {
               </button>
             </div>
             {portal === "student" ? (
-              <nav aria-label="More" className="px-3 pb-2 flex flex-col gap-0.5">
-                {allItems.filter((i) => !mobileItems.includes(i)).map((item) => (
-                  <NavRow key={item.label} item={item} pathname={pathname} onNavigate={() => setDrawer(false)} />
-                ))}
-              </nav>
+              <FeatureGrid groups={nav.groups.filter((g) => g.title)} pathname={pathname}
+                onNavigate={() => setDrawer(false)} />
             ) : (
-              <NavGroups nav={nav} pathname={pathname} onNavigate={() => setDrawer(false)} />
+              <>
+                <NavGroups nav={nav} pathname={pathname} onNavigate={() => setDrawer(false)} />
+                <ShellFooter {...footerProps} onNavigate={() => setDrawer(false)} />
+              </>
             )}
-            <ShellFooter {...footerProps} onNavigate={() => setDrawer(false)} />
           </div>
         </div>
       )}
@@ -308,9 +316,8 @@ function NavGroups({ nav, pathname, compact, onNavigate }) {
   return (
     <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
       {nav.groups.map((g, gi) => (
-        <div key={gi} className={gi ? "mt-5" : ""}>
+        <div key={gi} className={gi ? (compact ? "mt-2 pt-2 ss-group-line" : "mt-3") : ""}>
           {g.title && !compact && <p className="ss-nav-title">{g.title}</p>}
-          {g.title && compact && gi > 0 && <div className="ss-divider mx-2 mb-3" />}
           <div className="flex flex-col gap-0.5">
             {g.items.map((item) => (
               <NavRow key={item.label} item={item} pathname={pathname} compact={compact} onNavigate={onNavigate} />
@@ -353,5 +360,87 @@ function ShellFooter({ pathname, showUpgrade, onLogout, user, initial, roleLabel
         )}
       </div>
     </div>
+  );
+}
+
+/* ── the "More" sheet on phones: every feature as a tile, nothing to scroll ── */
+export function FeatureGrid({ groups, pathname, onNavigate }) {
+  return (
+    <nav aria-label="All features" className="px-4 pb-5">
+      {groups.map((g) => (
+        <section key={g.title} className="mt-3 first:mt-0">
+          <p className="ss-nav-title !px-1">{g.title}</p>
+          <div className="grid grid-cols-3 gap-2">
+            {g.items.map((item) => {
+              const Icon = item.icon;
+              const active = isActive(item, pathname || "");
+              return (
+                <Link key={item.href} href={item.href} onClick={onNavigate} className="ss-tile"
+                  data-active={active || undefined} aria-current={active ? "page" : undefined}>
+                  <Icon className="w-6 h-6" aria-hidden="true" />
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </nav>
+  );
+}
+
+export const STUDENT_FEATURES = NAV.student.groups.filter((g) => g.title);
+
+/* ── the avatar: profile, plan, settings and log out live here ── */
+function ProfileMenu({ user, initial, roleLabel, showUpgrade, onLogout, student, placement, compact }) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const plan = `${roleLabel}${user.has_subscription ? " · Premium" : ""}`;
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu"
+        aria-label="Your profile" className={compact ? "ss-avatar" : "ss-user-btn"}>
+        {compact ? initial : (
+          <>
+            <span className="ss-avatar" aria-hidden="true">{initial}</span>
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block truncate text-sm font-semibold" style={{ color: "var(--text)" }}>
+                {user.first_name || user.username}
+              </span>
+              <span className="block text-xs" style={{ color: "var(--text-muted)" }}>{plan}</span>
+            </span>
+            <ChevronUp className="w-4 h-4 shrink-0" style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+          </>
+        )}
+      </button>
+      {open && (
+        <>
+          <button type="button" aria-label="Close" className="fixed inset-0 z-[80] cursor-default" onClick={close} />
+          <div role="menu" className={`ss-menu ${placement === "up" ? "bottom-full mb-2 left-0" : "top-full mt-2 right-0"}`}>
+            <div className="px-3 py-2.5 ss-menu-head">
+              <p className="truncate text-sm font-semibold" style={{ color: "var(--text)" }}>{user.first_name || user.username}</p>
+              <p className="text-xs" style={{ color: "var(--text-muted)" }}>{plan}</p>
+            </div>
+            <MenuLink href="/profile" icon={UserCircle} label="Profile" onClick={close} />
+            {student && (
+              <MenuLink href="/subscribe" icon={showUpgrade ? Sparkles : CreditCard}
+                label={showUpgrade ? "Upgrade to Premium" : "Subscription"} onClick={close} />
+            )}
+            <MenuLink href="/settings" icon={Settings} label="Settings" onClick={close} />
+            <button type="button" role="menuitem" onClick={() => { close(); onLogout(); }} className="ss-menu-row">
+              <LogOut className="w-4 h-4" aria-hidden="true" /> Log out
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MenuLink({ href, icon: Icon, label, onClick }) {
+  return (
+    <Link href={href} role="menuitem" onClick={onClick} className="ss-menu-row">
+      <Icon className="w-4 h-4" aria-hidden="true" /> {label}
+    </Link>
   );
 }

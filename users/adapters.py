@@ -115,7 +115,7 @@ class CustomSocialAccountAdapter(DefaultSocialAccountAdapter):
         if user.role == User.ROLE_TEACHER and facilitator_requires_approval():
             user.status = User.STATUS_PENDING
         else:
-            user.status = User.STATUS_ACTIVE if user.email_verified else User.STATUS_PENDING
+            user.status = User.STATUS_ACTIVE      # in at once; verifying the email is only a reminder
         return user
 
     def save_user(self, request, sociallogin, form=None):

@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { FeatureGrid, STUDENT_FEATURES } from "@/components/NavBar";
 import { motion } from "framer-motion";
 import {
   BookOpen,
@@ -493,6 +494,11 @@ export default function DashboardPage() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Every feature, one tap away (phones; desktop has the side rail) */}
+        <div className="lg:hidden -mx-4 mb-6 rounded-2xl" style={{ background: "var(--sidebar)" }}>
+          <div className="pt-4"><FeatureGrid groups={STUDENT_FEATURES} /></div>
+        </div>
+
         {/* Stats Cards - Always show if user has taken quizzes */}
         {hasQuizzes ? (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">

@@ -117,6 +117,11 @@ class RegisterSerializer(serializers.ModelSerializer):
             counter += 1
         return username
 
+    @staticmethod
+    def _needs_approval(data):
+        from users.auth import facilitator_requires_approval
+        return data.get('role') == User.ROLE_TEACHER and facilitator_requires_approval()
+
     def create(self, validated_data):
         validated_data.pop('password2')
 
@@ -134,9 +139,10 @@ class RegisterSerializer(serializers.ModelSerializer):
             parent_phone=validated_data.get('parent_phone', ''),
             parent_email=validated_data.get('parent_email', ''),
             school_name=validated_data.get('school_name', ''),
-            # Everyone activates by verifying their email (facilitators also
-            # need approval only if FACILITATOR_REQUIRES_APPROVAL is on).
-            status=User.STATUS_PENDING,
+            # In at once: nobody waits on an email or an admin. Verifying the
+            # email is a reminder, not a gate. (Facilitators wait only when
+            # FACILITATOR_REQUIRES_APPROVAL is switched on.)
+            status=User.STATUS_PENDING if self._needs_approval(validated_data) else User.STATUS_ACTIVE,
         )
         from users.signals import start_trial
         start_trial(user)

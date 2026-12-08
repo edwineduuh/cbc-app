@@ -56,30 +56,23 @@ class Base(APITestCase):
 # ── Email registration and verification ──────────────────────────────────
 class EmailRegistration(Base):
     @mock.patch("users.views._send_verification_email")
-    def test_student_pending_until_email_verified(self, _send):
+    def test_student_is_in_at_once_and_verifying_is_only_a_reminder(self, _send):
         r = register("student")
         self.assertEqual(r.status_code, 201)
         u = User.objects.get(email="new@example.invalid")
-        self.assertEqual((u.role, u.status), ("student", "pending"))
-        # pending: can see own account, nothing else
-        self.assertEqual(client_for(u).get("/api/auth/me/").status_code, 200)
-        r = client_for(u).get("/api/attempts/")
-        self.assertEqual(r.status_code, 403)
-        self.assertEqual(r.json()["reason"], "awaiting_verification")
-        u.refresh_from_db()   # signing in updated last_login, which the token covers
+        self.assertEqual((u.role, u.status, u.email_verified), ("student", "active", False))
+        self.assertEqual(client_for(u).get("/api/attempts/").status_code, 200)   # nothing waits on the email
+        u.refresh_from_db()
         verify(u)
         u.refresh_from_db()
-        self.assertEqual(u.status, "active")
-        self.assertEqual(client_for(u).get("/api/attempts/").status_code, 200)
+        self.assertEqual((u.status, u.email_verified), ("active", True))
 
     @mock.patch("users.views._send_verification_email")
-    def test_facilitator_is_active_after_verification(self, _send):
+    def test_facilitator_is_in_at_once(self, _send):
         register("teacher", email="fa@example.invalid")
         u = User.objects.get(email="fa@example.invalid")
-        self.assertEqual(client_for(u).get("/api/facilitator/library/").json()["reason"], "awaiting_verification")
-        verify(u)
-        u.refresh_from_db()
         self.assertEqual((u.role, u.status), ("teacher", "active"))
+        self.assertNotEqual(client_for(u).get("/api/facilitator/library/").status_code, 403)
 
     @override_settings(FACILITATOR_REQUIRES_APPROVAL=True)
     @mock.patch("users.views._send_verification_email")
@@ -327,7 +320,7 @@ class SocialSignIn(Base):
         r = self.microsoft(self.MS, role="student")
         self.assertEqual(r.status_code, 200, r.content)
         u = User.objects.get(email="peter@outlook.example")
-        self.assertEqual((u.status, u.email_verified), ("pending", False))
+        self.assertEqual((u.status, u.email_verified), ("active", False))   # in, with a reminder to verify
 
     def test_returning_user_keeps_stored_role(self):
         self.google(self.GOOGLE, role="facilitator")
