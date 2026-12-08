@@ -39,6 +39,21 @@ function Lesson({ id }) {
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(""), 3800); return () => clearTimeout(t); }, [toast]);
 
   if (err?.status === 402) return <LockedLesson lesson={err.data?.lesson} />;
+  if (err?.status === 423) {
+    const need = err.data?.need;
+    return (
+      <div className="max-w-md mx-auto px-4 py-16 text-center">
+        <div className="mx-auto w-20 h-20 rounded-3xl flex items-center justify-center mb-4 text-4xl" style={{ background: "#111A2E", border: "1px solid #1E2A45" }}>🧗</div>
+        <h1 className="text-2xl font-bold mb-2">Not so fast!</h1>
+        <p className="mb-6" style={{ color: T.muted }}>
+          <b style={{ color: T.text }}>{err.data?.lesson?.title}</b> builds on the lessons before it. Coders level up one step at a time -
+          finish the next lesson on your path first. Already know this unit? Pass its checkpoint quiz to test out.
+        </p>
+        {need && <Link href={`/code/lesson?id=${need.id}`} className="block rounded-2xl py-4 text-lg font-bold mb-3 text-white" style={{ background: "#2563EB" }}>Go to: {need.title} →</Link>}
+        <Link href="/code" className="text-sm font-semibold" style={{ color: T.muted }}>Back to your path</Link>
+      </div>
+    );
+  }
   if (err) return <div className="px-4 py-20 text-center"><p className="text-5xl mb-3">🛰️</p><p className="mb-4">{err.message}</p><Link href="/code" className="underline">Back to tracks</Link></div>;
   if (!data) return <Spin />;
 
@@ -87,6 +102,13 @@ function Lesson({ id }) {
         {data.kind === "maze" && <MazePlayer {...props} />}
         {data.kind === "python" && <PythonPlayer {...props} />}
         {data.kind === "web" && <WebPlayer {...props} />}
+        {data.testout && (
+          <div className="max-w-2xl mx-auto mb-4 rounded-2xl p-4 flex items-start gap-3" style={{ background: "rgba(245,192,68,0.10)", border: "1px solid rgba(245,192,68,0.4)" }}>
+            <span className="text-2xl">⚡</span>
+            <div><p className="font-bold" style={{ color: T.gold }}>Test out</p>
+              <p className="text-sm" style={{ color: T.muted }}>Already know this unit? Pass this checkpoint and the whole unit opens - plus the first lesson of the next one. Fail and you just carry on with the lessons.</p></div>
+          </div>
+        )}
         {data.kind === "quiz" && <QuizPlayer questions={data.payload.questions} intro={data.payload.intro} color={color} onSubmit={(answers) => submit({ answers })} label="QUESTION" />}
         {data.kind === "parsons" && <ParsonsPlayer {...props} />}
         {data.kind === "project" && <ProjectPlayer {...props} />}

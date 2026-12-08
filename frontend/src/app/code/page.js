@@ -51,7 +51,7 @@ function TrackCard({ t, active, recommended, onPick, i }) {
 
 function Node({ row, color, isNext, x }) {
   if (row.kind === "project") return <CapstoneNode row={row} color={color} isNext={isNext} x={x} />;
-  const state = row.passed ? "done" : row.locked ? "locked" : isNext ? "next" : "open";
+  const state = row.passed ? "done" : row.locked || row.blocked ? "locked" : isNext ? "next" : "open";
   const bg = state === "done" ? color : state === "next" ? "#fff" : "#16213B";
   const inner = (
     <div className="flex flex-col items-center" style={{ transform: `translateX(${x}px)` }}>
@@ -74,22 +74,25 @@ function Node({ row, color, isNext, x }) {
         {row.passed && <div className="flex justify-center mb-0.5"><Stars n={row.stars} size={13} /></div>}
         <p className="text-xs font-semibold leading-tight" style={{ color: state === "locked" ? "#5B6B8C" : T.text }}>{row.title}</p>
         <p className="text-[10px] mt-0.5" style={{ color: "#5B6B8C" }}>{KIND[row.kind]} · {row.xp} XP{row.free && !row.passed ? " · free" : ""}</p>
+        {row.testout && !row.passed && !row.locked && <p className="mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: "#F5C04422", color: T.gold }}>⚡ TEST OUT</p>}
       </div>
     </div>
   );
+  if (row.blocked && !row.testout) return <div className="block opacity-60 cursor-not-allowed" title="Finish the lessons before this one first" aria-label={`${row.title} (locked until you reach it)`}>{inner}</div>;
   return <Link href={`/code/lesson?id=${row.id}`} className="block" aria-label={`${row.title}${state === "locked" ? " (Premium)" : ""}`}>{inner}</Link>;
 }
 
 function CapstoneNode({ row, color, isNext, x }) {
   const title = row.title.replace("Capstone: ", "");
+  const Wrap = row.blocked ? "div" : Link;
   return (
-    <Link href={`/code/lesson?id=${row.id}`} className="block" aria-label={`Capstone: ${title}${row.locked ? " (Premium)" : ""}`} style={{ transform: `translateX(${x / 2}px)` }}>
+    <Wrap {...(row.blocked ? { title: "Finish the unit before it to unlock this project" } : { href: `/code/lesson?id=${row.id}` })} className={`block${row.blocked ? " opacity-60 cursor-not-allowed" : ""}`} aria-label={`Capstone: ${title}${row.locked ? " (Premium)" : ""}`} style={{ transform: `translateX(${x / 2}px)` }}>
       <motion.div whileHover={{ y: -3 }} whileTap={{ scale: 0.97 }} className="relative w-[260px] rounded-3xl p-4 text-center overflow-hidden"
         style={{ background: row.passed ? `linear-gradient(150deg, ${color}, #F5C044)` : "linear-gradient(150deg, #1C2440, #121A30)",
           border: `2px solid ${row.passed ? "#F5C044" : isNext ? color : "#2A3658"}`, boxShadow: isNext ? `0 0 0 4px ${color}33, 0 10px 30px -10px ${color}` : "0 6px 0 #0B1222" }}>
         {isNext && <motion.span className="absolute inset-0 rounded-3xl" style={{ border: `2px solid ${color}` }} animate={{ opacity: [0.9, 0.2, 0.9] }} transition={{ repeat: Infinity, duration: 1.8 }} />}
         <div className="mx-auto w-14 h-14 rounded-2xl flex items-center justify-center mb-2" style={{ background: row.passed ? "rgba(0,0,0,0.2)" : "#F5C04422" }}>
-          {row.locked ? <Lock className="w-6 h-6" color={T.muted} /> : <Trophy className="w-7 h-7" color={row.passed ? "#fff" : T.gold} />}
+          {row.locked || row.blocked ? <Lock className="w-6 h-6" color={T.muted} /> : <Trophy className="w-7 h-7" color={row.passed ? "#fff" : T.gold} />}
         </div>
         <p className="text-[10px] font-bold tracking-[0.25em]" style={{ color: row.passed ? "#1A1300" : T.gold }}>CAPSTONE PROJECT</p>
         <p className="font-bold mt-0.5" style={{ color: row.passed ? "#1A1300" : T.text }}>{title}</p>
@@ -97,7 +100,7 @@ function CapstoneNode({ row, color, isNext, x }) {
           : <p className="text-[11px] mt-1" style={{ color: T.muted }}>Multi-step build · {row.xp} XP · teacher review + project page</p>}
         {isNext && !row.locked && <span className="inline-block mt-2 rounded-xl px-3 py-1 text-xs font-bold text-white" style={{ background: color }}>START PROJECT</span>}
       </motion.div>
-    </Link>
+    </Wrap>
   );
 }
 
@@ -119,7 +122,11 @@ function Path({ track }) {
           <section key={ui}>
             <div className="rounded-2xl px-4 py-3 mb-6 flex items-center justify-between" style={{ background: `linear-gradient(90deg, ${track.color}33, transparent)`, borderLeft: `4px solid ${track.color}` }}>
               <div><p className="text-[10px] font-bold tracking-widest" style={{ color: track.color }}>UNIT {ui + 1}</p><p className="font-bold">{u.name || track.title}</p></div>
-              <span className="text-xs font-semibold" style={{ color: T.muted }}>{done}/{u.rows.length}</span>
+              <span className="flex items-center gap-2">
+                {(() => { const t = u.rows.find((r) => r.testout && !r.passed && !r.locked); return t ? (
+                  <Link href={`/code/lesson?id=${t.id}`} className="rounded-xl px-2.5 py-1 text-xs font-bold" style={{ background: "#F5C04422", color: T.gold }}>⚡ Test out</Link>) : null; })()}
+                <span className="text-xs font-semibold" style={{ color: T.muted }}>{done}/{u.rows.length}</span>
+              </span>
             </div>
             <div className="flex flex-col items-center gap-7">
               {u.rows.map((r) => {

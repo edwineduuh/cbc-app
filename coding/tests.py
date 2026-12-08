@@ -16,6 +16,12 @@ User = get_user_model()
 PREMIUM = "library.entitlements.has_student_premium"
 
 
+def reach(user, lesson):
+    """Mark every lesson before this one as passed, so it's open in order."""
+    for l in CodingLesson.objects.filter(track=lesson.track, order__lt=lesson.order):
+        CodingProgress.objects.update_or_create(user=user, lesson=l, defaults={"passed": True, "stars": 1})
+
+
 def client_for(user):
     c = APIClient(HTTP_HOST="localhost")
     c.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(user).access_token}")
@@ -167,6 +173,10 @@ class Api(TestCase):
         self.assertIn("lesson", r.json())
         with mock.patch(PREMIUM, return_value=True):
             r = self.c.get(f"/api/coding/lessons/{l6.id}/")
+            self.assertEqual(r.status_code, 423)                 # premium, but lessons 1-5 aren't done
+            self.assertEqual(r.json()["need"]["id"], self.lesson(1).id)
+            reach(self.kid, l6)
+            r = self.c.get(f"/api/coding/lessons/{l6.id}/")
             self.assertEqual(r.status_code, 200)
             self.assertNotIn("solution", r.json()["payload"])
 
@@ -205,6 +215,7 @@ class NewKinds(TestCase):
 
     def test_quizzes_are_graded_by_the_server_and_answers_stay_hidden(self):
         l = self.get("What will it print?")
+        reach(self.kid, l)
         pub = self.c.get(f"/api/coding/lessons/{l.id}/").json()["payload"]
         self.assertNotIn("answer", pub["questions"][0])
         right = [q["answer"] for q in l.payload["questions"]]
@@ -218,6 +229,7 @@ class NewKinds(TestCase):
 
     def test_parsons_pieces_are_shuffled_and_checked(self):
         l = self.get("Order it: the change")
+        reach(self.kid, l)
         with mock.patch(PREMIUM, return_value=True):
             pub = self.c.get(f"/api/coding/lessons/{l.id}/").json()["payload"]
             self.assertNotIn("lines", pub)
@@ -229,6 +241,7 @@ class NewKinds(TestCase):
 
     def test_a_capstone_runs_step_by_step_then_reviews_and_publishes(self):
         l = self.get("Capstone: Matatu fare app")
+        reach(self.kid, l)
         steps = l.payload["steps"]
         with mock.patch(PREMIUM, return_value=True):
             pub = self.c.get(f"/api/coding/lessons/{l.id}/").json()["payload"]
@@ -254,6 +267,30 @@ class NewKinds(TestCase):
         self.assertNotIn("review", page)
         CodingShowcase.objects.update(is_public=False)
         self.assertEqual(APIClient(HTTP_HOST="localhost").get(f"/api/coding/showcase/{last['showcase']}/").status_code, 404)
+
+    def test_lessons_open_in_order_and_checkpoints_let_you_test_out(self):
+        get = lambda l: self.c.get(f"/api/coding/lessons/{l.id}/")
+        with mock.patch(PREMIUM, return_value=True):
+            boxes = self.get("Boxes called variables")        # first lesson of unit 2
+            r = get(boxes)
+            self.assertEqual(r.status_code, 423)
+            self.assertEqual(r.json()["need"]["title"], "Hello, World!")
+            self.assertEqual(self.c.post(f"/api/coding/lessons/{boxes.id}/submit/", {"passed": True}, format="json").status_code, 423)
+            check1 = self.get("What will it print?")          # unit 1 checkpoint: test out of unit 1
+            self.assertTrue(get(check1).json()["testout"])
+            self.assertEqual(get(self.get("Variables checkpoint")).status_code, 423)   # can't jump two units
+            self.assertTrue(self.post(check1, {"answers": [q["answer"] for q in check1.payload["questions"]]})["passed"])
+            self.assertEqual(get(self.get("Many lines")).status_code, 200)        # all of unit 1 is open now
+            self.assertEqual(get(boxes).status_code, 200)                          # and the next lesson
+            self.assertTrue(get(self.get("Variables checkpoint")).json()["testout"])
+        rows = next(t for t in self.c.get("/api/coding/").json()["tracks"] if t["key"] == "python")["lessons"]
+        self.assertTrue(any(x["blocked"] for x in rows))
+
+    def test_teachers_and_admins_can_preview_anything(self):
+        t = User.objects.create_user("tc", "tc@example.invalid", "pw-12345!", role="teacher")
+        last = CodingLesson.objects.filter(track__key="python").order_by("-order").first()
+        with mock.patch(PREMIUM, return_value=True):
+            self.assertEqual(client_for(t).get(f"/api/coding/lessons/{last.id}/").status_code, 200)
 
     def test_review_falls_back_when_the_ai_is_down(self):
         l = self.get("Capstone: Matatu fare app")

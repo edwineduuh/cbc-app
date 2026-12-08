@@ -233,6 +233,22 @@ export default function ArcadeHome() {
             </div>
           </motion.section>
 
+          {/* Board games */}
+          <div className="grid grid-cols-2 gap-3 mb-6">
+            {[{ href: "/play/chess", emoji: "♞", name: "Chess", tag: "Learn every piece, then beat the computer from Rookie to Master.", grad: ["#8B5CF6", "#4C1D95"] },
+              { href: "/play/draughts", emoji: "⛀", name: "Draughts", tag: "Street or classic rules. Jumps, kings and a tough computer.", grad: ["#F59E0B", "#7C2D12"] }].map((g, i) => (
+              <motion.div key={g.href} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 * i }} whileHover={{ y: -4 }} whileTap={{ scale: 0.97 }}
+                className="rounded-[26px] overflow-hidden" style={poster(g.grad)}>
+                <Link href={g.href} className="block p-4 sm:p-5">
+                  <p className="text-[11px] font-bold tracking-widest opacity-80">BOARD GAME · NEW</p>
+                  <p className="text-4xl sm:text-5xl my-1">{g.emoji}</p>
+                  <p className="text-xl font-bold">{g.name}</p>
+                  <p className="text-xs sm:text-sm opacity-85 leading-snug">{g.tag}</p>
+                </Link>
+              </motion.div>
+            ))}
+          </div>
+
           {/* All games */}
           <div className="flex gap-2 overflow-x-auto pb-1 mb-3" style={{ scrollbarWidth: "none" }}>
             {["All", ...GROUPS].map((grp) => (

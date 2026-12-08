@@ -43,6 +43,58 @@ def locked(lesson: CodingLesson, premium: bool) -> bool:
     return not premium and lesson.order > lesson.track.free_lessons
 
 
+def can_skip(user) -> bool:
+    """Admins and teachers can open any lesson to preview it."""
+    from library.entitlements import is_platform_admin
+    return is_platform_admin(user) or getattr(user, "role", "") == "teacher"
+
+
+def access(lessons, passed_ids, skip=False) -> dict:
+    """Lessons open in order. A lesson opens once you've reached it: everything up to
+    one past the furthest lesson you've passed. A unit's checkpoint quiz can be taken
+    early ("test out") once the unit's first lesson is open - passing it opens the whole
+    unit and the next one. Returns {lesson_id: "open" | "testout" | "blocked"}."""
+    if skip:
+        return {l.id: "open" for l in lessons}
+    ends, start = {}, 0                       # index of the last lesson in each lesson's unit
+    for i in range(1, len(lessons) + 1):
+        if i == len(lessons) or lessons[i].unit != lessons[i - 1].unit:
+            for k in range(start, i):
+                ends[k] = i - 1
+            start = i
+    frontier = 0
+    for i, l in enumerate(lessons):
+        if l.id in passed_ids:                 # a passed checkpoint opens the rest of its unit
+            frontier = max(frontier, (ends[i] if l.kind == CodingLesson.QUIZ else i) + 1)
+    out, unit_start = {}, 0
+    for i, l in enumerate(lessons):
+        if i and l.unit != lessons[i - 1].unit:
+            unit_start = i
+        if i <= frontier:
+            out[l.id] = "open"
+        elif l.kind == CodingLesson.QUIZ and unit_start <= frontier:
+            out[l.id] = "testout"
+        else:
+            out[l.id] = "blocked"
+    return out
+
+
+def _track_access(user, track):
+    lessons = list(CodingLesson.objects.filter(track=track, is_active=True).order_by("order", "id"))
+    passed = set(CodingProgress.objects.filter(user=user, lesson__in=lessons, passed=True).values_list("lesson_id", flat=True))
+    return lessons, access(lessons, passed, can_skip(user)), passed
+
+
+def _gate(user, l):
+    """Raise if the player hasn't reached this lesson yet."""
+    lessons, acc, passed = _track_access(user, l.track)
+    if acc.get(l.id) == "blocked":
+        need = next((x for x in lessons if acc[x.id] == "open" and x.id not in passed), None)
+        raise CodingError("Finish the lessons before this one first.", 423,
+                          {"need": {"id": need.id, "title": need.title} if need else None})
+    return acc.get(l.id)
+
+
 def _today():
     return engine.local_today()
 
@@ -65,10 +117,11 @@ def streak(user) -> int:
     return n
 
 
-def _lesson_row(lesson, prog, premium):
+def _lesson_row(lesson, prog, premium, state="open"):
     return {"id": lesson.id, "order": lesson.order, "title": lesson.title, "unit": lesson.unit, "kind": lesson.kind,
             "xp": lesson.xp, "passed": bool(prog and prog.passed), "stars": prog.stars if prog else 0,
-            "locked": locked(lesson, premium), "free": lesson.order <= lesson.track.free_lessons}
+            "locked": locked(lesson, premium), "free": lesson.order <= lesson.track.free_lessons,
+            "blocked": state == "blocked", "testout": state == "testout"}
 
 
 def _recommended(grade, tracks):
@@ -86,9 +139,12 @@ def home(user) -> dict:
     progs = {p.lesson_id: p for p in CodingProgress.objects.filter(user=user, lesson__in=lessons)}
     certs = {c.track_id: c.code for c in CodingCertificate.objects.filter(user=user)}
     out = []
+    skip = can_skip(user)
     for t in tracks:
-        rows = [_lesson_row(l, progs.get(l.id), premium) for l in lessons if l.track_id == t.id]
-        nxt = next((r for r in rows if not r["passed"]), None)
+        mine = [l for l in lessons if l.track_id == t.id]
+        acc = access(mine, {l.id for l in mine if progs.get(l.id) and progs[l.id].passed}, skip)
+        rows = [_lesson_row(l, progs.get(l.id), premium, acc[l.id]) for l in mine]
+        nxt = next((r for r in rows if not r["passed"] and not r["blocked"] and not r["testout"]), None)
         out.append({"key": t.key, "title": t.title, "tagline": t.tagline, "description": t.description, "emoji": t.emoji,
                     "color": t.color, "grade_min": t.grade_min, "grade_max": t.grade_max, "free_lessons": t.free_lessons,
                     "lessons": rows, "done": sum(r["passed"] for r in rows), "total": len(rows),
@@ -189,8 +245,13 @@ def lesson(user, lesson_id) -> dict:
             "prev": siblings[i - 1] if i else None, "next": siblings[i + 1] if i + 1 < len(siblings) else None}
     if locked(l, premium):
         raise CodingError(f"Lessons after {l.track.free_lessons} in {l.track.title} are part of Premium.", 402, {"lesson": info})
+    try:
+        state = _gate(user, l)
+    except CodingError as e:
+        e.extra["lesson"] = info
+        raise
     prog = CodingProgress.objects.filter(user=user, lesson=l).first()
-    return {**info, "payload": _public_payload(l),
+    return {**info, "testout": state == "testout", "payload": _public_payload(l),
             "progress": {"passed": prog.passed, "stars": prog.stars, "attempts": prog.attempts, "code": prog.code,
                          "hints": prog.hints, "meta": prog.meta or {}} if prog else None}
 
@@ -228,6 +289,7 @@ def submit(user, lesson_id, data) -> dict:
         raise CodingError("That lesson wasn't found.", 404)
     if locked(l, is_premium(user)):
         raise CodingError("This lesson is part of Premium.", 402)
+    _gate(user, l)
     data = data or {}
     if l.kind == CodingLesson.PROJECT:
         return _submit_project(user, l, data)
@@ -410,6 +472,7 @@ def hint(user, lesson_id, code: str, error: str, step=None) -> dict:
         raise CodingError("That lesson wasn't found.", 404)
     if locked(l, is_premium(user)):
         raise CodingError("This lesson is part of Premium.", 402)
+    _gate(user, l)
     key = f"coding-hints:{user.pk}:{_today().isoformat()}"
     used = cache.get(key, 0)
     if used >= HINTS_PER_DAY:

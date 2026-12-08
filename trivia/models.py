@@ -336,3 +336,23 @@ class ArcadeProgress(models.Model):
         db_table = "trivia_arcade_progress"
         constraints = [models.UniqueConstraint(fields=["user", "game", "season"], name="arcade_progress_once")]
         indexes = [models.Index(fields=["game", "season"], name="arcade_progress_board")]
+
+
+class BoardGameStat(models.Model):
+    """Chess and draughts in StadiPlay: how far you've beaten the computer, your
+    record, and which tutorial lessons you've done. One row per player per game."""
+    CHESS, DRAUGHTS = "chess", "draughts"
+    GAMES = [(CHESS, "Chess"), (DRAUGHTS, "Draughts")]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="board_stats")
+    game = models.CharField(max_length=10, choices=GAMES)
+    level_beaten = models.PositiveSmallIntegerField(default=0)       # highest computer level beaten (0 = none)
+    wins = models.PositiveIntegerField(default=0)
+    losses = models.PositiveIntegerField(default=0)
+    draws = models.PositiveIntegerField(default=0)
+    tutorial = models.JSONField(default=list, blank=True)            # tutorial lesson keys completed
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "board_game_stats"
+        constraints = [models.UniqueConstraint(fields=["user", "game"], name="board_stat_once")]
