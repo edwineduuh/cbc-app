@@ -3,10 +3,11 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search, Upload, X, Pencil, Trash2, Download, Loader2, Check, RefreshCw,
-  Gamepad2, Grid3x3, Settings2 } from "lucide-react";
+  Gamepad2, Grid3x3, Hash, Settings2 } from "lucide-react";
 import { C, ErrorLine, Field, Modal, api, input } from "./ui";
 import { ArcadeContent, ArcadeGames, ArcadeSettings } from "./arcade";
 import Crosswords from "./crosswords";
+import SudokuAdmin from "./sudoku";
 import { GAMES, GAME_BY_KEY } from "@/components/arcade/games";
 
 const TYPES = { mcq: "Multiple choice", true_false: "True or false", picture: "Picture", short: "Type the answer" };
@@ -770,7 +771,7 @@ function Panel() {
   const params = useSearchParams();
   const router = useRouter();
   const game = GAME_BY_KEY[params.get("game")] ? params.get("game") : null;
-  const view = game ? null : ["settings", "crosswords"].includes(params.get("view")) ? params.get("view") : "all";
+  const view = game ? null : ["settings", "crosswords", "sudoku"].includes(params.get("view")) ? params.get("view") : "all";
   const tabs = game ? tabsFor(game) : [];
   const tab = tabs.some(([k]) => k === params.get("tab")) ? params.get("tab") : tabs[0]?.[0];
   const [cats, setCats] = useState([]);
@@ -791,6 +792,7 @@ function Panel() {
             <NavBtn active={view === "all"} onClick={() => go("view=all")}><Gamepad2 className="w-4 h-4" /> All games</NavBtn>
             <NavBtn active={view === "settings"} onClick={() => go("view=settings")}><Settings2 className="w-4 h-4" /> Shared settings</NavBtn>
             <NavBtn active={view === "crosswords"} onClick={() => go("view=crosswords")}><Grid3x3 className="w-4 h-4" /> Crosswords</NavBtn>
+            <NavBtn active={view === "sudoku"} onClick={() => go("view=sudoku")}><Hash className="w-4 h-4" /> Sudoku</NavBtn>
             <p className="text-[11px] font-bold uppercase tracking-[0.2em] mt-5 mb-2 px-3" style={{ color: "#7F93AB" }}>Games</p>
             {GAMES.map((g) => (
               <NavBtn key={g.key} active={game === g.key} onClick={() => openGame(g.key)} dim={off.includes(g.key)}>
@@ -809,6 +811,7 @@ function Panel() {
               <option value="view:all">All games</option>
               <option value="view:settings">Shared settings</option>
               <option value="view:crosswords">Crosswords</option>
+              <option value="view:sudoku">Sudoku</option>
               {GAMES.map((g) => <option key={g.key} value={g.key}>{g.emoji} {g.name}{off.includes(g.key) ? " (off)" : ""}</option>)}
             </select>
           </div>
@@ -816,8 +819,8 @@ function Panel() {
           <header className="mb-4 flex items-center gap-3">
             {meta && <span className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl" style={{ background: `linear-gradient(135deg, ${meta.grad[0]}, ${meta.grad[1]})` }}>{meta.emoji}</span>}
             <div>
-              <h2 className="text-2xl font-bold">{meta ? meta.name : view === "settings" ? "Shared settings" : view === "crosswords" ? "Crosswords" : "All games"}</h2>
-              <p className="text-sm" style={C.muted}>{meta ? meta.tag : view === "crosswords" ? "Your puzzles: write the answers and clues, arrange the grid, publish" : view === "settings" ? "Rounds, levels, stars and XP for every game" : "Every StadiPlay game at a glance: health, pass rates, where players stall"}</p>
+              <h2 className="text-2xl font-bold">{meta ? meta.name : view === "settings" ? "Shared settings" : view === "crosswords" ? "Crosswords" : view === "sudoku" ? "Sudoku" : "All games"}</h2>
+              <p className="text-sm" style={C.muted}>{meta ? meta.tag : view === "sudoku" ? "Your own puzzles plus the built-in bank: check, publish, hide, delete or generate more" : view === "crosswords" ? "Your puzzles: write the answers and clues, arrange the grid, publish" : view === "settings" ? "Rounds, levels, stars and XP for every game" : "Every StadiPlay game at a glance: health, pass rates, where players stall"}</p>
             </div>
           </header>
 
@@ -833,6 +836,7 @@ function Panel() {
           {view === "all" && <ArcadeGames openGame={openGame} goContent={(k) => openGame(k, k === "trivia" ? "questions" : "content")} />}
           {view === "settings" && <ArcadeSettings />}
           {view === "crosswords" && <Crosswords />}
+          {view === "sudoku" && <SudokuAdmin />}
           {game && tab === "stats" && <ArcadeGames key={game} only={game} goContent={(k) => openGame(k, k === "trivia" ? "questions" : "content")} />}
           {game && tab === "content" && <ArcadeContent key={game} initialGame={game} lockGame />}
           {game === "trivia" && tab === "analytics" && <Overview />}

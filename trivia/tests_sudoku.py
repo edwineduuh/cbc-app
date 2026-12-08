@@ -109,7 +109,38 @@ class SudokuRules(TestCase):
 
     def test_admin_generate(self):
         a = client_for(self.admin)
-        self.assertEqual(self.c.post("/api/admin/trivia/sudoku/", {"level": "easy", "count": 2}, format="json").status_code, 403)
-        r = a.post("/api/admin/trivia/sudoku/", {"level": "easy", "count": 2}, format="json").json()
-        self.assertEqual(r["counts"]["easy"], 62)
+        self.assertEqual(self.c.post("/api/admin/trivia/sudoku/generate/", {"level": "easy", "count": 2}, format="json").status_code, 403)
+        r = a.post("/api/admin/trivia/sudoku/generate/", {"level": "easy", "count": 2}, format="json").json()
+        self.assertEqual(r["counts"]["easy"]["live"], 62)
         self.assertEqual(Sudoku.objects.filter(level="easy").order_by("-number").first().number, 62)
+
+    def test_admin_makes_own_puzzle(self):
+        a = client_for(self.admin)
+        src = Sudoku.objects.filter(level="hard").first()
+        mine = sd.generate("medium", seed=777)["givens"]
+        # checks: too short, a repeated number, many solutions, then a good one
+        self.assertIn("81", a.post("/api/admin/trivia/sudoku/check/", {"givens": "123"}, format="json").json()["problem"])
+        dup = "11" + "0" * 79
+        self.assertIn("two 1s in row 1", a.post("/api/admin/trivia/sudoku/check/", {"givens": dup}, format="json").json()["problem"])
+        few = mine[:40] + "0" * 41
+        self.assertEqual(a.post("/api/admin/trivia/sudoku/check/", {"givens": few}, format="json").json()["solutions"], 2)
+        c = a.post("/api/admin/trivia/sudoku/check/", {"givens": mine}, format="json").json()
+        self.assertTrue(c["ok"])
+        self.assertEqual(c["suggested"], "medium")
+        # a draft is hidden from players
+        r = a.post("/api/admin/trivia/sudoku/", {"givens": mine, "status": "draft", "setter": "Mr Otieno"}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        pid = r.json()["id"]
+        self.assertEqual((r.json()["level"], r.json()["number"]), ("medium", 61))
+        self.assertEqual(self.c.get(f"/api/trivia/sudoku/{pid}/").status_code, 404)
+        self.assertEqual(a.post("/api/admin/trivia/sudoku/", {"givens": mine}, format="json").status_code, 400)   # no copies
+        # publish it and move it to another level
+        r = a.patch(f"/api/admin/trivia/sudoku/{pid}/", {"status": "live", "level": "easy"}, format="json").json()
+        self.assertEqual((r["status"], r["level"], r["number"]), ("live", "easy", 61))
+        self.assertEqual(self.c.get(f"/api/trivia/sudoku/{pid}/").json()["setter"], "Mr Otieno")
+        self.assertEqual(a.patch(f"/api/admin/trivia/sudoku/{pid}/", {"givens": few}, format="json").status_code, 400)
+        self.assertEqual(a.patch(f"/api/admin/trivia/sudoku/{pid}/", {"givens": src.givens}, format="json").status_code, 400)
+        lst = a.get("/api/admin/trivia/sudoku/?source=admin").json()
+        self.assertEqual([x["id"] for x in lst["items"]], [pid])
+        self.assertEqual(a.delete(f"/api/admin/trivia/sudoku/{pid}/").status_code, 204)
+        self.assertFalse(Sudoku.objects.filter(pk=pid).exists())

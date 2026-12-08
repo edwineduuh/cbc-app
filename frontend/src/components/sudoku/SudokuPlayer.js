@@ -90,12 +90,12 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
     return n;
   }, [grid, P]);
 
-  const remember = useCallback(() => setHistory((h) => [...h.slice(-80), { grid, notes }]), [grid, notes]);
+  const remember = useCallback((at) => setHistory((h) => [...h.slice(-200), { grid, notes, at }]), [grid, notes]);
 
   const put = useCallback((d, at = sel, fromHint = false) => {
     if (!P || at == null || at < 0 || done || locked(at)) return;
     if (pencil && !fromHint) {
-      remember();
+      remember(at);
       const cur = notes[at] || "";
       const nx = cur.includes(d) ? cur.replace(String(d), "") : [...cur, String(d)].sort().join("");
       setNotes((n) => { const o = { ...n }; if (nx) o[at] = nx; else delete o[at]; return o; });
@@ -103,7 +103,7 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
       sfx("select"); save();
       return;
     }
-    remember();
+    remember(at);
     const g = [...grid]; g[at] = d;
     const n = { ...notes }; delete n[at];
     if (d === P.sol[at]) {
@@ -122,7 +122,7 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
 
   const erase = useCallback(() => {
     if (sel == null || locked(sel) || (!grid[sel] && !notes[sel])) return;
-    remember();
+    remember(sel);
     setGrid((g) => { const o = [...g]; o[sel] = 0; return o; });
     setNotes((n) => { const o = { ...n }; delete o[sel]; return o; });
     sfx("select"); save();
@@ -132,11 +132,13 @@ export default function SudokuPlayer({ id, levelName, onBack, onOpen }) {
     const last = history[history.length - 1];
     if (!last || done) return;
     setHistory((h) => h.slice(0, -1));
-    // right numbers stay: undo only takes back wrong numbers and notes
-    setGrid(last.grid.map((v, i) => (grid[i] && P && grid[i] === P.sol[i] ? grid[i] : v)));
+    // takes back exactly the last move: a number (right or wrong), a note or an erase
+    setGrid(last.grid);
     setNotes(last.notes);
+    if (last.at != null) setSel(last.at);
+    setFlash(null);
     sfx("select"); save();
-  }, [history, grid, P, done, save]);
+  }, [history, done, save]);
 
   const askHint = async () => {
     if (busy || done) return;

@@ -440,7 +440,8 @@ class Sudoku(models.Model):
     solution = models.CharField(max_length=81)
     grade = models.PositiveSmallIntegerField(default=1)
     status = models.CharField(max_length=8, default="live", db_index=True)
-    source = models.CharField(max_length=12, default="builtin")              # builtin / generated
+    source = models.CharField(max_length=12, default="builtin")              # builtin / generated / admin
+    setter = models.CharField(max_length=60, blank=True, default="")        # byline: "Set by ..."
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

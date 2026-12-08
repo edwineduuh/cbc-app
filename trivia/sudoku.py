@@ -13,6 +13,7 @@ hint teaches the step instead of just filling a square.
 from __future__ import annotations
 
 import random
+import re
 from base64 import b64encode
 
 from django.db import transaction
@@ -59,8 +60,9 @@ def box_of(i):
 
 # ── Brute-force solving (uniqueness) ──────────────────────────
 
-def count_solutions(grid, limit=2):
-    """How many solutions, stopping at `limit`. grid: list of 81 ints."""
+def count_solutions(grid, limit=2, out=None):
+    """How many solutions, stopping at `limit`. grid: list of 81 ints.
+    Pass a list as `out` to receive the first solution found."""
     g = list(grid)
     rows, cols, boxes = [0] * 9, [0] * 9, [0] * 9
     for i, v in enumerate(g):
@@ -87,6 +89,8 @@ def count_solutions(grid, limit=2):
                     break
         if best < 0:
             found += 1
+            if out is not None and not out:
+                out.extend(g)
             return found >= limit
         if not best_n:
             return False
@@ -416,7 +420,7 @@ def puzzle(request, pk):
     return Response({"id": p.id, "level": p.level, "number": p.number, "givens": p.givens, "key": _scramble(p),
                      "grid": prog.grid if prog and prog.grid else p.givens, "notes": prog.notes if prog else {},
                      "mistakes": prog.mistakes if prog else 0, "hints": prog.hints if prog else 0,
-                     "seconds": prog.seconds if prog else 0, "solved": bool(prog and prog.solved),
+                     "seconds": prog.seconds if prog else 0, "solved": bool(prog and prog.solved), "setter": p.setter,
                      "next": nxt, "solve_xp": SOLVE_XP[p.level], "hint_xp": HINT_XP,
                      "xp": engine.profile_for(request.user).xp})
 
@@ -478,24 +482,133 @@ def hint_view(request, pk):
 
 # ── Admin API ─────────────────────────────────────────────────
 
+def suggest_level(clues, gr):
+    if gr >= 3:
+        return "expert"
+    if gr == 2:
+        return "hard"
+    return "easy" if clues >= 34 else "medium"
+
+
+def check(givens):
+    """What the admin needs to know about a grid they typed:
+    {ok, solutions (0, 1 or 2 = more than one), clues, grade, suggested, solution, problem}."""
+    s = re.sub(r"[^0-9]", "", str(givens or "").replace(".", "0"))
+    if len(s) != 81:
+        return {"ok": False, "problem": "A sudoku needs all 81 squares (use 0 or leave blank for empty ones)."}
+    g = [int(c) for c in s]
+    clues = sum(1 for v in g if v)
+    for u in UNITS:
+        seen = [g[i] for i in u if g[i]]
+        if len(seen) != len(set(seen)):
+            dup = next(v for v in seen if seen.count(v) > 1)
+            return {"ok": False, "givens": s, "clues": clues, "solutions": 0,
+                    "problem": f"There are two {dup}s in {unit_name(UNITS.index(u))}."}
+    sol = []
+    n = count_solutions(g, 2, sol)
+    if n == 0:
+        return {"ok": False, "givens": s, "clues": clues, "solutions": 0, "problem": "This grid has no solution: some number can't fit anywhere."}
+    if n > 1:
+        return {"ok": False, "givens": s, "clues": clues, "solutions": 2,
+                "problem": "This grid has more than one solution. Add more numbers until only one answer fits."}
+    gr = grade(g)
+    return {"ok": True, "givens": s, "clues": clues, "solutions": 1, "grade": gr, "suggested": suggest_level(clues, gr),
+            "solution": "".join(map(str, sol)),
+            "note": "This one needs tricks beyond our hints (X-Wing, Swordfish, XY-Wing), so a hint will just give a number." if gr == 9 else ""}
+
+
+def _admin_json(p, solvers=None):
+    return {"id": p.id, "level": p.level, "number": p.number, "givens": p.givens, "grade": p.grade, "status": p.status,
+            "source": p.source, "setter": p.setter, "clues": 81 - p.givens.count("0"),
+            "solvers": solvers if solvers is not None else SudokuProgress.objects.filter(puzzle=p, solved=True).count()}
+
+
+def _next_number(level):
+    return (Sudoku.objects.filter(level=level).order_by("-number").values_list("number", flat=True).first() or 0) + 1
+
+
+def _counts():
+    return {k: {"live": Sudoku.objects.filter(level=k, status="live").count(), "draft": Sudoku.objects.filter(level=k).exclude(status="live").count()}
+            for k in LEVELS}
+
+
 @api_view(["GET", "POST"])
 @permission_classes([IsAdminUser])
 def admin_view(request):
-    """GET: how many puzzles each level has. POST {level, count}: make more."""
+    """GET ?level=&status=&source=: the puzzles. POST {givens, level, status, setter}: add your own."""
     if request.method == "POST":
-        level = request.data.get("level")
+        c = check(request.data.get("givens"))
+        if not c["ok"]:
+            return Response({"error": c["problem"]}, status=400)
+        level = request.data.get("level") or c["suggested"]
         if level not in LEVELS:
             return Response({"error": "Pick a level."}, status=400)
-        try:
-            count = max(1, min(10, int(request.data.get("count") or 5)))
-        except (TypeError, ValueError):
-            count = 5
-        top = Sudoku.objects.filter(level=level).order_by("-number").values_list("number", flat=True).first() or 0
-        made = []
-        for k in range(count):
-            d = generate(level)
-            made.append(Sudoku(level=level, number=top + k + 1, source="generated", **d))
-        Sudoku.objects.bulk_create(made)
-    counts = {k: Sudoku.objects.filter(level=k, status="live").count() for k in LEVELS}
-    solved = {k: SudokuProgress.objects.filter(puzzle__level=k, solved=True).count() for k in LEVELS}
-    return Response({"counts": counts, "solved": solved, "solve_xp": SOLVE_XP, "hint_xp": HINT_XP})
+        if Sudoku.objects.filter(givens=c["givens"]).exists():
+            return Response({"error": "That exact puzzle is already in the bank."}, status=400)
+        p = Sudoku.objects.create(level=level, number=_next_number(level), givens=c["givens"], solution=c["solution"], grade=c["grade"],
+                                  status="live" if request.data.get("status") == "live" else "draft", source="admin",
+                                  setter=str(request.data.get("setter") or "")[:60])
+        return Response(_admin_json(p, 0), status=201)
+    qs = Sudoku.objects.all()
+    for k in ("level", "status", "source"):
+        v = request.query_params.get(k)
+        if v:
+            qs = qs.filter(**{k: v})
+    from django.db.models import Count, Q
+    qs = qs.annotate(n_solved=Count("progress", filter=Q(progress__solved=True))).order_by("level", "number", "id")
+    items = [_admin_json(p, p.n_solved) for p in qs]
+    return Response({"items": items, "counts": _counts(), "solve_xp": SOLVE_XP, "hint_xp": HINT_XP})
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def admin_check(request):
+    return Response(check(request.data.get("givens")))
+
+
+@api_view(["POST"])
+@permission_classes([IsAdminUser])
+def admin_generate(request):
+    """{level, count, status}: make up to 10 new puzzles of that level."""
+    level = request.data.get("level")
+    if level not in LEVELS:
+        return Response({"error": "Pick a level."}, status=400)
+    try:
+        count = max(1, min(10, int(request.data.get("count") or 5)))
+    except (TypeError, ValueError):
+        count = 5
+    top = _next_number(level)
+    status = "draft" if request.data.get("status") == "draft" else "live"
+    made = [Sudoku(level=level, number=top + k, source="generated", status=status, **generate(level)) for k in range(count)]
+    Sudoku.objects.bulk_create(made)
+    return Response({"made": count, "counts": _counts()})
+
+
+@api_view(["PATCH", "DELETE"])
+@permission_classes([IsAdminUser])
+def admin_detail(request, pk):
+    p = Sudoku.objects.filter(pk=pk).first()
+    if not p:
+        return Response({"error": "Not found."}, status=404)
+    if request.method == "DELETE":
+        p.delete()
+        return Response(status=204)
+    d = request.data
+    if "givens" in d and str(d["givens"]) != p.givens:
+        c = check(d["givens"])
+        if not c["ok"]:
+            return Response({"error": c["problem"]}, status=400)
+        if Sudoku.objects.filter(givens=c["givens"]).exclude(pk=p.pk).exists():
+            return Response({"error": "That exact puzzle is already in the bank."}, status=400)
+        p.givens, p.solution, p.grade = c["givens"], c["solution"], c["grade"]
+        SudokuProgress.objects.filter(puzzle=p, solved=False).update(grid="", notes={})     # old grids no longer fit
+    if d.get("level") in LEVELS and d["level"] != p.level:
+        p.level, p.number = d["level"], _next_number(d["level"])
+    if "number" in d and str(d["number"]).isdigit():
+        p.number = max(1, int(d["number"]))
+    if d.get("status") in ("live", "draft"):
+        p.status = d["status"]
+    if "setter" in d:
+        p.setter = str(d["setter"] or "")[:60]
+    p.save()
+    return Response(_admin_json(p))
