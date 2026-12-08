@@ -147,3 +147,35 @@ class CorrectSaysWhy(TestCase):
         self.q.explanation = "To award 1 mark, the API should validate any entry from this database: Category 1"
         r = _explain_full_marks(self.q, {"marks_awarded": 1, "max_marks": 1, "feedback": "Correct!"})
         self.assertEqual(r["feedback"], "Correct!")
+
+
+class SchemeServedClean(TestCase):
+    CAT = ("To award 1 mark per correct role (max 3 marks), the API should accept entries from this database:"
+           "Category 1: Simplifies Code LearningAcceptable Concepts: Makes coding easier for beginners."
+           "Category 2: Minimizes Syntax ErrorsAcceptable Concepts: Blocks stop typing mistakes.")
+    MK = ("To award 1 mark, the API should validate any entry from this database:An Event / Event-driven action. (1 mk)"
+          "A user trigger such as a mouse click. (1 mk)")
+
+    def setUp(self):
+        s = Subject.objects.create(name="ICT", slug="ict-z")
+        self.t = Topic.objects.create(subject=s, grade=9, name="Visual programming")
+
+    def q(self, expl, mx=3):
+        return Question.objects.create(topic=self.t, question_text="Q", question_type="structured",
+                                       max_marks=mx, explanation=expl)
+
+    def test_categories_become_points(self):
+        from questions.ai_grading import scheme_for_learner
+        self.assertEqual(scheme_for_learner(self.CAT), ["Simplifies Code Learning: Makes coding easier for beginners",
+                                                        "Minimizes Syntax Errors: Blocks stop typing mistakes"])
+        self.assertEqual(scheme_for_learner(self.MK), ["An Event / Event-driven action", "A user trigger such as a mouse click"])
+        self.assertEqual(scheme_for_learner("A sprite is a character controlled by code."), [])
+
+    def test_full_marks_shows_the_scheme_not_just_correct(self):
+        from questions.ai_grading import _with_scheme
+        r = _with_scheme(self.q(self.CAT), {"marks_awarded": 3, "max_marks": 3, "feedback": "Correct!"})
+        self.assertIn("Marking scheme:", r["feedback"])
+        self.assertIn("• Minimizes Syntax Errors: Blocks stop typing mistakes", r["feedback"])
+        self.assertNotIn("API", r["feedback"])
+        again = _with_scheme(self.q(self.CAT), dict(r))
+        self.assertEqual(again["feedback"].count("Marking scheme:"), 1)

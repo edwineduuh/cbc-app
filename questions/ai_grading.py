@@ -4063,6 +4063,65 @@ def _add_spelling(feedback: str, student, key, sw=False) -> str:
     return (feedback.rstrip() + "\n" + "\n".join(lines)) if lines else feedback
 
 
+_MK_SPLIT = re.compile(r"\(\s*\d+(?:\.\d+)?\s*(?:mks?|marks?)\s*\)\.?", re.I)
+_CATEGORY = re.compile(r"Category\s*\d+\s*[:.\-]\s*(.+?)\s*Acceptable\s+Concepts?\s*[:.\-]\s*(.+?)(?=Category\s*\d+\s*[:.\-]|$)",
+                       re.I | re.S)
+
+
+def scheme_for_learner(text: str) -> list:
+    """The teacher's marking scheme as plain points a learner can read.
+
+    Schemes are often written for the marker ("To award 1 mark per role, the
+    API should accept ... from this database: Category 1: ... Acceptable
+    Concepts: ..."). The instructions to the marker are dropped and what earns
+    the marks is kept, one point per line. [] when nothing clean comes out."""
+    t = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not t:
+        return []
+    out = []
+    cats = _CATEGORY.findall(t)
+    if cats:
+        for title, body in cats:
+            title = title.strip(" .:;-")
+            body = body.strip(" .:;-")
+            out.append(f"{title}: {body}" if body else title)
+    else:
+        # Drop a lead-in addressed to the marker, up to its colon.
+        t2 = re.sub(r"^.{0,300}?\b(?:database|following|below|these|this list|accept\w*)\s*:\s*", "", t, flags=re.I) \
+            if re.search(r"\b(API|award|accept|validate|marker|mark(?:s)? (?:per|for))\b", t[:300], re.I) else t
+        if _MK_SPLIT.search(t2):
+            out = [x.strip(" .;:-") for x in _MK_SPLIT.split(t2) if x.strip(" .;:-")]
+        elif not _looks_like_scheme_machinery(t):
+            return []                    # ordinary prose: shown as the explanation instead
+    clean = []
+    for x in out:
+        x = re.sub(r"\b(?:the )?API\b[^.]*\.?", "", x).strip(" .;:-")
+        x = x.replace("—", "-").replace("–", "-")
+        if 3 <= len(x) and not _looks_like_scheme_machinery(x):
+            clean.append(x[:240])
+    return clean[:8]
+
+
+def _with_scheme(question, result: dict) -> dict:
+    """Serve the cleaned marking scheme under a written answer's feedback."""
+    try:
+        if result.get("unmarked") or question.question_type not in ("structured", "essay") or _is_maths(question):
+            return result
+        fb = str(result.get("feedback") or "").strip()
+        if re.search(r"^(marking scheme|mpango wa alama)\s*:", fb, re.I | re.M):
+            return result
+        points = (scheme_for_learner(getattr(question, "explanation", ""))
+                  or [d for d, _ in (_extract_scheme_points(question) or [])][:8])
+        if not points:
+            return result
+        sw = _is_kiswahili(question)
+        head = "Mpango wa alama:" if sw else "Marking scheme:"
+        result["feedback"] = f"{fb}\n{head}\n" + "\n".join(f"• {p}" for p in points)
+    except Exception as e:
+        _log.warning(f"scheme for learner skipped: {e}")
+    return result
+
+
 def _explain_full_marks(question, result: dict) -> dict:
     """A right answer must say why it is right. The marker sometimes returns
     only "Correct!"; add what it credited, else the teacher's explanation (when
@@ -4158,6 +4217,7 @@ def _explain_cached(question, cached, student_answer, parts):
         elif isinstance(student_answer, str):
             _ensure_lost_marks_reason(cached, question, student_answer, sw)
             _explain_full_marks(question, cached)
+            _with_scheme(question, cached)
     except Exception as e:
         _log.warning(f"⚠ cached reason skipped: {e}")
     return cached
@@ -4219,6 +4279,7 @@ def grade_answer(
     result = _augment_feedback(question, result)
     if not parts:
         result = _explain_full_marks(question, result)
+        result = _with_scheme(question, result)
     # Spelling is corrected the same way for every question type (parts are
     # corrected one by one in _grade_multipart).
     if not parts and not _is_maths(question):
