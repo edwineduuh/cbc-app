@@ -39,3 +39,79 @@ class BoardGames(TestCase):
         self.assertEqual(self.c.get("/api/trivia/board/ludo/").status_code, 404)
         self.assertEqual(self.post("chess/result/", {"level": 9, "result": "win"}).status_code, 400)
         self.assertEqual(APIClient(HTTP_HOST="localhost").get("/api/trivia/board/chess/").status_code, 401)
+
+
+class OnlineMatches(TestCase):
+    def setUp(self):
+        self.a = User.objects.create_user("ma", "ma@example.invalid", "pw-12345!", role="student", grade=7, first_name="Amani")
+        self.b = User.objects.create_user("mb", "mb@example.invalid", "pw-12345!", role="student", grade=7, first_name="Baraka")
+        self.ca, self.cb = APIClient(HTTP_HOST="localhost"), APIClient(HTTP_HOST="localhost")
+        self.ca.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(self.a).access_token}")
+        self.cb.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(self.b).access_token}")
+
+    def new(self, game="chess", **body):
+        r = self.ca.post(f"/api/trivia/board/{game}/matches/", body, format="json")
+        self.assertEqual(r.status_code, 201)
+        code = r.json()["code"]
+        self.assertEqual(self.cb.post(f"/api/trivia/board/match/{code}/join/").json()["you"], "b")
+        return code
+
+    def mv(self, client, code, move, ply=None):
+        body = {"move": move}
+        if ply is not None:
+            body["ply"] = ply
+        return client.post(f"/api/trivia/board/match/{code}/move/", body, format="json")
+
+    def test_a_friend_joins_by_code_and_the_server_checks_every_move(self):
+        code = self.new()
+        m = self.cb.get(f"/api/trivia/board/match/{code.lower()}/").json()          # codes aren't case-sensitive
+        self.assertEqual((m["white"], m["black"], m["status"]), ("Amani", "Baraka", "active"))
+        self.assertEqual(self.mv(self.cb, code, "e7e5").status_code, 409)           # not black's turn
+        self.assertEqual(self.mv(self.ca, code, "e2e5").status_code, 400)           # not a legal move
+        self.assertEqual(self.mv(self.ca, code, "e2e4", ply=3).status_code, 409)    # stale screen
+        # Fool's mate, the other way round: black mates in 2.
+        for client, u in ((self.ca, "f2f3"), (self.cb, "e7e5"), (self.ca, "g2g4")):
+            self.assertEqual(self.mv(client, code, u).status_code, 200)
+        r = self.mv(self.cb, code, "d8h4").json()
+        self.assertEqual((r["status"], r["result"], r["reason"], r["xp"]), ("over", "b", "checkmate", 15))
+        self.assertEqual(self.mv(self.ca, code, "a2a3").status_code, 409)           # game over
+        stats = self.cb.get("/api/trivia/board/chess/").json()["friend"]
+        self.assertEqual(stats["wins"], 1)
+        # A third player can't see or join a running game.
+        c3 = APIClient(HTTP_HOST="localhost")
+        u3 = User.objects.create_user("mc", "mc@example.invalid", "pw-12345!", role="student", grade=7)
+        c3.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(u3).access_token}")
+        self.assertEqual(c3.get(f"/api/trivia/board/match/{code}/").status_code, 404)
+        self.assertEqual(c3.post(f"/api/trivia/board/match/{code}/join/").status_code, 409)
+        # Rematch swaps colours, and both players land in the same new game.
+        r1 = self.ca.post(f"/api/trivia/board/match/{code}/rematch/").json()
+        r2 = self.cb.post(f"/api/trivia/board/match/{code}/rematch/").json()
+        self.assertEqual(r1["code"], r2["code"])
+        self.assertEqual((r1["you"], r2["you"], r1["status"]), ("b", "w", "active"))
+
+    def test_friend_wins_pay_a_few_times_per_opponent_per_day(self):
+        paid = []
+        for _ in range(4):
+            code = self.new()
+            paid.append(self.cb.post(f"/api/trivia/board/match/{code}/resign/").json().get("result"))
+        self.assertEqual(paid, ["w"] * 4)
+        from .models import TriviaXP
+        self.assertEqual(TriviaXP.objects.filter(user=self.a, key__contains=":friend:").count(), 3)
+
+    def test_draughts_moves_follow_the_rules(self):
+        code = self.new("draughts", rules="classic")
+        # White man from row 5 col 0 (index 40) to row 4 col 1 (33).
+        self.assertEqual(self.mv(self.ca, code, {"from": 40, "path": [24]}).status_code, 400)   # too far
+        r = self.mv(self.ca, code, {"from": 40, "path": [33]})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual((r.json()["turn"], r.json()["state"][33]), ("b", "w"))
+        r = self.mv(self.cb, code, {"from": 17, "path": [24]})                            # black steps in front
+        self.assertEqual(r.status_code, 200)
+        moves = self.cb.get(f"/api/trivia/board/match/{code}/").json()          # both players see the same game
+        self.assertEqual(moves["ply"], 2)
+
+    def test_cancel_an_invitation_nobody_joined(self):
+        code = self.ca.post("/api/trivia/board/chess/matches/", {}, format="json").json()["code"]
+        self.assertEqual(self.ca.get("/api/trivia/board/chess/matches/").json()["waiting"][0]["code"], code)
+        self.assertTrue(self.ca.post(f"/api/trivia/board/match/{code}/resign/").json()["cancelled"])
+        self.assertEqual(self.cb.post(f"/api/trivia/board/match/{code}/join/").status_code, 404)

@@ -16,6 +16,7 @@ export async function triviaApi(path, { method = "GET", body } = {}) {
   if (!r.ok) {
     const e = new Error(d.error || d.detail || "Something went wrong. Please try again.");
     e.status = r.status;
+    e.data = d;
     throw e;
   }
   return d;

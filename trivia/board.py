@@ -25,6 +25,7 @@ def _stat(user, game):
 def _out(s):
     return {"game": s.game, "level_beaten": s.level_beaten, "unlocked": min(LEVELS, s.level_beaten + 1), "levels": LEVELS,
             "wins": s.wins, "losses": s.losses, "draws": s.draws, "tutorial": s.tutorial,
+            "friend": {"wins": s.friend_wins, "losses": s.friend_losses, "draws": s.friend_draws},
             "win_xp": {lv: win_xp(lv) for lv in range(1, LEVELS + 1)}}
 
 

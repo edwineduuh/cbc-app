@@ -3,6 +3,8 @@
    street  - flying kings (any distance) and men may capture backwards
    Captures are compulsory and multi-jumps must be finished. Board: 64 cells,
    index = row * 8 + col, row 0 at the top. You (white) start at the bottom. */
+import { DiscArt } from "./pieces";
+
 export const RULES = {
   street: { key: "street", name: "Street rules", flying: true, menBack: true, note: "Flying kings, men can capture backwards." },
   classic: { key: "classic", name: "Classic rules", flying: false, menBack: false, note: "Kings move one square, men capture forwards only." },
@@ -152,14 +154,79 @@ export function boardFrom(pieces) {
 }
 
 export const DRAUGHTS_LESSONS = [
-  { key: "move", title: "Moving", text: "Pieces live on the dark squares and move one step diagonally forwards. Walk your piece to the star.",
-    pieces: { "6,1": "w" }, goal: { reach: 2 * 8 + 5 }, par: 4 },
-  { key: "capture", title: "Capturing", text: "Jump diagonally over an enemy piece onto the empty square behind it, and it's gone. Capture the black piece.",
-    pieces: { "5,2": "w", "4,3": "b" }, goal: { clear: true }, par: 1 },
-  { key: "forced", title: "You must capture", text: "If you can capture, you MUST - it's the rule. Only the capturing piece can move here. Try it.",
-    pieces: { "5,0": "w", "5,6": "w", "4,5": "b" }, goal: { clear: true }, par: 1 },
-  { key: "multi", title: "Double jump", text: "After a jump, if you can jump again, you keep going in the same move. Capture both pieces in ONE move.",
-    pieces: { "6,1": "w", "5,2": "b", "3,4": "b" }, goal: { clear: true }, par: 1 },
-  { key: "king", title: "Crown a king", text: "Reach the far side and your piece is crowned a king - it can move backwards too. Crown it, then use your king to capture.",
-    pieces: { "1,2": "w", "1,4": "b" }, goal: { clear: true }, par: 2 },
+  { key: "move", title: "Moving", pieces: { "6,1": "w" }, goal: { reach: 2 * 8 + 5 }, par: 4, demo: [[49, 42], [42, 35]],
+    text: "Draughts pieces live on the dark squares. They move one step diagonally forwards. Watch.",
+    task: "Your turn. Walk your piece to the yellow circle.", wrong: "Pieces move one square diagonally forwards, on dark squares only." },
+  { key: "capture", title: "Capturing", pieces: { "5,2": "w", "4,3": "b" }, goal: { clear: true }, par: 1,
+    text: "To capture, jump diagonally over an enemy piece onto the empty square behind it. The piece you jump is gone.",
+    task: "Your turn. Jump the black piece.", wrong: "Jump diagonally over the black piece, onto the empty square behind it." },
+  { key: "forced", title: "You must capture", pieces: { "5,0": "w", "5,6": "w", "4,5": "b" }, goal: { clear: true }, par: 1,
+    text: "Here's the big rule: if you can capture, you MUST. When a capture is possible, no other move is allowed.",
+    task: "Your turn. Find the piece that must capture.", wrong: "A capture is possible, so you must take it. Which piece can jump?" },
+  { key: "multi", title: "Double jump", pieces: { "6,1": "w", "5,2": "b", "3,4": "b" }, goal: { clear: true }, par: 1,
+    text: "After a jump, if the same piece can jump again, it keeps going. One move can capture many pieces!",
+    task: "Your turn. Capture both pieces in one move.", wrong: "Jump, then keep jumping with the same piece." },
+  { key: "king", title: "Crown a king", pieces: { "1,2": "w", "1,4": "b" }, goal: { clear: true }, par: 2,
+    text: "Reach the far row and your piece is crowned a king. Kings can move backwards too, which makes them powerful.",
+    task: "Your turn. Get crowned, then capture with your king.", wrong: "Head for the far row first to get crowned." },
 ];
+
+/* ── Adapter for the shared playing screens (components/board/play.js) ── */
+const toMove = (m) => ({ from: m.from, to: m.path[m.path.length - 1], cap: m.caps.length > 0, caps: m.caps, path: m.path, send: { from: m.from, path: m.path } });
+const count = (b, s) => b.filter((p) => side(p) === s).length;
+
+export const draughtsAdapter = {
+  key: "draughts", title: "Draughts",
+  bg: "#1B2620",
+  colors: { light: "#F1E3C6", dark: "#3E6B4E", frame: "#6B3F1F", frameShadow: "#2A170A", last: "rgba(255,194,61,0.45)", sel: "rgba(255,194,61,0.8)", hint: "#FFC23D" },
+  coords: null,
+  start: (rules = "street") => ({ b: initial(), s: "w", quiet: 0, rules }),
+  cells: (st) => st.b,
+  sideOf: (code) => code.toLowerCase(),
+  render: (code) => <DiscArt code={code} />,
+  name: (code) => (isKing(code) ? "king" : "piece"),
+  turn: (st) => st.s,
+  moves: (st) => legalMoves(st.b, st.s, RULES[st.rules] || RULES.street).map(toMove),
+  play: (st, mv) => ({ ...st, b: apply(st.b, { from: mv.from, path: mv.path, caps: mv.caps }), s: other(st.s), quiet: mv.caps?.length ? 0 : st.quiet + 1 }),
+  check: () => null,
+  over: (hist) => {
+    const st = hist[hist.length - 1];
+    if (!legalMoves(st.b, st.s, RULES[st.rules] || RULES.street).length) return { result: other(st.s), reason: st.s === "w" ? "You have no moves left" : "Kibo has no moves left" };
+    if (st.quiet >= 50) return { result: "draw", reason: "Fifty moves with no capture" };
+    return null;
+  },
+  ai: (st, level) => { const m = computerMove(st.b, level, RULES[st.rules] || RULES.street); return m ? toMove(m) : null; },
+  fromServer: (m) => ({ b: m.state.split("").map((c) => (c === "." ? null : c)), s: m.turn, quiet: 0, rules: m.rules || "street" }),
+  lastMove: (l) => ({ from: l.from, to: l.path[l.path.length - 1] }),
+  score: (cells, s) => `${count(cells, s)} pieces`,
+  rulesName: (r) => RULES[r]?.name || "",
+  lines: {
+    start: "You're white and move first. Pieces move diagonally forwards, on the dark squares.",
+    inCheck: "",
+    afterLoss: ["Can you jump back?", "Keep your pieces close together.", "Watch out for double jumps!"],
+    tips: ["Pieces in the middle are harder to trap.", "Keep your back row full. It stops kings.", "Move in pairs so pieces protect each other.",
+      "Sometimes giving one piece wins you two.", "Race for a king when the board opens up."],
+    lossTip: "Keep your back row full for as long as you can. It stops the other side getting kings.",
+    stuck: (moves) => (moves.some((m) => m.cap) ? "You must capture! Find the piece that can jump." : "That piece is blocked. Try another one."),
+  },
+};
+
+/** Lesson runtime for components/board/play.js LessonPlayer. */
+export function draughtsLesson(lesson, rulesKey = "street") {
+  const rules = RULES[rulesKey] || RULES.street;
+  const start = boardFrom(lesson.pieces);
+  const moves = (b) => legalMoves(b, "w", rules).map(toMove);
+  const play = (b, mv) => apply(b, { from: mv.from, path: mv.path, caps: mv.caps });
+  const isDone = (b) => (lesson.goal.reach != null ? side(b[lesson.goal.reach]) === "w" : !b.some((p) => side(p) === "b"));
+  const demo = [];
+  (lesson.demo || []).reduce((b, [from, to]) => { const m = moves(b).find((x) => x.from === from && x.to === to); if (!m) return b; demo.push(m); return play(b, m); }, start);
+  const blacks = count(start, "b");
+  return {
+    start, play, moves, demo, intro: lesson.text, task: lesson.task, wrong: lesson.wrong, par: lesson.par,
+    cells: (b) => b, done: isDone, fail: () => null, target: lesson.goal.reach ?? null,
+    progress: (b, prev) => (b.filter(isKing).length > prev.filter(isKing).length ? "Crowned! Your king can move backwards now."
+      : count(b, "b") < count(prev, "b") && !isDone(b) ? "Got one!" : null),
+    autoSelect: (b) => { const mine = b.map((p, i) => (side(p) === "w" ? i : -1)).filter((i) => i >= 0); return mine.length === 1 ? mine[0] : null; },
+    count: (b) => (lesson.goal.reach != null ? { done: isDone(b) ? 1 : 0, total: 1 } : { done: blacks - count(b, "b"), total: blacks }),
+  };
+}

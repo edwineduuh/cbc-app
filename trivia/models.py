@@ -351,8 +351,39 @@ class BoardGameStat(models.Model):
     losses = models.PositiveIntegerField(default=0)
     draws = models.PositiveIntegerField(default=0)
     tutorial = models.JSONField(default=list, blank=True)            # tutorial lesson keys completed
+    friend_wins = models.PositiveIntegerField(default=0)             # online games against friends
+    friend_losses = models.PositiveIntegerField(default=0)
+    friend_draws = models.PositiveIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         db_table = "board_game_stats"
         constraints = [models.UniqueConstraint(fields=["user", "game"], name="board_stat_once")]
+
+
+class BoardMatch(models.Model):
+    """An online chess or draughts game between two players. One player creates
+    it and shares the code; the other joins from their own device. Every move is
+    checked on the server. state is a FEN (chess) or a 64-character board (draughts)."""
+    WAITING, ACTIVE, OVER = "waiting", "active", "over"
+    STATUSES = [(WAITING, "Waiting"), (ACTIVE, "Active"), (OVER, "Over")]
+
+    code = models.CharField(max_length=8, unique=True)
+    game = models.CharField(max_length=10, choices=BoardGameStat.GAMES)
+    rules = models.CharField(max_length=10, blank=True, default="")    # draughts: street | classic
+    white = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="board_matches_white")
+    black = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, related_name="board_matches_black")
+    state = models.TextField()
+    turn = models.CharField(max_length=1, default="w")
+    moves = models.JSONField(default=list, blank=True)                # chess: UCI strings; draughts: {from, path, caps}
+    quiet = models.PositiveSmallIntegerField(default=0)              # draughts: moves since the last capture
+    status = models.CharField(max_length=8, choices=STATUSES, default=WAITING)
+    result = models.CharField(max_length=5, blank=True, default="")   # w | b | draw
+    reason = models.CharField(max_length=40, blank=True, default="")
+    rematch = models.CharField(max_length=8, blank=True, default="")  # code of the rematch, once made
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "board_matches"
+        indexes = [models.Index(fields=["status", "updated_at"])]
