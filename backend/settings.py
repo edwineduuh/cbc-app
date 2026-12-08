@@ -35,6 +35,10 @@ ANTHROPIC_API_KEY = os.environ.get('ANTHROPIC_API_KEY')
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY')
 # Tried when the main Gemini model is busy (503/429), before any other provider.
 GEMINI_SPARE_MODEL = os.environ.get('GEMINI_SPARE_MODEL', 'gemini-3.5-flash-lite')
+# Diagrams: Gemini's image model (needs billing on the key), then OpenAI's,
+# then Gemini drawing line art as SVG (works on the free key).
+GEMINI_IMAGE_MODEL = os.environ.get('GEMINI_IMAGE_MODEL', 'gemini-2.5-flash-image')
+GEMINI_SVG_MODEL = os.environ.get('GEMINI_SVG_MODEL', 'gemini-3.5-flash,gemini-2.5-flash')   # first that answers
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY')
 
 # ── Content generation (teacher tools) ────────────────────────────────────

@@ -44,4 +44,7 @@ def diagram_file(request, name):
     r["ETag"] = f'"{d.key}"'
     # Printed papers and the Next.js frontend are served from another origin.
     r["Access-Control-Allow-Origin"] = "*"
+    # An AI-written SVG opened on its own must not be able to run or fetch anything.
+    r["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    r["X-Content-Type-Options"] = "nosniff"
     return r

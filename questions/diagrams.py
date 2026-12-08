@@ -66,9 +66,6 @@ def generate_diagram(spec: dict, *, user=None) -> str | None:
     """
     if not spec or not (spec.get("subject") or "").strip():
         return None
-    if not getattr(settings, "OPENAI_API_KEY", ""):
-        logger.warning("no OPENAI_API_KEY; skipping diagram")
-        return None
 
     # Same prompt, same picture: if we have drawn it before, hand back the
     # stored one and pay nothing.
@@ -81,6 +78,129 @@ def generate_diagram(spec: dict, *, user=None) -> str | None:
         logger.info("diagram cache hit %s", key)
         return existing.url
 
+    # Whoever can draw right now: Gemini's image model (a billed key), then
+    # OpenAI's, then Gemini writing the line art as SVG (the free key can).
+    for draw in (_draw_gemini_image, _draw_openai, _draw_gemini_svg):
+        url = draw(spec, key, user)
+        if url:
+            return url
+    return None
+
+
+def _gemini_client():
+    key = getattr(settings, "GEMINI_API_KEY", "")
+    if not key:
+        return None
+    from google import genai
+    return genai.Client(api_key=key)
+
+
+def _draw_gemini_image(spec, key, user):
+    client = _gemini_client()
+    model = getattr(settings, "GEMINI_IMAGE_MODEL", "")
+    if not client or not model:
+        return None
+    started = time.time()
+    try:
+        from google.genai import types
+        r = client.models.generate_content(
+            model=model, contents=_prompt(spec),
+            config=types.GenerateContentConfig(response_modalities=["IMAGE", "TEXT"]))
+        data = next((p.inline_data.data for p in (r.candidates[0].content.parts or [])
+                     if getattr(p, "inline_data", None) and p.inline_data.data), None)
+        if not data:
+            raise RuntimeError("no image in the reply")
+        _log_call(task="diagram", provider="gemini", model=model, user=user, tokens_in=0,
+                  tokens_out=0, error="", ms=int((time.time() - started) * 1000))
+        return _store(data, key, spec, model=model)
+    except Exception as e:
+        # A free key has no image quota (429, limit 0): quiet, the next one draws.
+        logger.info("gemini image diagram failed: %s", str(e)[:200])
+        return None
+
+
+SVG_SYSTEM = (
+    "You draw clean black-and-white educational diagrams for a school textbook as SVG. "
+    "Reply with ONE complete <svg> element only: no prose, no markdown fences. "
+    'Use viewBox="0 0 800 600" and a white background rect. Black strokes, stroke-width 2 to 3, '
+    "no colour, no gradients, no shading, no images, no scripts, no links. "
+    "Draw the subject accurately, as a textbook would: real proportions and recognisable shapes "
+    "made from paths and curves, not just boxes. Every part that is named must really be drawn. "
+    "Each label is plain horizontal text (font-family Arial, font-size 22, fill black) in the "
+    "margins, with a thin straight leader line (stroke-width 1) ending exactly on the part it names. "
+    "Labels never overlap the drawing or each other, and every letter stays at least 20 units "
+    "inside the viewBox: labels on the left use text-anchor=\"end\" at x of 200 or more. "
+    "Spell labels exactly as given. "
+    "No title, caption or any other text."
+)
+
+
+def _clean_svg(text: str) -> bytes | None:
+    """The <svg> in a model reply, with anything that could run or fetch removed."""
+    import re
+    m = re.search(r"<svg\b[\s\S]*</svg>", text or "", re.I)
+    if not m:
+        return None
+    svg = m.group(0)
+    svg = re.sub(r"<(script|foreignObject|iframe|object|embed|image|use|a)\b[\s\S]*?(</\1\s*>|/>)", "", svg, flags=re.I)
+    svg = re.sub(r"<(script|foreignObject|iframe|object|embed|image|use|a)\b[^>]*>", "", svg, flags=re.I)
+    svg = re.sub(r"\s(on\w+|href|xlink:href)\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", "", svg, flags=re.I)
+    svg = re.sub(r"url\(\s*['\"]?(?!#)[^)]*\)", "none", svg, flags=re.I)
+    if "xmlns=" not in svg[:300]:
+        svg = svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"', 1)
+    if svg.count("<") < 6:          # not a drawing
+        return None
+    return svg.encode("utf-8")
+
+
+def _draw_gemini_svg(spec, key, user):
+    client = _gemini_client()
+    models = [m.strip() for m in (getattr(settings, "GEMINI_SVG_MODEL", "") or "").split(",") if m.strip()]
+    if not client or not models:
+        return None
+    for model in models:
+        url = _svg_on(client, model, spec, key, user)
+        if url:
+            return url
+    return None
+
+
+def _svg_on(client, model, spec, key, user):
+    from google.genai import types
+    labels = [str(l).strip() for l in (spec.get("labels") or []) if str(l).strip()]
+    ask = f"Draw: {(spec.get('subject') or '').strip()}."
+    if labels:
+        ask += " Label exactly these parts: " + "; ".join(labels) + "."
+    started, err = time.time(), ""
+    try:
+        for wait in (0, 3):                       # the free tier is busy now and then
+            time.sleep(wait)
+            try:
+                r = client.models.generate_content(
+                    model=model, contents=ask,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SVG_SYSTEM, max_output_tokens=24000,
+                        http_options=types.HttpOptions(timeout=150_000)))
+                break
+            except Exception as busy:
+                if wait or not any(s in str(busy) for s in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED")):
+                    raise
+        svg = _clean_svg(getattr(r, "text", "") or "")
+        if not svg:
+            raise RuntimeError("no SVG in the reply")
+        return _store(svg, key, spec, model=model, content_type="image/svg+xml", cost=0)
+    except Exception as e:
+        err = f"{type(e).__name__}: {e}"[:400]
+        logger.warning("gemini svg diagram failed: %s", err)
+        return None
+    finally:
+        _log_call(task="diagram", provider="gemini", model=model, user=user, tokens_in=0,
+                  tokens_out=0, error=err, ms=int((time.time() - started) * 1000))
+
+
+def _draw_openai(spec, key, user):
+    if not getattr(settings, "OPENAI_API_KEY", ""):
+        return None
     started = time.time()
     try:
         from openai import OpenAI
@@ -133,7 +253,8 @@ def _compress_line_art(data: bytes) -> bytes:
         return data
 
 
-def _store(data: bytes, key: str, spec: dict) -> str | None:
+def _store(data: bytes, key: str, spec: dict, *, model: str = IMAGE_MODEL,
+           content_type: str = "image/png", cost: float = IMAGE_COST_USD) -> str | None:
     """Keep the PNG in the database and return the URL that serves it.
 
     Not the filesystem: Railway rebuilds the container on every deploy, so a
@@ -145,18 +266,19 @@ def _store(data: bytes, key: str, spec: dict) -> str | None:
 
     if not data:
         return None
-    data = _compress_line_art(data)
+    if content_type == "image/png":
+        data = _compress_line_art(data)
     d, _ = Diagram.objects.get_or_create(
         key=key,
         defaults={
             "data": data,
-            "content_type": "image/png",
+            "content_type": content_type,
             "byte_size": len(data),
             "prompt": _prompt(spec)[:4000],
             "alt": (spec.get("alt") or spec.get("subject") or "")[:1000],
             "labels": [str(l) for l in (spec.get("labels") or [])],
-            "model_used": IMAGE_MODEL,
-            "cost_usd": IMAGE_COST_USD,
+            "model_used": model,
+            "cost_usd": cost,
         },
     )
     return d.url
