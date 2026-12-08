@@ -83,6 +83,17 @@ SUBJECT_NAMES = {
     "wood-technology": "Wood Technology",
 }
 
+# Designs whose learning area the app already has under another name: load
+# them into that Subject instead of skipping them (or making a twin).
+DESIGN_SUBJECT_ALIASES = {
+    "computer-science": "computer-studies",
+    "csl": "community-service-learning",
+    "ict": "information-and-communication-technology-ict",
+    "kiswahili-lugha": "kiswahili",
+    "fasihi-ya-kiswahili": "kiswahili",
+}
+LOADER_VERSION = b"2"     # bump to make --if-needed reload after a mapping change
+
 # Misspellings printed in the official designs themselves. Outcomes stay
 # verbatim - they are the thing marking keys quote - but a strand or
 # sub-strand NAME is a heading a teacher prints and hands to a class, so a
@@ -99,6 +110,8 @@ SOURCE_TYPOS = {
     "Independance": "Independence",
     "Seperate": "Separate",
     "Occurence": "Occurrence",
+    "Kuzungu -mza": "Kuzungumza",
+    "Kuzungu-mza": "Kuzungumza",
 }
 
 
@@ -140,7 +153,7 @@ def similarity(a, b):
 
 def _fingerprint(files):
     """Content hash of every parsed design, so a changed parse is detectable."""
-    h = hashlib.sha256()
+    h = hashlib.sha256(LOADER_VERSION)
     for f in sorted(files, key=lambda p: p.name):
         h.update(f.name.encode("utf-8"))
         h.update(f.read_bytes())
@@ -208,6 +221,7 @@ class Command(BaseCommand):
         tree, rubrics, strand_codes = {}, {}, {}
         for f in files:
             d = json.loads(f.read_text(encoding="utf-8"))
+            d["subject"] = DESIGN_SUBJECT_ALIASES.get(d["subject"], d["subject"])
             if opts["only_subject"] and d["subject"] != opts["only_subject"]:
                 continue
             if grades and d["grade"] not in grades:

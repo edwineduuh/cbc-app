@@ -455,12 +455,19 @@ export default function TopicsPage() {
                           >
                             KICD · {topic.outcome_count} outcome{topic.outcome_count !== 1 ? "s" : ""}
                           </span>
+                        ) : /^(Imported Questions|Assorted Questions)/i.test(topic.name) ? (
+                          <span
+                            className="text-xs px-2 py-0.5 bg-gray-100 text-gray-600 rounded-full"
+                            title="A holding bin for imported questions, not a KICD strand. Move its questions into real strands."
+                          >
+                            Unsorted questions
+                          </span>
                         ) : (
                           <span
                             className="text-xs px-2 py-0.5 bg-amber-50 text-amber-700 rounded-full"
-                            title="No KICD learning outcomes loaded for this strand yet"
+                            title="This strand's name does not match any strand in the uploaded KICD designs. Rename it to the KICD strand name (or merge it into that strand) and the outcomes attach."
                           >
-                            No KICD data
+                            Name not in KICD design
                           </span>
                         )}
                         {Array.isArray(topic.assessment_rubric) && topic.assessment_rubric.length > 0 && (
