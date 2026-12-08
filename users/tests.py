@@ -356,3 +356,59 @@ class SocialSignIn(Base):
         r = self.google(self.GOOGLE)
         self.assertEqual(r.status_code, 403)
         self.assertNotIn("access", r.json())
+
+
+# ── Email from the admin panel ────────────────────────────────────────────
+from django.core import mail as _mail
+
+
+@override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", EMAIL_BROADCAST_SYNC=True)
+class AdminEmail(APITestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user("eadm", "eadm@example.invalid", "pw-123456", role="admin",
+                                              is_staff=True, first_name="Boss")
+        self.s7 = User.objects.create_user("s7", "s7@example.invalid", "pw-123456", role="student", grade=7,
+                                           first_name="Amani")
+        self.s8 = User.objects.create_user("s8", "s8@example.invalid", "pw-123456", role="student", grade=8)
+        self.t = User.objects.create_user("tt", "tt@example.invalid", "pw-123456", role="teacher", first_name="Mr K")
+        User.objects.create_user("gone", "gone@example.invalid", "pw-123456", role="student", status="suspended")
+        self.api = client_for(self.admin)
+
+    def test_only_admins(self):
+        self.assertEqual(client_for(self.s7).get("/api/auth/admin/email/").status_code, 403)
+        self.assertEqual(client_for(self.s7).post("/api/auth/admin/email/send/", {}, format="json").status_code, 403)
+
+    def test_audiences(self):
+        def n(q):
+            return self.api.get(f"/api/auth/admin/email/audience/?{q}").json()["count"]
+        self.assertEqual(n("kind=all"), 3)                 # no staff, no suspended
+        self.assertEqual(n("kind=students"), 2)
+        self.assertEqual(n("kind=teachers"), 1)
+        self.assertEqual(n("kind=grade&grade=7"), 1)
+        self.assertEqual(n(f"kind=selected&ids={self.s8.id},{self.t.id}"), 2)
+        self.assertEqual(n("kind=inactive"), 3)
+
+    def test_test_goes_only_to_me_then_send_with_names_and_history(self):
+        body = "Hi {name}, your account is ready."
+        r = self.api.post("/api/auth/admin/email/test/", {"subject": "Ready", "body": body}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([m.to for m in _mail.outbox], [["eadm@example.invalid"]])
+        self.assertIn("Hi Boss", _mail.outbox[0].body)
+        _mail.outbox.clear()
+        r = self.api.post("/api/auth/admin/email/send/", {"subject": "Ready", "body": body,
+                                                           "audience": {"kind": "students"}}, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(sorted(m.to[0] for m in _mail.outbox), ["s7@example.invalid", "s8@example.invalid"])
+        bodies = {m.to[0]: m.body for m in _mail.outbox}
+        self.assertIn("Hi Amani", bodies["s7@example.invalid"])
+        self.assertIn("Hi there", bodies["s8@example.invalid"])
+        h = self.api.get("/api/auth/admin/email/").json()["results"][0]
+        self.assertEqual((h["sent"], h["failed"], h["status"], h["audience"]), (2, 0, "done", "All students"))
+
+    def test_nothing_to_send(self):
+        r = self.api.post("/api/auth/admin/email/send/", {"subject": "x", "body": "y",
+                                                           "audience": {"kind": "grade", "grade": 3}}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.api.post("/api/auth/admin/email/send/", {"subject": "", "body": "y",
+                                                                        "audience": {"kind": "all"}},
+                                       format="json").status_code, 400)

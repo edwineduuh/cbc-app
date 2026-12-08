@@ -13,9 +13,16 @@ from .views import (
     streak_status, send_parent_report, email_diagnostic, change_password,
     verify_email, resend_verification, delete_account,
 )
-from . import admin_accounts
+from . import admin_accounts, admin_email
 
 urlpatterns = [
+    # Admin: email people from the admin panel (users/admin_email.py)
+    path('admin/email/', admin_email.history, name='admin-email'),
+    path('admin/email/audience/', admin_email.audience, name='admin-email-audience'),
+    path('admin/email/people/', admin_email.people, name='admin-email-people'),
+    path('admin/email/test/', admin_email.test, name='admin-email-test'),
+    path('admin/email/send/', admin_email.send, name='admin-email-send'),
+
     # Admin: facilitator approval / account status (users/admin_accounts.py)
     path('admin/accounts/', admin_accounts.list_accounts, name='admin-accounts'),
     path('admin/accounts/<int:pk>/action/', admin_accounts.account_action, name='admin-account-action'),

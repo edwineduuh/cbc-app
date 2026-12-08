@@ -25,7 +25,7 @@ import {
   CalendarDays, FileText, NotebookPen, LayoutDashboard,
   FileQuestion, ListChecks, ScrollText, BookText, Network, Upload,
   Quote, PanelLeftClose, PanelLeftOpen, UserCircle,
-  UserCog, PlayCircle, Gamepad2, Files, Code2, LayoutGrid, CreditCard, ChevronUp,
+  UserCog, PlayCircle, Gamepad2, Files, Code2, LayoutGrid, CreditCard, ChevronUp, Mail,
 } from "lucide-react";
 
 const ADMIN_ROLES = ["admin", "superadmin"];
@@ -84,6 +84,7 @@ const NAV = {
         { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
         { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
         { href: "/admin/accounts", label: "Accounts", icon: UserCog },
+        { href: "/admin/email", label: "Email", icon: Mail },
       ]},
       { title: "Question bank", items: [
         { href: "/admin/questions", label: "Questions", icon: FileQuestion },

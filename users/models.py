@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.utils.translation import gettext_lazy as _
@@ -360,3 +361,22 @@ class DailyActivity(models.Model):
 
     def __str__(self):
         return f"{self.user.username} active {self.date}"
+
+
+class EmailBroadcast(models.Model):
+    """One email an administrator sent from the admin panel, kept as history."""
+    subject = models.CharField(max_length=200)
+    body = models.TextField()
+    audience = models.JSONField(default=dict, help_text="Who it went to, as chosen on the page")
+    audience_label = models.CharField(max_length=200, blank=True)
+    sent_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
+                                related_name="email_broadcasts")
+    recipients = models.PositiveIntegerField(default=0)
+    sent = models.PositiveIntegerField(default=0)
+    failed = models.PositiveIntegerField(default=0)
+    status = models.CharField(max_length=10, default="sending")       # sending | done
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
