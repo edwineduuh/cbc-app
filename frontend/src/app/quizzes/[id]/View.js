@@ -928,7 +928,7 @@ function FillInTable({ tableData, answer, onAnswer }) {
 }
 
 // ─── Question Nav ─────────────────────────────────────────────────────────────
-function QuestionNav({ questions, answers, currentIdx, onJump, show }) {
+function QuestionNav({ questions, answers, currentIdx, onJump, show, reach }) {
   return (
     <AnimatePresence>
       {show && (
@@ -961,11 +961,14 @@ function QuestionNav({ questions, answers, currentIdx, onJump, show }) {
           {questions.map((_, i) => {
             const answered = answers[i] !== undefined && answers[i] !== "";
             const current = i === currentIdx;
+            const locked = i > reach;           // one at a time: no skipping ahead
             return (
               <button
                 key={i}
-                onClick={() => onJump(i)}
-                title={`Q${i + 1}`}
+                onClick={() => !locked && onJump(i)}
+                disabled={locked}
+                aria-disabled={locked}
+                title={locked ? `Q${i + 1} - answer the questions before it first` : `Q${i + 1}`}
                 style={{
                   width: 34,
                   height: 34,
@@ -973,7 +976,8 @@ function QuestionNav({ questions, answers, currentIdx, onJump, show }) {
                   border: current
                     ? "2px solid #20B8A6"
                     : "2px solid transparent",
-                  cursor: "pointer",
+                  cursor: locked ? "not-allowed" : "pointer",
+                  opacity: locked ? 0.45 : 1,
                   fontWeight: 700,
                   fontSize: 12,
                   background: current
@@ -2017,6 +2021,11 @@ export default function QuizTakePage() {
   const currentQ = questions[currentIdx];
 
   const totalQ = questions.length;
+  // Questions are done in order: the furthest a learner can go is the first
+  // one not yet checked.
+  const firstUnchecked = questions.findIndex((_, i) => !feedbacks[i]);
+  const reach = firstUnchecked === -1 ? Math.max(totalQ - 1, 0) : firstUnchecked;
+  const allChecked = totalQ > 0 && firstUnchecked === -1;
   const answeredCount = questions.filter((q, idx) => {
     if (workingImages[idx]) return true;
     const v = answers[idx];
@@ -2405,6 +2414,17 @@ export default function QuizTakePage() {
     }
   };
 
+  // The quiz hands itself in the moment the last answer is checked: results
+  // come straight away, and leaving early can't keep a score off the record.
+  // Every answer's feedback is on the results page, so nothing is lost.
+  const submitLatest = useRef(null);
+  useEffect(() => { submitLatest.current = handleQuizSubmit; });
+  useEffect(() => {
+    if (!allChecked || submittedRef.current) return undefined;
+    const t = setTimeout(() => submitLatest.current?.(), 1200);
+    return () => clearTimeout(t);
+  }, [allChecked]);
+
   const toggleFlag = () => {
     setFlagged((prev) => {
       const next = new Set(prev);
@@ -2604,6 +2624,7 @@ export default function QuizTakePage() {
         currentIdx={currentIdx}
         onJump={goToQuestion}
         show={showNav}
+        reach={reach}
       />
 
       {/* Top Bar */}
@@ -3772,13 +3793,14 @@ export default function QuizTakePage() {
             </button>
           ) : (
             <button
-              onClick={openSubmitModal}
+              onClick={handleQuizSubmit}
+              disabled={submitting}
               style={{
                 flex: 1,
                 height: 48,
                 borderRadius: 14,
                 border: "none",
-                background: "linear-gradient(135deg, #1d8f57, #0ea5c9)",
+                background: "#1d8f57",
                 color: "#fff",
                 fontSize: 15,
                 fontWeight: 700,
@@ -3791,30 +3813,10 @@ export default function QuizTakePage() {
                 boxShadow: "0 4px 16px rgba(29,143,87,0.3)",
               }}
             >
-              <Send size={18} /> Submit Quiz
+              {submitting ? <><Loader2 size={18} className="animate-spin" /> Opening your results...</> : <><Send size={18} /> See my results</>}
             </button>
           )}
 
-          {currentIdx < totalQ - 1 && unanswered === 0 && (
-            <button
-              onClick={openSubmitModal}
-              title="All answered - submit now"
-              style={{
-                width: 48,
-                height: 48,
-                borderRadius: 14,
-                border: "2px solid #a8e6c4",
-                background: "rgba(32,184,166,0.12)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                cursor: "pointer",
-                flexShrink: 0,
-              }}
-            >
-              <Send size={18} color="#1d8f57" />
-            </button>
-          )}
         </div>
       </div>
     </div>

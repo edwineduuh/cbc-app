@@ -1560,6 +1560,26 @@ export default function AttemptResultsPage() {
           Question Feedback
         </h2>
 
+        {questionIds.some((qId) => feedback[qId] && !feedback[qId].is_correct) && (
+          <div
+            style={{
+              marginBottom: 16,
+              padding: "14px 16px",
+              borderRadius: 14,
+              border: "1px solid rgba(232,182,91,0.35)",
+              background: "rgba(232,182,91,0.08)",
+            }}
+          >
+            <p style={{ fontSize: 15, fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>
+              Get your exercise book
+            </p>
+            <p style={{ fontSize: 14, color: "var(--text)", lineHeight: 1.6 }}>
+              For every question you lost marks on below, write the question and the points you missed.
+              Writing it down in your own hand is how you remember it in the exam.
+            </p>
+          </div>
+        )}
+
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {questionIds.map((qId, index) => {
             const item = feedback[qId];
