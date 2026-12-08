@@ -38,7 +38,7 @@ function Burst({ at }) {
 
 /**
  * pieces: [{id, sq, code}]   render(code) -> piece art
- * marks(sq) -> { mark: "sel"|"move"|"capture"|"last"|"check"|"target"|"hint", delay, danger } (danger = red tint: a guarded square)
+ * marks(sq) -> { mark: "sel"|"move"|"capture"|"must"|"last"|"check"|"target"|"hint", delay, danger } (danger = red tint: a guarded square)
  * Squares are 0..63, row 0 at the top. flipped shows the board from black's side.
  */
 export function Board({ pieces, render, marks, onTap, flipped = false, colors, coords, fx = [], lifted, intro = true, slow = false }) {
@@ -76,6 +76,10 @@ export function Board({ pieces, render, marks, onTap, flipped = false, colors, c
                 {mark === "move" && (
                   <motion.span className="absolute w-[28%] h-[28%] rounded-full z-20" style={{ background: "rgba(27,21,48,0.32)" }}
                     initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ delay: delay * 1.6, duration: 0.35, ease: "easeOut" }} />
+                )}
+                {mark === "must" && (
+                  <motion.span className="absolute inset-[3%] rounded-full z-20 pointer-events-none" style={{ border: "4px solid #FFC23D", boxShadow: "0 0 14px rgba(255,194,61,0.9)" }}
+                    animate={{ scale: [1, 1.08, 1], opacity: [0.75, 1, 0.75] }} transition={{ duration: 1.1, repeat: Infinity }} />
                 )}
                 {mark === "capture" && (
                   <motion.span className="absolute inset-[5%] rounded-full z-20" style={{ border: "5px solid rgba(255,59,48,0.75)" }}

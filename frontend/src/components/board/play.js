@@ -77,7 +77,13 @@ function useMoveInput(moves, auto = null) {
   };
 }
 
-function marksFor({ input, last, check, cells, hint, threat, danger, target }) {
+/** Pieces that must capture (draughts): shown until one is picked. */
+function mustCapture(adapter, moves, input) {
+  if (adapter?.key !== "draughts" || input.sel != null || input.mid || !moves?.some((m) => m.cap)) return null;
+  return new Set(moves.filter((m) => m.cap).map((m) => m.from));
+}
+
+function marksFor({ input, last, check, cells, hint, threat, danger, target, must }) {
   return (sq) => {
     const d = danger?.has(sq) || undefined;
     if (hint && (sq === hint.from || sq === hint.to)) return { mark: "hint", danger: d };
@@ -87,6 +93,7 @@ function marksFor({ input, last, check, cells, hint, threat, danger, target }) {
     if (t >= 0) return { mark: cells[sq] || input.capturing ? "capture" : "move", delay: t * 0.03, danger: d };
     if (sq === threat || sq === check) return { mark: "check" };
     if (target === sq && !cells[sq]) return { mark: "target", danger: d };
+    if (must?.has(sq)) return { mark: "must", danger: d };
     if (last && (last.from === sq || last.to === sq)) return { mark: "last", danger: d };
     return d ? { danger: d } : null;
   };
@@ -249,7 +256,7 @@ export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLeve
         top={<PlayerBar name={`Kibo · ${LEVEL_NAMES[level - 1]}`} color="b" active={turn === "b" && !over} thinking={thinking} right={adapter.score?.(cells, "b")} />}
         bottom={<PlayerBar name="You" color="w" active={turn === "w" && !over} right={adapter.score?.(cells, "w")} />}
         board={<Board pieces={pieces} render={adapter.render} fx={fx} lifted={lifted} colors={adapter.colors} coords={adapter.coords} onTap={tap}
-          marks={marksFor({ input, last, check, cells, hint, threat })} />}
+          marks={marksFor({ input, last, check, cells, hint, threat, must: mustCapture(adapter, moves, input) })} />}
         coach={<Coach say={coach.say} mood={coach.mood} size={64} />}
         controls={<>
           <ActionButton onClick={askHint} disabled={!yourTurn || hintBusy || input.mid}>
@@ -428,7 +435,7 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
         top={<PlayerBar name={opp(match)} color={them} active={live && match.turn === them} thinking={live && match.turn === them} right={adapter.score?.(cells, them)} />}
         bottom={<PlayerBar name="You" color={you} active={live && match.turn === you} right={adapter.score?.(cells, you)} />}
         board={<Board pieces={pieces} render={adapter.render} fx={fx} lifted={lifted} colors={adapter.colors} coords={adapter.coords} onTap={tap} flipped={you === "b"}
-          marks={marksFor({ input, last: lastMv, check, cells })} />}
+          marks={marksFor({ input, last: lastMv, check, cells, must: mustCapture(adapter, moves, input) })} />}
         coach={<Coach say={coach.say} mood={coach.mood} size={64} />}
         controls={match.status === "over" ? <ActionButton primary onClick={rematch}><RotateCcw className="w-5 h-5" /> Rematch</ActionButton> : null} />
       {outcome && !shownOver && (
@@ -659,7 +666,7 @@ export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, 
       if (k >= 0) return { mark: "hint", delay: 0.8 + k * 0.1 };
     }
     if (intro || demoing) return last && (last.from === sq || last.to === sq) ? { mark: "last" } : null;
-    return marksFor({ input, last, cells, hint: hint ? S.hint : null, danger: typeof S.danger === "function" ? S.danger(st) : S.danger, target: S.target })(sq);
+    return marksFor({ input, last, cells, hint: hint ? S.hint : null, danger: typeof S.danger === "function" ? S.danger(st) : S.danger, target: S.target, must: mustCapture(adapter, moves, input) })(sq);
   };
 
   const lifted = input.at == null ? null : pieces.find((p) => p.sq === input.at)?.id;
