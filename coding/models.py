@@ -35,8 +35,10 @@ class CodingTrack(models.Model):
 
 
 class CodingLesson(models.Model):
-    MAZE, PYTHON, WEB = "maze", "python", "web"
-    KINDS = [(MAZE, "Maze (blocks)"), (PYTHON, "Python"), (WEB, "Web page")]
+    MAZE, PYTHON, WEB, QUIZ, PARSONS, PROJECT = "maze", "python", "web", "quiz", "parsons", "project"
+    KINDS = [(MAZE, "Maze (blocks)"), (PYTHON, "Python"), (WEB, "Web page"), (QUIZ, "Quiz / predict the output"),
+             (PARSONS, "Put the code in order"), (PROJECT, "Capstone project")]
+    SERVER_CHECKED = (MAZE, QUIZ, PARSONS)                           # graded here, not in the browser
 
     track = models.ForeignKey(CodingTrack, on_delete=models.CASCADE, related_name="lessons")
     order = models.PositiveSmallIntegerField(default=0)
@@ -66,6 +68,7 @@ class CodingProgress(models.Model):
     stars = models.PositiveSmallIntegerField(default=0)
     hints = models.PositiveSmallIntegerField(default=0)
     code = models.TextField(blank=True)                              # last code (or block program as JSON)
+    meta = models.JSONField(default=dict, blank=True)                # projects: steps done, AI review, showcase
     first_passed_at = models.DateTimeField(null=True, blank=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -88,3 +91,25 @@ class CodingCertificate(models.Model):
     class Meta:
         db_table = "coding_certificates"
         constraints = [models.UniqueConstraint(fields=["user", "track"], name="coding_cert_once")]
+
+
+def _slug():
+    return secrets.token_urlsafe(6).replace("-", "x").replace("_", "y").lower()
+
+
+class CodingShowcase(models.Model):
+    """A finished capstone with its own link, so students can show what they built.
+    Unlisted (only people with the link see it) and admins can take one down."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="coding_showcases")
+    lesson = models.ForeignKey(CodingLesson, on_delete=models.CASCADE, related_name="showcases")
+    slug = models.CharField(max_length=16, unique=True, default=_slug)
+    lang = models.CharField(max_length=8)                            # python | web
+    code = models.TextField()                                        # python source, or JSON {html, css, js}
+    is_public = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "coding_showcases"
+        ordering = ["-updated_at"]
+        constraints = [models.UniqueConstraint(fields=["user", "lesson"], name="coding_showcase_once")]

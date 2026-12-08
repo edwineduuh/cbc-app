@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
+import random
 
 from django.core.cache import cache
 from django.db import transaction
@@ -18,7 +20,7 @@ from django.utils import timezone
 from trivia import engine
 
 from . import maze
-from .models import CodingCertificate, CodingLesson, CodingProgress, CodingTrack
+from .models import CodingCertificate, CodingLesson, CodingProgress, CodingShowcase, CodingTrack
 
 DAILY_GOAL = 2                  # lessons a day for the goal ring
 HINTS_PER_DAY = 30
@@ -48,7 +50,7 @@ def _today():
 def _passed_days(user) -> set:
     """Local (Nairobi) days on which the player passed at least one lesson."""
     since = timezone.now() - datetime.timedelta(days=400)
-    stamps = CodingProgress.objects.filter(user=user, passed=True, first_passed_at__gte=since)         .values_list("first_passed_at", flat=True)
+    stamps = CodingProgress.objects.filter(user=user, passed=True, first_passed_at__gte=since).values_list("first_passed_at", flat=True)
     return {timezone.localtime(d, engine._tz()).date() for d in stamps if d}
 
 
@@ -108,10 +110,69 @@ def home(user) -> dict:
             "certificates": len(certs)}
 
 
+def _public_questions(qs):
+    return [{k: v for k, v in q.items() if k not in ("answer", "explain")} for q in qs or []]
+
+
+def _pieces(lesson):
+    """Parsons pieces in a fixed shuffled order (never already solved)."""
+    p = lesson.payload or {}
+    lines = list(p.get("lines") or [])
+    pieces = lines + list(p.get("distractors") or [])
+    rng = random.Random(lesson.pk or 7)
+    for _ in range(8):
+        rng.shuffle(pieces)
+        if pieces[:len(lines)] != lines:
+            break
+    return pieces
+
+
 def _public_payload(lesson):
     p = dict(lesson.payload or {})
     p.pop("solution", None)
+    if lesson.kind == CodingLesson.QUIZ:
+        p["questions"] = _public_questions(p.get("questions"))
+    elif lesson.kind == CodingLesson.PARSONS:
+        p["pieces"] = _pieces(lesson)
+        for k in ("lines", "distractors", "also"):
+            p.pop(k, None)
+    elif lesson.kind == CodingLesson.PROJECT:
+        p["steps"] = [{**{k: v for k, v in s.items() if k != "solution"},
+                       **({"questions": _public_questions(s.get("questions"))} if s.get("type") == "quiz" else {})}
+                      for s in p.get("steps") or []]
     return p
+
+
+def _need(questions):
+    return max(1, math.ceil(0.75 * len(questions)))
+
+
+def grade_quiz(questions, answers):
+    """Returns (correct, results). Answers are option indexes, in question order."""
+    answers = answers if isinstance(answers, list) else []
+    results, correct = [], 0
+    for i, q in enumerate(questions or []):
+        a = answers[i] if i < len(answers) else None
+        ok = isinstance(a, int) and a == q.get("answer")
+        correct += ok
+        results.append({"ok": ok, "picked": a, "answer": q.get("answer"), "explain": q.get("explain", "")})
+    return correct, results
+
+
+def check_parsons(payload, order):
+    """Returns (passed, lines_right_from_the_top)."""
+    order = [str(x) for x in order] if isinstance(order, list) else []
+    best = 0
+    for sol in [payload.get("lines") or []] + list(payload.get("also") or []):
+        if order == sol:
+            return True, len(sol)
+        n = 0
+        for a, b in zip(order, sol):
+            if a != b:
+                break
+            n += 1
+        best = max(best, n)
+    return False, best
 
 
 def lesson(user, lesson_id) -> dict:
@@ -131,7 +192,7 @@ def lesson(user, lesson_id) -> dict:
     prog = CodingProgress.objects.filter(user=user, lesson=l).first()
     return {**info, "payload": _public_payload(l),
             "progress": {"passed": prog.passed, "stars": prog.stars, "attempts": prog.attempts, "code": prog.code,
-                         "hints": prog.hints} if prog else None}
+                         "hints": prog.hints, "meta": prog.meta or {}} if prog else None}
 
 
 def _stars_for(kind, attempts, hints):
@@ -152,6 +213,15 @@ def _certify(user, track):
     return None
 
 
+def _after_pass(user, l):
+    nxt = CodingLesson.objects.filter(track=l.track, is_active=True, order__gt=l.order).order_by("order").first()
+    premium = is_premium(user)
+    return {"next": ({"id": nxt.id, "title": nxt.title, "kind": nxt.kind, "locked": locked(nxt, premium)} if nxt else None),
+            "streak": streak(user), "goal": DAILY_GOAL,
+            "today": CodingProgress.objects.filter(user=user, passed=True,
+                                                   first_passed_at__gte=engine.local_day_start(_today())).count()}
+
+
 def submit(user, lesson_id, data) -> dict:
     l = CodingLesson.objects.select_related("track").filter(pk=lesson_id, is_active=True).first()
     if not l:
@@ -159,7 +229,25 @@ def submit(user, lesson_id, data) -> dict:
     if locked(l, is_premium(user)):
         raise CodingError("This lesson is part of Premium.", 402)
     data = data or {}
-    if l.kind == CodingLesson.MAZE:
+    if l.kind == CodingLesson.PROJECT:
+        return _submit_project(user, l, data)
+    extra = {}
+    if l.kind == CodingLesson.QUIZ:
+        qs = l.payload.get("questions") or []
+        correct, results = grade_quiz(qs, data.get("answers"))
+        passed = correct >= _need(qs)
+        reason = "" if passed else f"{correct}/{len(qs)} right - you need {_need(qs)}."
+        code = json.dumps(data.get("answers"))[:2000]
+        res = {}
+        extra = {"results": results, "correct": correct, "total": len(qs)}
+    elif l.kind == CodingLesson.PARSONS:
+        passed, right = check_parsons(l.payload, data.get("order"))
+        reason = "" if passed else (f"The first {right} line{'s are' if right != 1 else ' is'} right. Look again from there."
+                                    if right else "The very first line isn't right yet.")
+        code = json.dumps(data.get("order"))[:20000]
+        res = {}
+        extra = {"right": right}
+    elif l.kind == CodingLesson.MAZE:
         program = data.get("program")
         if not isinstance(program, list):
             raise CodingError("Send the block program.")
@@ -180,7 +268,12 @@ def submit(user, lesson_id, data) -> dict:
         prog.code = code
         stars = 0
         if passed:
-            stars = res["stars"] if l.kind == CodingLesson.MAZE else _stars_for(l.kind, prog.attempts, prog.hints)
+            if l.kind == CodingLesson.MAZE:
+                stars = res["stars"]
+            elif l.kind == CodingLesson.QUIZ:
+                stars = 3 if extra["correct"] == extra["total"] and prog.attempts <= 1 else 2 if prog.attempts <= 2 else 1
+            else:
+                stars = _stars_for(l.kind, prog.attempts, prog.hints)
             prog.stars = max(prog.stars, stars)
             if first:
                 prog.passed = True
@@ -191,15 +284,117 @@ def submit(user, lesson_id, data) -> dict:
     if first:
         xp = engine.award_xp(user, l.xp + STAR_XP * stars, "coding", f"coding:{l.pk}")
     cert = _certify(user, l.track) if first else None
-    nxt = CodingLesson.objects.filter(track=l.track, is_active=True, order__gt=l.order).order_by("order").first()
-    premium = is_premium(user)
     return {"passed": passed, "reason": reason, "stars": stars, "best_stars": prog.stars, "first_pass": first, "xp": xp,
             "blocks": res.get("blocks"), "par": l.payload.get("par") if l.kind == CodingLesson.MAZE else None,
-            "next": ({"id": nxt.id, "title": nxt.title, "locked": locked(nxt, premium)} if nxt else None),
-            "certificate": cert.code if cert else None, "streak": streak(user),
-            "today": CodingProgress.objects.filter(user=user, passed=True,
-                                                   first_passed_at__gte=engine.local_day_start(_today())).count(),
-            "goal": DAILY_GOAL}
+            "certificate": cert.code if cert else None, **extra, **_after_pass(user, l)}
+
+
+# ───────────────────────── Capstone projects ─────────────────────────
+REVIEW_SYSTEM = (
+    "You are an experienced coding teacher reviewing a school student's finished project. Be warm but honest, and be "
+    "specific to THEIR code - name real things in it (variables, functions, tags). Reply with JSON only, no other text: "
+    '{"works": ["...", "..."], "better": ["...", "..."], "stretch": "..."} - two short things that work well, two short, '
+    "concrete improvements, and one challenge to try next. Plain English a 13-year-old understands. No greetings."
+)
+
+
+def _review(l, code):
+    """Teacher-style feedback on a finished capstone. Falls back to a useful generic review."""
+    p = l.payload or {}
+    fallback = {"works": ["Your project passes every check - it does everything the brief asked for.",
+                          "You built it step by step, testing as you went. That's exactly how professionals work."],
+                "better": ["Read your code from top to bottom and rename anything unclear so it explains itself.",
+                           "Add a short comment above each part saying what it does - future you will thank you."],
+                "stretch": p.get("stretch") or "Add one feature nobody asked for, then show it to someone.", "ai": False}
+    try:
+        from questions.generation import generate
+        prompt = (f"Project: {l.title}\nBrief: {p.get('brief', '')}\nLanguage: {p.get('lang')}\n\n"
+                  f"Student's final code:\n```\n{(code or '')[:6000]}\n```")
+        raw = generate(prompt, REVIEW_SYSTEM, max_tokens=500, task="coding_review") or ""
+        d = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])
+        works = [str(x)[:220] for x in d.get("works", []) if str(x).strip()][:3]
+        better = [str(x)[:220] for x in d.get("better", []) if str(x).strip()][:3]
+        stretch = str(d.get("stretch") or "")[:220]
+        if works and better and stretch:
+            return {"works": works, "better": better, "stretch": stretch, "ai": True}
+    except Exception:
+        pass
+    return fallback
+
+
+def _showcase(user, l, code):
+    s, created = CodingShowcase.objects.get_or_create(user=user, lesson=l, defaults={"lang": l.payload.get("lang", "python"), "code": code})
+    if not created and s.code != code:
+        s.code = code
+        s.save(update_fields=["code", "updated_at"])
+    return s.slug
+
+
+def _submit_project(user, l, data):
+    steps = l.payload.get("steps") or []
+    try:
+        i = int(data.get("step"))
+    except (TypeError, ValueError):
+        raise CodingError("Say which step this is.")
+    if not 0 <= i < len(steps):
+        raise CodingError("That step doesn't exist.")
+    st = steps[i]
+    results = None
+    with transaction.atomic():
+        prog, _ = CodingProgress.objects.select_for_update().get_or_create(user=user, lesson=l)
+        meta = dict(prog.meta or {})
+        done = int(meta.get("done", 0))
+        if i > done:
+            raise CodingError("Finish the earlier steps first.", 409)
+        if st.get("type") == "quiz":
+            qs = st.get("questions") or []
+            correct, results = grade_quiz(qs, data.get("answers"))
+            ok = correct >= _need(qs)
+            reason = "" if ok else f"{correct}/{len(qs)} right - you need {_need(qs)}."
+        else:
+            ok = bool(data.get("passed"))
+            reason = str(data.get("reason") or "")[:300]
+            prog.code = str(data.get("code") or "")[:40000]
+        if not prog.passed:
+            prog.attempts += 1
+        if ok and i == done:
+            meta["done"] = done = done + 1
+        finished = done >= len(steps)
+        first = finished and not prog.passed
+        stars = 0
+        if first:
+            extra = prog.attempts - len(steps)
+            stars = 3 if extra <= 1 and prog.hints == 0 else 2 if extra <= 4 and prog.hints <= 2 else 1
+            prog.passed, prog.stars, prog.first_passed_at = True, stars, timezone.now()
+        prog.meta = meta
+        prog.save()
+
+    xp, cert, review, slug = 0, None, meta.get("review"), meta.get("showcase")
+    completed_now = finished and ok and i == len(steps) - 1
+    if first:
+        xp = engine.award_xp(user, l.xp + STAR_XP * stars, "coding", f"coding:{l.pk}")
+        cert = _certify(user, l.track)
+    if completed_now:
+        if first or not review:
+            review = _review(l, prog.code)
+        slug = _showcase(user, l, prog.code)
+        meta.update(review=review, showcase=slug)
+        CodingProgress.objects.filter(pk=prog.pk).update(meta=meta)
+    return {"passed": completed_now, "step": i, "step_passed": ok, "steps_done": done, "steps": len(steps), "reason": reason,
+            "results": results, "stars": prog.stars if completed_now else 0, "best_stars": prog.stars, "first_pass": first,
+            "xp": xp, "review": review if completed_now else None, "showcase": slug if completed_now else None,
+            "certificate": cert.code if cert else None, **_after_pass(user, l)}
+
+
+def showcase(slug: str) -> dict:
+    from trivia.views import display_name
+    s = CodingShowcase.objects.select_related("lesson__track", "user").filter(slug=(slug or "").lower(), is_public=True).first()
+    if not s:
+        raise CodingError("That project page doesn't exist (or was taken down).", 404)
+    t = s.lesson.track
+    return {"slug": s.slug, "title": s.lesson.title.replace("Capstone: ", ""), "brief": (s.lesson.payload or {}).get("brief", ""),
+            "lang": s.lang, "code": s.code, "by": display_name(s.user), "grade": getattr(s.user, "grade", None),
+            "track": {"title": t.title, "emoji": t.emoji, "color": t.color}, "updated": s.updated_at.date().isoformat()}
 
 
 HINT_SYSTEM = (
@@ -209,7 +404,7 @@ HINT_SYSTEM = (
 )
 
 
-def hint(user, lesson_id, code: str, error: str) -> dict:
+def hint(user, lesson_id, code: str, error: str, step=None) -> dict:
     l = CodingLesson.objects.select_related("track").filter(pk=lesson_id, is_active=True).first()
     if not l:
         raise CodingError("That lesson wasn't found.", 404)
@@ -221,9 +416,15 @@ def hint(user, lesson_id, code: str, error: str) -> dict:
         raise CodingError("That's all the coach hints for today. Try the lesson's own hints, or come back tomorrow.", 429)
     prog, _ = CodingProgress.objects.get_or_create(user=user, lesson=l)
     p = l.payload or {}
+    if l.kind == CodingLesson.PROJECT:
+        steps = p.get("steps") or []
+        try:
+            p = {**steps[int(step)], "task": f"{p.get('brief', '')}\nThis step: {steps[int(step)].get('task', '')}"}
+        except (TypeError, ValueError, IndexError):
+            p = {"task": p.get("brief", ""), "hints": []}
     static = p.get("hints") or []
     text = ""
-    if l.kind != CodingLesson.MAZE:
+    if l.kind in (CodingLesson.PYTHON, CodingLesson.WEB, CodingLesson.PROJECT):
         try:
             from questions.generation import generate
             prompt = (f"Lesson: {l.title}\nTask: {p.get('task', '')}\n\nStudent's code:\n```\n{(code or '')[:4000]}\n```\n\n"

@@ -2,7 +2,7 @@
 /* StadiSpace Code look: deep-space IDE, one bright colour per track. */
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Crown, Flame, Lock, Star, Target } from "lucide-react";
+import { Crown, ExternalLink, Flame, Lock, Share2, Sparkles, Star, Target } from "lucide-react";
 
 export const T = {
   bg: "#0A0F1E", card: "#111A2E", line: "#1E2A45", text: "#E6EDF7", muted: "#8DA0BF", ok: "#3FB950", bad: "#F85149",
@@ -76,6 +76,21 @@ export function Win({ res, color, onNext, onStay }) {
             <p className="text-[11px]" style={{ color: T.muted }}>{goalDone ? "goal done!" : "today's goal"}</p>
           </div>
         </div>
+        {res.review && (
+          <div className="rounded-2xl p-3 mb-3 text-left max-h-56 overflow-y-auto" style={{ background: "#0D1528" }}>
+            <p className="text-sm font-bold flex items-center gap-2 mb-1.5" style={{ color }}><Sparkles className="w-4 h-4" /> Teacher&apos;s review</p>
+            {(res.review.works || []).slice(0, 2).map((x, i) => <p key={"w" + i} className="text-sm mb-1"><span style={{ color: "#56D364" }}>✓</span> {x}</p>)}
+            {(res.review.better || []).slice(0, 2).map((x, i) => <p key={"b" + i} className="text-sm mb-1"><span style={{ color: "#E3B341" }}>→</span> {x}</p>)}
+            {res.review.stretch && <p className="text-sm"><span style={{ color: "#D2A8FF" }}>★</span> {res.review.stretch}</p>}
+          </div>
+        )}
+        {res.showcase && (
+          <div className="grid grid-cols-2 gap-2 mb-3">
+            <Link href={`/code/p?s=${res.showcase}`} target="_blank" className="rounded-2xl py-3 font-bold flex items-center justify-center gap-2" style={{ background: "#1E2A45" }}><ExternalLink className="w-4 h-4" /> Project page</Link>
+            <button onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(`I built a project on StadiSpace Code: ${window.location.origin}/code/p?s=${res.showcase}`)}`, "_blank", "noopener")}
+              className="rounded-2xl py-3 font-bold flex items-center justify-center gap-2" style={{ background: "#25D366", color: "#062B14" }}><Share2 className="w-4 h-4" /> Share</button>
+          </div>
+        )}
         {res.certificate && (
           <Link href={`/code/certificate?c=${res.certificate}`} className="block rounded-2xl py-3 mb-3 font-bold" style={{ background: T.gold, color: "#1A1300" }}>
             🎓 You finished the track! See your certificate

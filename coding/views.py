@@ -39,7 +39,7 @@ def submit(request, pk):
 def hint(request, pk):
     d = request.data or {}
     try:
-        return Response(service.hint(request.user, pk, str(d.get("code") or ""), str(d.get("error") or "")))
+        return Response(service.hint(request.user, pk, str(d.get("code") or ""), str(d.get("error") or ""), d.get("step")))
     except service.CodingError as e:
         return _err(e)
 
@@ -48,6 +48,15 @@ def hint(request, pk):
 @permission_classes([IsAuthenticated])
 def board(request):
     return Response(service.board(request.user))
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+def showcase(request, slug):
+    try:
+        return Response(service.showcase(slug))
+    except service.CodingError as e:
+        return _err(e)
 
 
 @api_view(["GET"])

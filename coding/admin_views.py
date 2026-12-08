@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from questions.permissions import IsAdminUser
 
 from . import maze
-from .models import CodingCertificate, CodingLesson, CodingProgress, CodingTrack
+from .models import CodingCertificate, CodingLesson, CodingProgress, CodingShowcase, CodingTrack
 
 TRACK_FIELDS = ("title", "tagline", "description", "emoji", "color")
 KINDS = {k for k, _ in CodingLesson.KINDS}
@@ -34,10 +34,46 @@ def _lesson(l, stats=None):
             "payload": l.payload, "xp": l.xp, "is_active": l.is_active, **(stats or {})}
 
 
+def _check_questions(qs, where="The quiz"):
+    if not isinstance(qs, list) or not qs:
+        raise ValueError(f"{where} needs at least one question.")
+    for n, q in enumerate(qs, start=1):
+        opts = q.get("options") if isinstance(q, dict) else None
+        if not isinstance(opts, list) or len(opts) < 2 or not str(q.get("q") or "").strip():
+            raise ValueError(f"{where}: question {n} needs a question (q) and at least 2 options.")
+        if not isinstance(q.get("answer"), int) or not 0 <= q["answer"] < len(opts):
+            raise ValueError(f"{where}: question {n} needs answer = the index of the right option (0 is the first).")
+
+
 def _check_payload(kind, p):
     """Catch broken lessons before players see them."""
     if not isinstance(p, dict):
         raise ValueError("The lesson content must be an object.")
+    if kind == "quiz":
+        _check_questions(p.get("questions"))
+        return p
+    if kind == "parsons":
+        lines = p.get("lines")
+        if not isinstance(lines, list) or len(lines) < 2 or not all(isinstance(x, str) and x.strip() for x in lines):
+            raise ValueError("A put-it-in-order puzzle needs lines: at least 2, in the correct order.")
+        for alt in p.get("also") or []:
+            if sorted(alt) != sorted(lines):
+                raise ValueError("Each extra correct order (also) must use exactly the same lines.")
+        return p
+    if kind == "project":
+        if p.get("lang") not in ("python", "web"):
+            raise ValueError("A project needs lang: python or web.")
+        steps = p.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ValueError("A project needs at least one step.")
+        for n, st in enumerate(steps, start=1):
+            if not isinstance(st, dict) or not str(st.get("title") or "").strip():
+                raise ValueError(f"Step {n} needs a title.")
+            if st.get("type") == "quiz":
+                _check_questions(st.get("questions"), f"Step {n}")
+            elif not st.get("task") or not (st.get("tests") if p["lang"] == "python" else st.get("checks")):
+                raise ValueError(f"Step {n} needs a task and at least one {'test' if p['lang'] == 'python' else 'check'}.")
+        return p
     if kind == "maze":
         grid = p.get("grid") or []
         if not grid or sum(r.count("S") for r in grid) != 1 or sum(r.count("G") for r in grid) != 1:
@@ -150,6 +186,26 @@ def lesson_detail(request, pk):
         l.is_active = bool(d["is_active"])
     l.save()
     return Response(_lesson(l))
+
+
+@api_view(["GET"])
+@permission_classes([IsAdminUser])
+def showcases(request):
+    """Recent student project pages, so admins can take down anything inappropriate."""
+    from trivia.views import display_name
+    rows = CodingShowcase.objects.select_related("user", "lesson").order_by("-updated_at")[:200]
+    return Response([{"id": s.id, "slug": s.slug, "by": display_name(s.user), "lesson": s.lesson.title, "lang": s.lang,
+                      "is_public": s.is_public, "updated": s.updated_at.isoformat()} for s in rows])
+
+
+@api_view(["PATCH"])
+@permission_classes([IsAdminUser])
+def showcase_detail(request, pk):
+    s = get_object_or_404(CodingShowcase, pk=pk)
+    if "is_public" in (request.data or {}):
+        s.is_public = bool(request.data["is_public"])
+        s.save(update_fields=["is_public", "updated_at"])
+    return Response({"id": s.id, "is_public": s.is_public})
 
 
 @api_view(["POST"])

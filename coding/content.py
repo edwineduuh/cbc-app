@@ -336,28 +336,50 @@ BUILD = [
                   "css": "body{font-family:sans-serif}", "js": ""}},
 ]
 
+# ── Curriculum v2: quizzes, puzzles, fix-the-bug lessons, new units and capstones ──
+from .content_more import BUILD_EXTRA, BUILD_ORDER, BUILD_UNITS, PY_EXTRA, PY_TAIL  # noqa: E402
+
+
+def _weave(base, extra):
+    after = dict(extra)
+    woven = []
+    for item in base:
+        woven.append(item)
+        woven.extend(after.get(item["title"], []))
+    return woven
+
+
+PYTHON = _weave(PYTHON, PY_EXTRA) + PY_TAIL
+_BY_TITLE = {b["title"]: b for b in BUILD + BUILD_EXTRA}
+BUILD = [{**_BY_TITLE[t], "unit": BUILD_UNITS.get(t, _BY_TITLE[t]["unit"])} for t in BUILD_ORDER]
+
 TRACKS = [
     {"key": "quest", "title": "Code Quest", "emoji": "🤖", "color": "#F97316", "grade_min": 4, "grade_max": 6, "order": 1,
      "tagline": "Guide Bolt the robot with code blocks.",
      "description": "Drag-free code blocks: sequences, loops and smart decisions, one maze at a time."},
     {"key": "python", "title": "Python", "emoji": "🐍", "color": "#2563EB", "grade_min": 7, "grade_max": 9, "order": 2,
      "tagline": "Real Python, right in your browser.",
-     "description": "The language used at Google and NASA. Print, variables, decisions, loops, lists and functions."},
+     "description": "The language used at Google and NASA. Variables, decisions, loops, lists, functions, text, dictionaries and errors - with four capstone projects, ending with fixing an AI's code."},
     {"key": "build", "title": "Build It", "emoji": "🚀", "color": "#7C3AED", "grade_min": 10, "grade_max": 12, "order": 3,
      "tagline": "Ship real projects. Earn a certificate.",
-     "description": "Web pages, a calculator, a quiz app, a text game and your own portfolio site."},
+     "description": "HTML, CSS, JavaScript and Python apps. Four capstones: a shop for a real client, a homework planner, fixing an AI-built site, and your own portfolio."},
 ]
+
+
+XP = {"maze": 20, "quiz": 15, "parsons": 20, "python": 30, "web": 30, "project": 100}
+
+
+def xp_for(kind):
+    return XP.get(kind, 30)
 
 
 def lessons_for(key):
     if key == "quest":
         return [dict(kind="maze", title=m["title"], unit=m["unit"],
                      payload={k: m[k] for k in ("story", "grid", "dir", "blocks", "par", "solution")}) for m in MAZES]
-    if key == "python":
-        return [dict(kind="python", title=p["title"], unit=p["unit"], payload={k: v for k, v in p.items() if k not in ("title", "unit")})
-                for p in PYTHON]
-    return [dict(kind=b["kind"], title=b["title"], unit=b["unit"],
-                 payload={k: v for k, v in b.items() if k not in ("title", "unit", "kind")}) for b in BUILD]
+    items = PYTHON if key == "python" else BUILD
+    return [dict(kind=p.get("kind", "python"), title=p["title"], unit=p["unit"],
+                 payload={k: v for k, v in p.items() if k not in ("title", "unit", "kind")}) for p in items]
 
 
 def seed(Track, Lesson):
@@ -367,4 +389,24 @@ def seed(Track, Lesson):
     for t in TRACKS:
         track = Track.objects.create(**t)
         for i, l in enumerate(lessons_for(t["key"]), start=1):
-            Lesson.objects.create(track=track, order=i, xp=20 if l["kind"] == "maze" else 30, **l)
+            Lesson.objects.create(track=track, order=i, xp=xp_for(l["kind"]), **l)
+
+
+def sync(Track, Lesson):
+    """Bring an existing database up to this curriculum. Lessons are matched by
+    title, so ids - and everyone's progress - are kept; new ones are added in
+    place; lessons an admin added that aren't in the curriculum move to the end."""
+    for t in TRACKS:
+        track, _ = Track.objects.get_or_create(key=t["key"], defaults=t)
+        Track.objects.filter(pk=track.pk).update(description=t["description"])
+        wanted = lessons_for(t["key"])
+        existing = {l.title: l for l in Lesson.objects.filter(track=track)}
+        for i, l in enumerate(wanted, start=1):
+            row = existing.pop(l["title"], None)
+            if row:
+                row.kind, row.unit, row.payload, row.order, row.xp = l["kind"], l["unit"], l["payload"], i, xp_for(l["kind"])
+                row.save(update_fields=["kind", "unit", "payload", "order", "xp"])
+            else:
+                Lesson.objects.create(track=track, order=i, xp=xp_for(l["kind"]), is_active=True, **l)
+        for j, row in enumerate(sorted(existing.values(), key=lambda x: x.order), start=len(wanted) + 1):
+            Lesson.objects.filter(pk=row.pk).update(order=j)

@@ -14,7 +14,10 @@ const Spin = () => <div className="flex justify-center py-24"><Loader2 className
 const MazePlayer = dynamic(() => import("@/components/code/MazePlayer"), { ssr: false, loading: Spin });
 const PythonPlayer = dynamic(() => import("@/components/code/PythonPlayer"), { ssr: false, loading: Spin });
 const WebPlayer = dynamic(() => import("@/components/code/WebPlayer"), { ssr: false, loading: Spin });
-const KIND = { maze: "Code Quest maze", python: "Python", web: "Web project" };
+const QuizPlayer = dynamic(() => import("@/components/code/QuizPlayer"), { ssr: false, loading: Spin });
+const ParsonsPlayer = dynamic(() => import("@/components/code/ParsonsPlayer"), { ssr: false, loading: Spin });
+const ProjectPlayer = dynamic(() => import("@/components/code/ProjectPlayer"), { ssr: false, loading: Spin });
+const KIND = { maze: "Code Quest maze", python: "Python", web: "Web page", quiz: "Checkpoint quiz", parsons: "Code puzzle", project: "Capstone project" };
 
 function Lesson({ id }) {
   const router = useRouter();
@@ -48,8 +51,8 @@ function Lesson({ id }) {
       return res;
     } catch (e) { setToast(e.message); return null; }
   };
-  const hint = async (code, error) => {
-    const r = await codeApi(`lessons/${id}/hint/`, { method: "POST", body: { code, error } });
+  const hint = async (code, error, step) => {
+    const r = await codeApi(`lessons/${id}/hint/`, { method: "POST", body: { code, error, step } });
     setHints((h) => h + 1);
     return r.hint;
   };
@@ -78,12 +81,15 @@ function Lesson({ id }) {
 
       <main className="max-w-7xl mx-auto px-4 pt-5">
         <div className="mb-4">
-          <p className="text-xs font-semibold" style={{ color: T.muted }}>{data.unit ? `${data.unit} · ` : ""}{KIND[data.kind]} · {data.xp} XP + up to 15 for stars</p>
+          <p className="text-xs font-semibold" style={{ color: T.muted }}>{data.unit ? `${data.unit} · ` : ""}{KIND[data.kind] || data.kind} · {data.xp} XP + up to 15 for stars</p>
           <h1 className="text-2xl sm:text-3xl font-bold">{data.title}</h1>
         </div>
         {data.kind === "maze" && <MazePlayer {...props} />}
         {data.kind === "python" && <PythonPlayer {...props} />}
         {data.kind === "web" && <WebPlayer {...props} />}
+        {data.kind === "quiz" && <QuizPlayer questions={data.payload.questions} intro={data.payload.intro} color={color} onSubmit={(answers) => submit({ answers })} label="QUESTION" />}
+        {data.kind === "parsons" && <ParsonsPlayer {...props} />}
+        {data.kind === "project" && <ProjectPlayer {...props} />}
       </main>
 
       <AnimatePresence>

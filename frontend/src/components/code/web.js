@@ -17,7 +17,9 @@ const CHECKER = `
         let ok = false;
         if (c.type === "exists") ok = !!el;
         else if (c.type === "text") ok = !!el && (c.contains ? vis(el).includes(c.contains) : !!vis(el));
-        else if (c.type === "count") ok = document.querySelectorAll(c.selector).length >= (c.min || 1);
+        else if (c.type === "count") { const n = document.querySelectorAll(c.selector).length; ok = n >= (c.min ?? (c.max != null ? 0 : 1)) && (c.max == null || n <= c.max); }
+        else if (c.type === "value") ok = !!el && el.value === (c.equals ?? "");
+        else if (c.type === "class") ok = !!el && el.classList.contains(c.name);
         else if (c.type === "attr") ok = !!el && !!el.getAttribute(c.attr);
         else if (c.type === "style") ok = !!el && getComputedStyle(el)[c.prop.replace(/-([a-z])/g, (_, l) => l.toUpperCase())] !== c.not;
         res.push({ ok, msg: c.msg });

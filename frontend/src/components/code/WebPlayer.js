@@ -50,7 +50,7 @@ export default function WebPlayer({ lesson, color, onSubmit, onHint, saved, hint
       <div className="space-y-3">
         <div className="rounded-3xl p-5" style={cardStyle}><div className="text-[15px]" style={{ color: T.text }}><Rich text={p.intro} /></div></div>
         <div className="rounded-3xl p-5" style={{ ...cardStyle, borderColor: color }}>
-          <p className="text-xs font-bold tracking-widest mb-2" style={{ color }}>YOUR MISSION</p>
+          <p className="text-xs font-bold tracking-widest mb-2" style={{ color }}>{p.label || "YOUR MISSION"}</p>
           <p className="font-semibold" style={{ color: T.text }}>{p.task}</p>
         </div>
         {results && (

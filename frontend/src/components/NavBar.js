@@ -115,7 +115,7 @@ function isChromeless(pathname) {
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/quizzes/") ||
     pathname.startsWith("/student/quiz/") ||
-    pathname === "/code/lesson" || pathname === "/code/certificate"
+    pathname === "/code/lesson" || pathname === "/code/certificate" || pathname === "/code/p"
   );
 }
 

@@ -17,6 +17,12 @@ async function call(url, { method = "GET", body } = {}) {
 
 export const codeApi = (path, opts) => call(`${API}/coding/${path}`, opts);
 export const codeAdminApi = (path, opts) => call(`${API}/admin/coding/${path}`, opts);
+export const publicShowcase = async (slug) => {
+  const r = await fetch(`${API}/coding/showcase/${encodeURIComponent(slug)}/`);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "That project page doesn't exist.");
+  return d;
+};
 export const publicCertificate = async (code) => {
   const r = await fetch(`${API}/coding/certificates/${encodeURIComponent(code)}/`);
   const d = await r.json().catch(() => ({}));

@@ -13,7 +13,7 @@ const SPACE = {
   backgroundImage: "linear-gradient(rgba(88,166,255,0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(88,166,255,0.05) 1px, transparent 1px), radial-gradient(90% 60% at 50% -10%, rgba(88,120,255,0.22) 0%, transparent 70%)",
   backgroundSize: "40px 40px, 40px 40px, 100% 100%",
 };
-const KIND = { maze: "Maze", python: "Python", web: "Web" };
+const KIND = { maze: "Maze", python: "Python", web: "Web", quiz: "Quiz", parsons: "Puzzle", project: "Capstone" };
 
 function Stat({ icon, value, label, color }) {
   return (
@@ -50,6 +50,7 @@ function TrackCard({ t, active, recommended, onPick, i }) {
 }
 
 function Node({ row, color, isNext, x }) {
+  if (row.kind === "project") return <CapstoneNode row={row} color={color} isNext={isNext} x={x} />;
   const state = row.passed ? "done" : row.locked ? "locked" : isNext ? "next" : "open";
   const bg = state === "done" ? color : state === "next" ? "#fff" : "#16213B";
   const inner = (
@@ -77,6 +78,27 @@ function Node({ row, color, isNext, x }) {
     </div>
   );
   return <Link href={`/code/lesson?id=${row.id}`} className="block" aria-label={`${row.title}${state === "locked" ? " (Premium)" : ""}`}>{inner}</Link>;
+}
+
+function CapstoneNode({ row, color, isNext, x }) {
+  const title = row.title.replace("Capstone: ", "");
+  return (
+    <Link href={`/code/lesson?id=${row.id}`} className="block" aria-label={`Capstone: ${title}${row.locked ? " (Premium)" : ""}`} style={{ transform: `translateX(${x / 2}px)` }}>
+      <motion.div whileHover={{ y: -3 }} whileTap={{ scale: 0.97 }} className="relative w-[260px] rounded-3xl p-4 text-center overflow-hidden"
+        style={{ background: row.passed ? `linear-gradient(150deg, ${color}, #F5C044)` : "linear-gradient(150deg, #1C2440, #121A30)",
+          border: `2px solid ${row.passed ? "#F5C044" : isNext ? color : "#2A3658"}`, boxShadow: isNext ? `0 0 0 4px ${color}33, 0 10px 30px -10px ${color}` : "0 6px 0 #0B1222" }}>
+        {isNext && <motion.span className="absolute inset-0 rounded-3xl" style={{ border: `2px solid ${color}` }} animate={{ opacity: [0.9, 0.2, 0.9] }} transition={{ repeat: Infinity, duration: 1.8 }} />}
+        <div className="mx-auto w-14 h-14 rounded-2xl flex items-center justify-center mb-2" style={{ background: row.passed ? "rgba(0,0,0,0.2)" : "#F5C04422" }}>
+          {row.locked ? <Lock className="w-6 h-6" color={T.muted} /> : <Trophy className="w-7 h-7" color={row.passed ? "#fff" : T.gold} />}
+        </div>
+        <p className="text-[10px] font-bold tracking-[0.25em]" style={{ color: row.passed ? "#1A1300" : T.gold }}>CAPSTONE PROJECT</p>
+        <p className="font-bold mt-0.5" style={{ color: row.passed ? "#1A1300" : T.text }}>{title}</p>
+        {row.passed ? <div className="flex justify-center mt-1"><Stars n={row.stars} size={14} /></div>
+          : <p className="text-[11px] mt-1" style={{ color: T.muted }}>Multi-step build · {row.xp} XP · teacher review + project page</p>}
+        {isNext && !row.locked && <span className="inline-block mt-2 rounded-xl px-3 py-1 text-xs font-bold text-white" style={{ background: color }}>START PROJECT</span>}
+      </motion.div>
+    </Link>
+  );
 }
 
 function Path({ track }) {

@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Lightbulb, Loader2, Play, RotateCcw, Sparkles, XCircle } from "lucide-react";
+import { Bug, CheckCircle2, Lightbulb, Loader2, Play, RotateCcw, Sparkles, XCircle } from "lucide-react";
 import { checkPython, pythonStatus, runPython, startPython } from "./python";
 import { T, cardStyle } from "./ui";
 
@@ -117,7 +117,9 @@ export default function PythonPlayer({ lesson, color, onSubmit, onHint, saved, h
           )}
         </div>
         <div className="rounded-3xl p-5" style={{ ...cardStyle, borderColor: color }}>
-          <p className="text-xs font-bold tracking-widest mb-2" style={{ color }}>YOUR MISSION</p>
+          <p className="text-xs font-bold tracking-widest mb-2 flex items-center gap-1.5" style={{ color }}>
+            {p.debug && <Bug className="w-3.5 h-3.5" />}{p.label || (p.debug ? "FIX THE BUG" : "YOUR MISSION")}
+          </p>
           <div className="font-semibold whitespace-pre-line" style={{ color: T.text }}>{p.task}</div>
         </div>
         <Coach hints={hints} onAsk={() => onHint(code, lastError)} />

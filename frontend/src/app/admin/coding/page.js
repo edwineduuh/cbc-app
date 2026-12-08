@@ -7,7 +7,7 @@ import { ArrowDown, ArrowUp, Eye, Loader2, Pencil, Plus, Save, Trash2 } from "lu
 import { codeAdminApi } from "@/components/code/api";
 import { C, ErrorLine, Field, Modal, input } from "../play/ui";
 
-const KINDS = { maze: "Maze (blocks)", python: "Python", web: "Web page" };
+const KINDS = { maze: "Maze (blocks)", python: "Python", web: "Web page", quiz: "Quiz / predict", parsons: "Put in order", project: "Capstone project" };
 const TEMPLATES = {
   maze: {
     story: "Help Bolt reach the flag.", dir: "E", blocks: ["move", "left", "right"],
@@ -26,11 +26,36 @@ const TEMPLATES = {
     checks: [{ type: "text", selector: "h1", contains: "Welcome", msg: "Add an <h1> that says Welcome." }],
     hints: ["<h1>Welcome</h1>"],
   },
+  quiz: {
+    intro: "Read each piece of code carefully before you pick.",
+    questions: [
+      { q: "What does this print?", code: "print(2 * 3)", options: ["5", "6", "23", "Error"], answer: 1, explain: "* means multiply." },
+      { q: "Which one stores text?", options: ["x = 5", "x = \"5\"", "x = 5.0", "x = True"], answer: 1, explain: "Quotes make it text." },
+      { q: "What does input() give you?", options: ["A number", "Text", "A list", "Nothing"], answer: 1, explain: "Always text - use int() for numbers." },
+    ],
+  },
+  parsons: {
+    intro: "Tap the pieces to build the program in the right order.", task: "Read a name and greet it.",
+    lines: ["name = input()", "greeting = \"Hello, \" + name", "print(greeting)"],
+    distractors: ["print(name + greeting)"], also: [], hints: ["You need the name before you can build the greeting."],
+  },
+  project: {
+    lang: "python", brief: "Describe the real-world project in 1-2 sentences.", starter: "# My project\n",
+    stretch: "One challenge for students who finish.", ai: false,
+    steps: [
+      { type: "code", title: "First feature", task: "Read a name and print Hello, NAME!", tests: [{ type: "output", input: "Amina", expect: "Hello, Amina!" }],
+        hints: ["name = input()"], solution: "name = input()\nprint(f\"Hello, {name}!\")" },
+      { type: "quiz", title: "Explain it", task: "Answer about your code.", questions: [{ q: "What does input() return?", options: ["Text", "A number"], answer: 0 }] },
+    ],
+  },
 };
 const HELP = {
   maze: "grid rows: # wall, . path, S start, G goal, * gem. dir: N/E/S/W. blocks: move, left, right, repeat, while, if. solution must solve it (we check); par = blocks for 3 stars (defaults to the solution's size).",
   python: "tests: {type: \"output\"|\"contains\", input: \"lines\\nfor input()\", expect: \"...\"}. solution is never shown to students.",
-  web: "checks run in order: exists / text (contains) / count (min) / attr / style (prop, not) / fill (value) / click. Each needs a msg the student sees.",
+  web: "checks run in order: exists / text (contains) / count (min, max) / attr / style (prop, not) / value (equals) / class (name) / fill (value) / click. Each needs a msg the student sees.",
+  quiz: "questions: {q, code (optional), options, answer = index of the right option (0 = first), explain}. Students need 75% to pass; answers are never sent to their browser.",
+  parsons: "lines in the correct order (indent with spaces - it counts). distractors are decoy lines. also = other orders that are just as correct. Checked on the server.",
+  project: "lang python or web. starter = code they begin with (web: {html, css, js}). steps: code steps need task + tests (python) or checks (web); quiz steps need questions. Code carries from step to step. ai: true shows the Build with AI badge. Finishing gives XP, an AI teacher review and a shareable project page.",
 };
 
 function Stat({ label, value, tone }) {
@@ -87,7 +112,7 @@ function LessonEditor({ lesson, trackId, onClose, onSaved }) {
   const [json, setJson] = useState(JSON.stringify(lesson.payload || TEMPLATES[lesson.kind || "python"], null, 2));
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const pickKind = (k) => { setF({ ...f, kind: k, xp: k === "maze" ? 20 : 30 }); if (isNew) setJson(JSON.stringify(TEMPLATES[k], null, 2)); };
+  const pickKind = (k) => { setF({ ...f, kind: k, xp: { maze: 20, quiz: 15, parsons: 20, project: 100 }[k] || 30 }); if (isNew) setJson(JSON.stringify(TEMPLATES[k], null, 2)); };
   const save = async () => {
     let payload;
     try { payload = JSON.parse(json); } catch (e) { setErr(`The lesson content isn't valid JSON: ${e.message}`); return; }
@@ -206,6 +231,36 @@ function Lessons({ track }) {
   );
 }
 
+function Showcases() {
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { codeAdminApi("showcases/").then(setRows).catch((e) => setErr(e.message)); }, []);
+  const toggle = async (r) => {
+    try { const d = await codeAdminApi(`showcases/${r.id}/`, { method: "PATCH", body: { is_public: !r.is_public } }); setRows(rows.map((x) => (x.id === r.id ? { ...x, ...d } : x))); } catch (e) { setErr(e.message); }
+  };
+  return (
+    <div className="rounded-2xl p-4" style={C.card}>
+      <p className="font-semibold">Student project pages</p>
+      <p className="text-xs mb-3" style={C.muted}>Finished capstones get an unlisted page students can share. Take down anything inappropriate - it disappears straight away.</p>
+      <ErrorLine text={err} />
+      {!rows ? <Loader2 className="w-5 h-5 animate-spin" /> : rows.length === 0 ? <p className="text-sm" style={C.muted}>No finished capstones yet.</p> : (
+        <div className="space-y-1 max-h-96 overflow-y-auto">
+          {rows.map((r) => (
+            <div key={r.id} className="flex items-center gap-3 text-sm rounded-xl px-3 py-2" style={{ ...C.field, opacity: r.is_public ? 1 : 0.55 }}>
+              <span className="flex-1 min-w-0 truncate"><b>{r.by}</b> · {r.lesson}</span>
+              <span className="text-xs" style={C.muted}>{new Date(r.updated).toLocaleDateString()}</span>
+              <Link href={`/code/p?s=${r.slug}`} target="_blank" className="p-1.5 rounded-lg" style={C.card} aria-label="Open project page"><Eye className="w-3.5 h-3.5" /></Link>
+              <button onClick={() => toggle(r)} className="rounded-lg px-2.5 py-1 text-xs font-semibold" style={{ background: r.is_public ? "#3A1F24" : "#173A33", color: r.is_public ? "#F7A1A7" : "#3CCB8B" }}>
+                {r.is_public ? "Take down" : "Restore"}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AdminCoding() {
   const [tracks, setTracks] = useState(null);
   const [err, setErr] = useState("");
@@ -252,6 +307,7 @@ export default function AdminCoding() {
             </div>
             <Lessons key={t.id} track={t} />
             <TrackForm key={`f${t.id}`} t={t} onSaved={(d) => setTracks(tracks.map((x) => (x.id === d.id ? { ...x, ...d } : x)))} />
+            <Showcases />
           </div>
         )}
       </div>
