@@ -219,11 +219,11 @@ def _knowledge(s, query="") -> str:
     plans teach what Kenyan classrooms teach and prepare for how it is examined."""
     from questions.knowledge import context_for
     ref, _ = context_for(subject=s.topic.subject, grade=s.topic.grade, substrand=s, topic=s.topic,
-                         query=query, notes=4, questions=2, bank=0, max_chars=2800)
+                         query=query, notes=6, questions=3, bank=0, plans=4, whole=True, max_chars=14000)
     if not ref:
         return ""
     return (f"\n{ref}\nPlan from this material together with the KICD design: use the notes' content "
-            "and terms, and make sure learners are ready for how the past questions examine it.\n")
+            "and terms, plan the way the example lesson plans do, and make sure learners are ready for how the past questions examine it.\n")
 
 
 def _breakdown_prompt(s, n, notes=""):

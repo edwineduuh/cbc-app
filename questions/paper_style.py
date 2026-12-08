@@ -1148,6 +1148,18 @@ def _notes_title(text, grade, area) -> str:
     return (head[0] if head else f"Grade {grade or '?'} {area} notes")[:255]
 
 
+_PLAN_MARKS = re.compile(
+    r"lesson\s+plan|scheme\s+of\s+work|key\s+inquiry\s+question|learning\s+experiences?|"
+    r"lesson\s+development|specific\s+learning\s+outcomes?|learning\s+resources|"
+    r"reflection\s+on\s+the\s+lesson|self[- ]evaluation|introduction\s*\(\s*\d+\s*min", re.I)
+
+
+def looks_like_plans(text) -> bool:
+    """A lesson plan or scheme of work: its tell-tale headings, repeatedly."""
+    t = text or ""
+    return len(_PLAN_MARKS.findall(t)) >= 4 and bool(re.search(r"lesson\s+plan|scheme\s+of\s+work", t, re.I))
+
+
 def learn_file(path, *, grade, subject, area="", source_kind=None, scheme_text="", ocr=True,
                doc_kind="paper") -> dict:
     """Read and analyse one file. No DB writes. Returns
@@ -1163,6 +1175,15 @@ def learn_file(path, *, grade, subject, area="", source_kind=None, scheme_text="
         why = NEEDS_TEXT_REASON if unread else "No readable text in this file."
         return {"status": "needs_text", "error": why, "meta": meta,
                 "source_kind": source_kind or (detect_source_kind(text) if text.strip() else "own")}
+    if doc_kind == "plans" or (doc_kind == "auto" and looks_like_plans(text)):
+        # Lesson plans and schemes of work teach the facilitator tools how
+        # Kenyan teachers plan (knowledge.py, kind "plan").
+        meta.update(publisher=detect_publisher("\n".join(ex["pages_text"])), partly_scanned=unread > 0)
+        title = _notes_title(text, grade, subject.name if subject else area)
+        return {"status": "learned", "error": "", "meta": meta, "publisher": meta["publisher"],
+                "title": title, "doc_kind": "plans", "source_kind": source_kind or "own",
+                "profile": {"title": title, "document_kind": "plans", "_meta": meta},
+                "sample_items": [], "candidates": [], "scheme_found": False, "text": text}
     if doc_kind == "notes" or (doc_kind == "auto" and _looks_like_notes(text)):
         # Notes teach the knowledge bank (knowledge.py); there is no paper
         # layout to learn and no questions to review.
@@ -1208,7 +1229,7 @@ def save_learned(ex, res) -> None:
     ex.error = (res.get("error") or "")[:500]
     if not ex.kind_override and res.get("source_kind"):
         ex.source_kind = res["source_kind"]
-    if res.get("doc_kind") in (PaperExemplar.PAPER, PaperExemplar.NOTES):
+    if res.get("doc_kind") in (PaperExemplar.PAPER, PaperExemplar.NOTES, PaperExemplar.PLANS):
         ex.doc_kind = res["doc_kind"]
     if res["status"] != PaperExemplar.LEARNED:
         ex.profile = {"_meta": res.get("meta") or {}}
@@ -1233,7 +1254,7 @@ def save_learned(ex, res) -> None:
     ex.profile.setdefault("_meta", {})["knowledge"] = counts
     ex.save(update_fields=["profile"])
     ex.candidates.filter(status=PaperCandidate.PENDING).delete()
-    if ex.doc_kind == PaperExemplar.NOTES:
+    if ex.doc_kind in (PaperExemplar.NOTES, PaperExemplar.PLANS):
         return
     if ex.source_kind == PaperExemplar.OWN and not res.get("skip_candidates"):
         done = set(ex.candidates.values_list("number", flat=True))

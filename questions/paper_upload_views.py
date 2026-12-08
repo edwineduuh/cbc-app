@@ -43,7 +43,7 @@ def _row(e: PaperExemplar) -> dict:
     return {
         "id": e.id, "title": e.title, "file_name": e.original_name or e.title,
         "doc_kind": e.doc_kind, "doc_kind_auto": e.doc_kind_auto,
-        "knowledge": {"notes": kb.get("notes", 0), "questions": kb.get("questions", 0),
+        "knowledge": {"notes": kb.get("notes", 0), "plans": kb.get("plans", 0), "questions": kb.get("questions", 0),
                       "unmatched": kb.get("unmatched", 0), "garbled": kb.get("garbled", 0)},
         "figures": getattr(e, "n_figures", None),
         "grade": e.grade, "subject": {"id": e.subject_id, "name": e.subject.name} if e.subject_id else None,
@@ -92,6 +92,7 @@ def _coverage():
             .values("grade", "subject_id", "subject__name")
             .annotate(learned=Count("id", filter=learned & Q(doc_kind=PaperExemplar.PAPER)),
                       notes=Count("id", filter=learned & Q(doc_kind=PaperExemplar.NOTES)),
+                      plans=Count("id", filter=learned & Q(doc_kind=PaperExemplar.PLANS)),
                       knec=Count("id", filter=learned & Q(source_kind="knec")),
                       total=Count("id"))
             .order_by("grade", "subject__name"))
@@ -109,7 +110,7 @@ def _coverage():
         c = chunks.get((r["grade"], r["subject_id"])) or {}
         out.append({"grade": r["grade"], "subject_id": r["subject_id"],
                     "subject": r["subject__name"] or "Unmapped", "learned": r["learned"],
-                    "notes": r["notes"], "knec": r["knec"], "total": r["total"],
+                    "notes": r["notes"], "plans": r["plans"], "knec": r["knec"], "total": r["total"],
                     "passages": c.get("passages", 0), "questions": c.get("questions", 0),
                     "with_scheme": c.get("schemes", 0), "filed": c.get("filed", 0)})
     return out
@@ -159,8 +160,8 @@ def _upload(request):
     if kind not in ("auto", "knec", "own"):
         return Response({"error": "source_kind must be auto, knec or own."}, status=400)
     doc_kind = (request.data.get("doc_kind") or "auto").lower()
-    if doc_kind not in ("auto", PaperExemplar.PAPER, PaperExemplar.NOTES):
-        return Response({"error": "doc_kind must be auto, paper or notes."}, status=400)
+    if doc_kind not in ("auto", PaperExemplar.PAPER, PaperExemplar.NOTES, PaperExemplar.PLANS):
+        return Response({"error": "doc_kind must be auto, paper, notes or plans."}, status=400)
 
     out = []
     for f in files:
@@ -212,8 +213,8 @@ def paper_detail(request, pk):
             return Response({"error": "Send source_kind or doc_kind."}, status=400)
         if kind and kind not in ("auto", "knec", "own"):
             return Response({"error": "source_kind must be auto, knec or own."}, status=400)
-        if doc_kind and doc_kind not in ("auto", PaperExemplar.PAPER, PaperExemplar.NOTES):
-            return Response({"error": "doc_kind must be auto, paper or notes."}, status=400)
+        if doc_kind and doc_kind not in ("auto", PaperExemplar.PAPER, PaperExemplar.NOTES, PaperExemplar.PLANS):
+            return Response({"error": "doc_kind must be auto, paper, notes or plans."}, status=400)
         if kind:
             ex.kind_override = kind != "auto"
             if kind != "auto":

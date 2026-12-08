@@ -478,3 +478,30 @@ class HintHasNoGreeting(SimpleTestCase):
         self.assertEqual(_clean("Hello learner! Think about speed."), "Think about speed.")
         self.assertEqual(_clean("Mwanafunzi, soma swali tena."), "Soma swali tena.")
         self.assertEqual(_clean("Think about what a student needs."), "Think about what a student needs.")
+
+
+class LessonPlanUploads(TestCase):
+    def test_lesson_plans_are_detected_and_reach_the_teacher_tools_only(self):
+        from questions import paper_style
+        plan = ("LESSON PLAN\nSchool: X  Grade 7  Learning area: Agriculture\nStrand: Conserving our environment\n"
+                "Specific learning outcomes: By the end of the lesson the learner should be able to identify soil erosion.\n"
+                "Key inquiry question: How can we stop soil erosion?\nLearning resources: charts, jembe\n"
+                "Introduction (5 min): learners recall\nLesson development: step 1 group work\n"
+                "Reflection on the lesson: most learners managed.\n")
+        self.assertTrue(paper_style.looks_like_plans(plan * 2))
+        self.assertFalse(paper_style.looks_like_plans("Soil erosion is the removal of top soil by water and wind. " * 20))
+        subj = Subject.objects.create(name="PlanSubj", slug="plansubj")
+        topic = Topic.objects.create(subject=subj, grade=7, name="Conserving our environment", slug="coe")
+        sub = Substrand.objects.create(topic=topic, name="Soil erosion", learning_outcomes=["identify soil erosion"])
+        ex = PaperExemplar.objects.create(file_hash="lp1", grade=7, subject=subj, doc_kind="plans", status="learned",
+                                          file=SimpleUploadedFile("p.txt", b"x"))
+        counts = knowledge.index_exemplar(ex, plan * 3)
+        self.assertGreater(counts["plans"], 0)
+        KnowledgeChunk.objects.update(substrand=sub)
+        teacher, _ = knowledge.context_for(subject=subj, grade=7, substrand=sub, topic=topic, plans=4, notes=0,
+                                           questions=0, bank=0, whole=True)
+        self.assertIn("HOW KENYAN TEACHERS PLAN IT", teacher)
+        learner, _ = knowledge.context_for(subject=subj, grade=7, substrand=sub, topic=topic, whole=True)
+        self.assertNotIn("TEACHERS PLAN", learner)          # lesson plans never feed learner features
+        from questions import studio
+        self.assertIn("HOW KENYAN TEACHERS PLAN IT", studio._knowledge(sub))

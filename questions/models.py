@@ -1597,8 +1597,8 @@ class PaperExemplar(models.Model):
     # What the upload is. Papers teach the generator how papers are SET and
     # feed the knowledge bank with questions and marking points; notes feed it
     # with teaching content only (questions/knowledge.py).
-    PAPER, NOTES = "paper", "notes"
-    DOC_KIND_CHOICES = [(PAPER, "Paper"), (NOTES, "Notes")]
+    PAPER, NOTES, PLANS = "paper", "notes", "plans"
+    DOC_KIND_CHOICES = [(PAPER, "Paper"), (NOTES, "Notes"), (PLANS, "Lesson plans")]
     doc_kind = models.CharField(max_length=8, choices=DOC_KIND_CHOICES, default=PAPER, db_index=True)
     doc_kind_auto = models.BooleanField(default=True, help_text="Detect paper / notes from the text")
 
@@ -1672,8 +1672,8 @@ class KnowledgeChunk(models.Model):
     points. Every AI feature reads these through knowledge.context_for(),
     next to the KICD design and the question bank. Students never see a chunk
     itself - only what the AI teaches from it."""
-    NOTE, QUESTION = "note", "question"
-    KIND_CHOICES = [(NOTE, "Notes"), (QUESTION, "Past-paper question")]
+    NOTE, QUESTION, PLAN = "note", "question", "plan"
+    KIND_CHOICES = [(NOTE, "Notes"), (QUESTION, "Past-paper question"), (PLAN, "Lesson plan / scheme")]
     OFFICIAL, DRAFT, CHECKED, NONE = "official", "draft", "checked", "none"
     SCHEME_CHOICES = [(OFFICIAL, "Official (came with the paper)"), (DRAFT, "Draft (AI-written)"),
                       (CHECKED, "Teacher-checked"), (NONE, "No marking scheme")]

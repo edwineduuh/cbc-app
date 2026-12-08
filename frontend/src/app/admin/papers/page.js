@@ -158,8 +158,8 @@ export default function AdminPapersPage() {
             </select>
           </Field>
           <Field label="Type" hint="Auto tells notes from papers by their questions and marks.">
-            <div className="grid grid-cols-3 gap-1.5">
-              {[["auto", "Auto"], ["paper", "Paper"], ["notes", "Notes"]].map(([v, l]) => (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {[["auto", "Auto"], ["paper", "Paper"], ["notes", "Notes"], ["plans", "Lesson plans"]].map(([v, l]) => (
                 <button key={v} type="button" onClick={() => setForm((f) => ({ ...f, doc_kind: v }))}
                   className="rounded-xl py-2.5 text-sm font-semibold" style={chip(form.doc_kind === v)}>{l}</button>
               ))}
@@ -227,8 +227,8 @@ function PaperList({ rows, loading, act }) {
             <div className="flex items-center gap-2 flex-wrap">
               <span className="font-semibold truncate max-w-full">{r.file_name}</span>
               <Pill style={STATUS_STYLE[r.status]}>{r.status_label}</Pill>
-              <Pill style={r.doc_kind === "notes" ? { color: "#C4B5FD", background: "rgba(167,139,250,0.14)" } : { color: "#A9B9CC", background: "rgba(169,185,204,0.12)" }}>
-                {r.doc_kind === "notes" ? "Notes" : "Paper"}{r.doc_kind_auto ? "" : " (set)"}
+              <Pill style={r.doc_kind === "notes" ? { color: "#C4B5FD", background: "rgba(167,139,250,0.14)" } : r.doc_kind === "plans" ? { color: "#86EFAC", background: "rgba(134,239,172,0.12)" } : { color: "#A9B9CC", background: "rgba(169,185,204,0.12)" }}>
+                {r.doc_kind === "notes" ? "Notes" : r.doc_kind === "plans" ? "Lesson plans" : "Paper"}{r.doc_kind_auto ? "" : " (set)"}
               </Pill>
               <Pill style={r.source_kind === "knec" ? { color: "#9DB8FF", background: "rgba(120,150,255,0.12)" } : { color: "#A9B9CC", background: "rgba(169,185,204,0.12)" }}>
                 {r.source_kind === "knec" ? "KNEC" : "Own"}{r.kind_override ? " (set)" : ""}
@@ -247,7 +247,7 @@ function PaperList({ rows, loading, act }) {
                 {r.figures ? ` · ${r.figures} diagrams pulled out` : ""}
               </p>
             )}
-            {r.status === "learned" && r.doc_kind !== "notes" && (
+            {r.status === "learned" && r.doc_kind !== "notes" && r.doc_kind !== "plans" && (
               <p className="text-xs mt-1" style={{ color: "#7F93AB" }}>
                 {r.knowledge?.questions ? `${r.knowledge.questions} questions in the knowledge bank · ` : ""}
                 {r.figures ? `${r.figures} diagrams pulled out · ` : ""}
@@ -268,12 +268,13 @@ function PaperList({ rows, loading, act }) {
             {r.status !== "queued" && r.status !== "reading" && (
               <select aria-label="Type" value={r.doc_kind_auto ? "auto" : r.doc_kind} onChange={(e) => act(r, "kind", { doc_kind: e.target.value })}
                 className="rounded-lg px-2 py-1.5 text-xs" style={C.field}>
-                <option value="auto">Auto ({r.doc_kind === "notes" ? "notes" : "paper"})</option>
+                <option value="auto">Auto ({r.doc_kind === "notes" ? "notes" : r.doc_kind === "plans" ? "lesson plans" : "paper"})</option>
                 <option value="paper">Paper</option>
                 <option value="notes">Notes</option>
+                <option value="plans">Lesson plans</option>
               </select>
             )}
-            {r.status !== "queued" && r.status !== "reading" && r.doc_kind !== "notes" && (
+            {r.status !== "queued" && r.status !== "reading" && r.doc_kind !== "notes" && r.doc_kind !== "plans" && (
               <select aria-label="Source" value={r.kind_override ? r.source_kind : "auto"} onChange={(e) => act(r, "kind", { source_kind: e.target.value })}
                 className="rounded-lg px-2 py-1.5 text-xs" style={C.field}>
                 <option value="auto">Auto ({r.source_kind === "knec" ? "KNEC" : "own"})</option>
