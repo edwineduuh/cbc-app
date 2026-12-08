@@ -351,14 +351,19 @@ def draw_lesson_diagrams(lesson: dict) -> bool:
 #  FLASH CARD DECK GENERATION (hybrid, CBE, cached)
 # ─────────────────────────────────────────────────────────────
 
-FLASHCARD_SYSTEM = """You are an expert Kenyan CBC/CBE teacher creating clean,
-engaging revision flash cards. CBE is competency-based, so favour APPLICATION and
-understanding over rote recall. Cards must be sharp: a short front, a clean back.
+FLASHCARD_SYSTEM = """You are an experienced Kenyan CBC/CBE teacher and examiner writing a
+revision deck that a learner could pass the end-of-term exam with. CBE is competency-based:
+favour understanding and application over rote recall, but every key term and fact the
+syllabus needs must still be in the deck. Depth matters more than cleverness: a learner who
+studies only these cards must know the topic, not just recognise some words.
+A card is a short, specific front and a precise answer, plus a real explanation that teaches.
 You may use LaTeX for maths (\\( \\) inline, \\[ \\] display).
 Respond with VALID JSON ONLY."""
 
+CARDS_VERSION = 2          # older decks are rewritten when opened
 
-def generate_flashcards(topic, substrand=None, count: int = 12) -> list:
+
+def generate_flashcards(topic, substrand=None, count: int = 20) -> list:
     """Generate a clean deck of flash cards grounded in the strand's questions,
     focused on the sub-strand if given. Returns a list of card dicts."""
     focus = (
@@ -367,38 +372,55 @@ def generate_flashcards(topic, substrand=None, count: int = 12) -> list:
     )
     scope_name = substrand.name if substrand else topic.name
 
-    user = f"""Create about {count} revision flash cards.
+    user = f"""Write a full revision deck of {count} to {count + 6} flash cards.
 
 Subject: {topic.subject.name}
 Grade: {topic.grade}
 Strand: {topic.name}{focus}
 {_kicd_block(topic, substrand)}
-Cover every specific learning outcome above (when given) - nothing beyond it.
-{_source_block(topic)}{_knowledge_block(topic, substrand, notes=5, questions=4, bank=0, max_chars=4000)}
-Build the cards from ALL of it: the question bank, the class notes (their terms and definitions)
-and the past questions (what learners are actually asked). Include a few cards that practise
-exactly what past questions ask. Own words - never copy a past question.
-Make a varied, engaging deck for "{scope_name}". Use a MIX of card types:
-- "concept": a definition / what-is question
-- "application": a short real-life Kenyan scenario (CBE competency)
-- "recall": a key fact
-- "why": reasoning ("why does ...")
+{_source_block(topic)}{_knowledge_block(topic, substrand, notes=6, questions=6, bank=0, max_chars=6000)}
+COVERAGE (most important):
+- First list for yourself every specific learning outcome above and every key term, fact,
+  rule, formula, process and example in the class notes. Every one of them gets at least
+  one card; each learning outcome gets two or more, from different angles. Nothing beyond
+  the learning outcomes for this grade.
+- Use the past questions to see what learners are really asked and how deeply; several
+  cards must practise exactly those skills, in your own words (never copy a question).
+
+DEPTH:
+- Fronts ask one specific thing. Never vague fronts like "What is important about X?".
+- "back": the exact answer a marker would accept, complete (every point a full-mark answer
+  needs: all the parts, all the steps, the units). Usually one to three lines.
+- "why": a real explanation that teaches, two to four sentences: the reason behind the
+  answer, how to work it out, an example, or how to remember it. Never filler.
+- Grade-appropriate words, but correct and specific. No duplicate cards.
+
+CARD TYPES - use a good mix, each where it fits the content:
+- "concept": a term to define, or what something is
+- "recall": a key fact, name, part, rule or formula
+- "why": reasoning (why does / what would happen if)
+- "steps": a process or a method; the back lists the steps in order (for maths: a short
+  worked example with the numbers)
+- "compare": the difference between two things that learners confuse
+- "mistake": a common wrong idea; the front states it, the back corrects it
+- "application": a short real-life scenario that needs the idea (CBE competency)
+- "exam": an exam-style question like the past questions, the back is the marking-scheme answer
 
 Return ONLY:
 {{
   "cards": [
     {{
-      "type": "concept|application|recall|why",
-      "front": "Short prompt (the question/term)",
-      "back": "Clean, correct answer",
-      "why": "One short line on why it matters (optional, can be empty)"
+      "type": "concept|recall|why|steps|compare|mistake|application|exam",
+      "front": "One specific question or prompt",
+      "back": "The complete, correct answer",
+      "why": "Two to four sentences that teach it"
     }}
   ]
 }}
 
-Keep fronts short. Ground answers in the real content above. Grade-appropriate."""
+Ground every answer in the real content above."""
 
-    raw = _write_content(FLASHCARD_SYSTEM, user, 3500, task="tutor-flashcards")
+    raw = _write_content(FLASHCARD_SYSTEM, user, 9000, task="tutor-flashcards")
     data = _parse_json(raw)
     cards = []
     for c in data.get("cards", []):
@@ -410,6 +432,7 @@ Keep fronts short. Ground answers in the real content above. Grade-appropriate."
                 "back": back,
                 "why": (c.get("why") or "").strip(),
                 "type": c.get("type", "concept"),
+                "v": CARDS_VERSION,
             })
     return cards
 
@@ -798,6 +821,10 @@ def unit_status(kind, topic, substrand=None, force=False, retry=False):
     if cached and kind == "lesson" and (cached.get("v") or 1) < LESSON_VERSION and not failed:
         start()                     # an older lesson: show it while it is rewritten
         return cached, "writing"    # (a failed rewrite keeps the old one for now)
+    if (cached and kind == "cards" and isinstance(cached, list) and not failed
+            and (cached[0] or {}).get("v", 1) < CARDS_VERSION):
+        start()                     # a shallow old deck: show it while the full one is written
+        return cached, "writing"
     if cached and kind == "lesson" and not failed and _bank_grew(cached, topic, substrand):
         start()                     # new notes/papers for it: rewrite, show the old one meanwhile
         return cached, "writing"

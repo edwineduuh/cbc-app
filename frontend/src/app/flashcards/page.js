@@ -30,6 +30,10 @@ const TYPE_LABEL = {
   application: "Apply it",
   recall: "Recall",
   why: "Why?",
+  steps: "Steps",
+  compare: "Compare",
+  mistake: "Common mistake",
+  exam: "Exam question",
   review: "Your mistake",
 };
 
@@ -45,6 +49,8 @@ function Deck({ selection, onBack }) {
   const [paywalled, setPaywalled] = useState(false);
   const [i, setI] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const iRef = useRef(0);
+  useEffect(() => { iRef.current = i; }, [i]);
   const [regenerating, setRegenerating] = useState(false);
   const mounted = useRef(true);
   // Set true on (re)mount too: React's dev double-mount runs the cleanup once,
@@ -93,6 +99,9 @@ function Deck({ selection, onBack }) {
             setFlipped(false);
             return incoming;
           }
+          // A deeper rewrite of a deck replaces the old cards not reached yet.
+          const fresh = new Set(incoming.filter((c) => (c.v || 1) >= 2).map((c) => c.substrand));
+          prev = prev.filter((c, k) => k <= iRef.current || c.type === "review" || (c.v || 1) >= 2 || !fresh.has(c.substrand));
           const seen = new Set(prev.map((c) => `${c.substrand}|${c.front}`));
           return [...prev, ...incoming.filter((c) => !seen.has(`${c.substrand}|${c.front}`))];
         });
