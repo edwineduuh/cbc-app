@@ -168,6 +168,9 @@ class Command(BaseCommand):
                             help="Report the mapping; write nothing.")
         parser.add_argument("--fuzzy", type=float, default=0.88,
                             help="Similarity at/above which a topic is auto-linked.")
+        parser.add_argument("--separate-ambiguous", action="store_true",
+                            help="The reverse decision: the uncertain matches are "
+                                 "different strands, so each gets its own new topic.")
         parser.add_argument("--accept-ambiguous", action="store_true",
                             help="Also link the 0.60..fuzzy band (review the report first).")
         parser.add_argument("--only-subject", default=None,
@@ -303,7 +306,8 @@ class Command(BaseCommand):
                     topic = best
                     stats["topics_linked"] += 1
 
-            if topic is None and not opts["accept_ambiguous"] and best_score >= 0.60:
+            if (topic is None and not opts["accept_ambiguous"] and not opts["separate_ambiguous"]
+                    and best_score >= 0.60):
                 # Reported above; skip until a human decides.
                 continue
 
