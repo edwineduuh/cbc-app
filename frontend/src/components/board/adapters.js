@@ -3,7 +3,7 @@
    The rules themselves live in chess.js and draughts.js (pure, no React). */
 import { Chess } from "chess.js";
 import { cellsOf, computerMove, hintMove, sqIndex, sqName } from "./chess";
-import { apply, computerMove as draughtsMove, hintMove as draughtsHint, initial, isKing, legalMoves, other, rulesOf, side, threatened } from "./draughts";
+import { computerMove as draughtsMove, drawReason, hintMove as draughtsHint, initial, isKing, legalMoves, other, playState, rulesOf, side, threatened } from "./draughts";
 import { DiscArt, PieceArt } from "./pieces";
 
 /* ── Adapter for the shared playing screens (components/board/play.js) ── */
@@ -43,8 +43,10 @@ export const chessAdapter = {
   name: (code) => NAMES[code[1]],
   turn: (fen) => fen.split(" ")[1],
   moves: (fen) => new Chess(fen).moves({ verbose: true }).filter((m) => !m.promotion || m.promotion === "q")
-    .map((m) => ({ from: sqIndex(m.from), to: sqIndex(m.to), cap: !!m.captured, send: m.from + m.to + (m.promotion ? "q" : "") })),
-  play: (fen, mv) => { const g = new Chess(fen); g.move({ from: sqName(mv.from), to: sqName(mv.to), promotion: "q" }); return g.fen(); },
+    .map((m) => ({ from: sqIndex(m.from), to: sqIndex(m.to), cap: !!m.captured, promo: !!m.promotion, send: m.from + m.to + (m.promotion ? "q" : "") })),
+  /** The player chose what a pawn becomes: q, r, b or n. */
+  promote: (mv, p) => ({ ...mv, promotion: p, send: mv.send.slice(0, 4) + p }),
+  play: (fen, mv) => { const g = new Chess(fen); g.move({ from: sqName(mv.from), to: sqName(mv.to), promotion: mv.promotion || "q" }); return g.fen(); },
   check: (fen) => {
     const g = new Chess(fen);
     return g.inCheck() ? cellsOf(fen).indexOf(g.turn() + "k") : null;
@@ -55,7 +57,7 @@ export const chessAdapter = {
     if (g.isStalemate()) return { result: "draw", reason: "Stalemate: no legal moves left" };
     if (g.isInsufficientMaterial()) return { result: "draw", reason: "Not enough pieces left to checkmate" };
     if (hist.filter((f) => pos4(f) === pos4(fen)).length >= 3) return { result: "draw", reason: "Same position three times" };
-    if (g.isDraw()) return { result: "draw", reason: "Fifty moves with no capture" };
+    if (g.isDraw()) return { result: "draw", reason: "Fifty moves with no capture and no pawn move" };
     return null;
   },
   ai: (fen, level) => { const m = computerMove(fen, level); return m ? { from: sqIndex(m.from), to: sqIndex(m.to) } : null; },
@@ -81,7 +83,7 @@ export const chessAdapter = {
     tips: ["Control the centre squares. Pieces there are strongest.", "Bring out your knights and bishops early.", "Castle soon to keep your king safe.",
       "Before you move, ask: what is my opponent threatening?", "Don't move the same piece twice in the opening.", "Trade pieces when you're ahead."],
     lossTip: "Before every move, check what your opponent is attacking. It saves pieces.",
-    stuck: () => "That piece has no legal moves right now. Try another one.",
+    stuck: () => "That piece can't move right now: it's blocked, pinned to your king, or it can't get you out of check. Try another piece.",
   },
 };
 
@@ -95,20 +97,20 @@ export const draughtsAdapter = {
   bg: "#1B2620",
   colors: { light: "#F1E3C6", dark: "#3E6B4E", frame: "#6B3F1F", frameShadow: "#2A170A", last: "rgba(255,194,61,0.45)", sel: "rgba(255,194,61,0.8)", hint: "#FFC23D" },
   coords: null,
-  start: (rules = "street") => ({ b: initial(), s: rulesOf(rules).first, quiet: 0, rules }),
+  start: (rules = "street") => ({ b: initial(), s: rulesOf(rules).first, quiet: 0, lone: 0, rules }),
   cells: (st) => st.b,
   sideOf: (code) => code.toLowerCase(),
   render: (code) => <DiscArt code={code} />,
   name: (code) => (isKing(code) ? "king" : "piece"),
   turn: (st) => st.s,
   moves: (st) => legalMoves(st.b, st.s, rulesOf(st.rules)).map(toMove),
-  play: (st, mv) => ({ ...st, b: apply(st.b, mv), s: other(st.s), quiet: mv.caps?.length ? 0 : st.quiet + 1 }),
+  play: playState,
   check: () => null,
   over: (hist) => {
     const st = hist[hist.length - 1];
     if (!legalMoves(st.b, st.s, rulesOf(st.rules)).length) return { result: other(st.s), reason: st.s === "w" ? "You have no moves left" : "Kibo has no moves left" };
-    if (st.quiet >= 50) return { result: "draw", reason: "Fifty moves with no capture" };
-    return null;
+    const draw = drawReason(hist);
+    return draw ? { result: "draw", reason: draw } : null;
   },
   ai: (st, level) => { const m = draughtsMove(st.b, level, rulesOf(st.rules)); return m ? toMove(m) : null; },
   hint: (st) => { const m = draughtsHint(st.b, rulesOf(st.rules)); return m ? toMove(m) : null; },
@@ -125,7 +127,7 @@ export const draughtsAdapter = {
     start: (rules) => (rulesOf(rules).first === "b" ? "Classic rules: the dark pieces move first, so I start. You're white." : "You're white and move first. Pieces move diagonally forwards, on the dark squares."),
     inCheck: "",
     afterLoss: ["Can you jump back?", "Keep your pieces close together.", "Watch out for double jumps!"],
-    tips: ["Pieces in the middle are harder to trap.", "Keep your back row full. It stops kings.", "Move in pairs so pieces protect each other.",
+    tips: ["Pieces in the middle are harder to trap.", "Keep your back row full. My pieces can't be crowned while it's guarded.", "Move in pairs so pieces protect each other.",
       "Sometimes giving one piece wins you two.", "Race for a king when the board opens up."],
     lossTip: "Keep your back row full for as long as you can. It stops the other side getting kings.",
     stuck: (moves) => (moves.some((m) => m.cap) ? "You must capture! Find the piece that can jump." : "That piece is blocked. Try another one."),

@@ -12,7 +12,12 @@
    Both: play on the dark squares; capturing is compulsory, but you may choose
    which capture (no "most pieces" rule); a capture sequence must be finished;
    jumped pieces stay on the board until the move ends, so no piece can be
-   jumped twice. You lose when you can't move.
+   jumped twice. A flying king that captures must land where it can keep
+   capturing, if such a square exists. You lose when you can't move.
+   Draws: the same position three times (same side to move); street - 15
+   moves each with only kings moving and no capture, or 3+ kings failing to
+   catch a lone king within 15 moves; classic - 40 moves each with no capture
+   and no man moved.
    Board: 64 cells, index = row * 8 + col, row 0 at the top. White starts at
    the bottom and moves up. */
 export const RULES = {
@@ -50,14 +55,19 @@ function jumps(b, from, piece, rules, captured, path, out, crowned) {
       if (!on(r, c)) continue;
       const mid = r * 8 + c;
       if (side(b[mid]) === s || captured.includes(mid)) continue;
-      let lr = r + dr, lc = c + dc;
-      while (on(lr, lc) && !b[lr * 8 + lc]) {
-        const land = lr * 8 + lc;
+      // A flying king may land on any empty square beyond the piece, but if
+      // from some of them it can keep capturing, it must land on one of those.
+      const lands = [];
+      for (let lr = r + dr, lc = c + dc; on(lr, lc) && !b[lr * 8 + lc]; lr += dr, lc += dc) lands.push(lr * 8 + lc);
+      const subs = lands.map((land) => {
         const nb = b.slice(); nb[land] = piece; nb[from] = null;
-        extended = true;
-        jumps(nb, land, piece, rules, [...captured, mid], [...path, land], out, crowned);
-        lr += dr; lc += dc;
-      }
+        const o = [];
+        jumps(nb, land, piece, rules, [...captured, mid], [...path, land], o, crowned);
+        return o;
+      });
+      const going = subs.filter((o) => o.some((m) => m.path.length > path.length + 1));
+      (going.length ? going : subs).forEach((o) => out.push(...o));
+      if (lands.length) extended = true;
     } else {
       const mr = r0 + dr, mc = c0 + dc, lr = r0 + 2 * dr, lc = c0 + 2 * dc;
       if (!on(lr, lc)) continue;
@@ -114,6 +124,41 @@ export function apply(b, m) {
 }
 
 export const other = (s) => (s === "w" ? "b" : "w");
+
+/** Plies (single moves) allowed before a draw is called. */
+export const QUIET_DRAW = { street: 30, classic: 80 };
+export const LONE_KING_DRAW = 30;
+
+/** 3+ kings for one side against a single king: the stronger side gets 15 moves to win (street rules). */
+export function loneKing(b) {
+  const pieces = (s) => b.filter((p) => side(p) === s);
+  const kings = (s) => pieces(s).filter(isKing).length;
+  return (["w", "b"]).some((s) => kings(s) >= 3 && pieces(other(s)).length === 1 && isKing(pieces(other(s))[0]));
+}
+
+/**
+ * The state after a move, with the draw counters kept up to date.
+ * st: { b, s, quiet, lone, rules }. quiet = plies with only kings moving and no capture.
+ */
+export function playState(st, mv) {
+  const piece = st.b[mv.from];
+  const b = apply(st.b, mv);
+  const quiet = mv.caps?.length || !isKing(piece) ? 0 : (st.quiet || 0) + 1;
+  const lone = st.rules !== "classic" && loneKing(b) ? (st.lone || 0) + 1 : 0;
+  return { ...st, b, s: other(st.s), quiet, lone };
+}
+
+/** Draw reason for the last state of a game, or null. hist: states, oldest first. */
+export function drawReason(hist) {
+  const st = hist[hist.length - 1];
+  const key = (x) => x.s + x.b.map((p) => p || ".").join("");
+  const now = key(st);
+  if (hist.filter((x) => key(x) === now).length >= 3) return "The same position three times";
+  if (st.quiet >= QUIET_DRAW[st.rules === "classic" ? "classic" : "street"])
+    return st.rules === "classic" ? "40 moves each with no capture and no man moved" : "15 moves each with only kings moving";
+  if (st.lone >= LONE_KING_DRAW) return "Three kings couldn't catch the lone king in 15 moves";
+  return null;
+}
 
 function evaluate(b, rules) {
   let v = 0;
@@ -202,7 +247,7 @@ export function boardFrom(pieces) {
 /* ── Lessons: Kibo explains (and sometimes demonstrates), then a ladder of
    exercises from easy to hard. Only white moves; black pieces stand still.
    goal: reach (square) | clear (capture everything) | crown (get a king). ── */
-const X = (pieces, goal, task) => ({ pieces, goal, task });
+const X = (pieces, goal, task, only) => ({ pieces, goal, task, only });   // only: "street" | "classic"
 export const DRAUGHTS_LESSONS = [
   { key: "move", title: "Moving", demoPieces: { "6,1": "w" }, demo: [[49, 42], [42, 35]],
     text: "Draughts pieces live on the dark squares. They move one step diagonally forwards. Watch.",
@@ -219,6 +264,7 @@ export const DRAUGHTS_LESSONS = [
       X({ "5,2": "w", "4,3": "b" }, { clear: true }, "Jump the black piece."),
       X({ "6,1": "w", "5,2": "b", "2,5": "b" }, { clear: true }, "Capture one, walk on, capture the other."),
       X({ "5,2": "w", "6,5": "w", "4,1": "b", "5,6": "b" }, { clear: true }, "Capture both black pieces."),
+      X({ "4,3": "w", "5,4": "b" }, { clear: true }, "Street rules: men capture backwards too. Jump the piece behind you.", "street"),
     ] },
   { key: "forced", title: "You must capture",
     text: "The big rule: if you can capture, you MUST. When a capture is possible, no other move is allowed.",
@@ -237,12 +283,14 @@ export const DRAUGHTS_LESSONS = [
       X({ "6,1": "w", "6,5": "w", "5,2": "b", "3,4": "b", "5,6": "b" }, { clear: true }, "Capture all three pieces."),
     ] },
   { key: "king", title: "Crown a king",
-    text: "Reach the far row and your piece is crowned a king. Kings move backwards too. With street rules they fly any distance.",
+    text: { street: "Reach the far row and your piece is crowned a king. Kings move backwards too, and with street rules they fly any distance along a diagonal. When a flying king captures, it must land where it can keep capturing.",
+      classic: "Reach the far row and your piece is crowned a king. Kings move one square, forwards or backwards, and capture both ways. With classic rules, a piece that is crowned by a capture stops there: its move ends." },
     wrong: "Head for the far row to get crowned.",
     steps: [
       X({ "1,2": "w" }, { crown: true }, "Move to the far row to be crowned."),
       X({ "1,2": "w", "1,4": "b" }, { clear: true }, "Get crowned, then capture with your king."),
       X({ "7,0": "W", "3,4": "b", "2,1": "b" }, { clear: true }, "Your king can move backwards. Capture both pieces."),
+      X({ "7,0": "W", "5,2": "b", "2,3": "b" }, { clear: true }, "Street rules: after a capture, a flying king must land on the square that lets it capture again. Take both in one move.", "street"),
     ] },
 ];
 
@@ -260,8 +308,8 @@ export function draughtsLesson(lesson, rulesKey = "street") {
     (lesson.demo || []).reduce((b, [from, to]) => { const m = moves(b).find((x) => x.from === from && x.to === to); if (!m) return b; demo.push(m); return play(b, m); }, demoStart);
   }
   return {
-    intro: lesson.text, demo, demoStart, demoCells: (b) => b,
-    steps: lesson.steps.map((ex) => {
+    intro: typeof lesson.text === "string" ? lesson.text : lesson.text[rulesKey === "classic" ? "classic" : "street"], demo, demoStart, demoCells: (b) => b,
+    steps: lesson.steps.filter((ex) => !ex.only || ex.only === (rulesKey === "classic" ? "classic" : "street")).map((ex) => {
       const start = boardFrom(ex.pieces);
       const kings0 = kings(start);
       const done = (b) => (ex.goal.reach != null ? side(b[ex.goal.reach]) === "w" : ex.goal.crown ? kings(b) > kings0 : !b.some((p) => side(p) === "b"));

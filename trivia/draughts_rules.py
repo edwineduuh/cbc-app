@@ -7,7 +7,11 @@ frontend/src/components/board/draughts.js:
   classic - English draughts: men capture forwards only, kings step one square,
             crowning ends the move, dark moves first.
   Both: capturing is compulsory (free choice of which), sequences must be
-  finished, jumped pieces stay until the move ends (no piece jumped twice).
+  finished, jumped pieces stay until the move ends (no piece jumped twice); a
+  flying king must land where it can keep capturing if such a square exists.
+  Draws: same position three times; street - 15 moves each with only kings
+  moving and no capture, or 3+ kings failing to catch a lone king in 15 moves;
+  classic - 40 moves each with no capture and no man moved.
 
 A board is a 64-character string, index = row * 8 + col, row 0 at the top:
 "." empty, "w"/"b" men, "W"/"B" kings. White starts at the bottom and moves up."""
@@ -62,14 +66,24 @@ def _jumps(b, frm, piece, rules, captured, path, out, crowned=False):
             mid = r * 8 + c
             if side(b[mid]) == s or mid in captured:
                 continue
+            # any empty square beyond - but if some let the king keep capturing, it must use one of those
+            lands = []
             lr, lc = r + dr, c + dc
             while _on(lr, lc) and b[lr * 8 + lc] == ".":
-                land = lr * 8 + lc
+                lands.append(lr * 8 + lc)
+                lr, lc = lr + dr, lc + dc
+            subs = []
+            for land in lands:
                 nb = list(b)
                 nb[land], nb[frm] = piece, "."
+                o = []
+                _jumps(nb, land, piece, rules, captured + [mid], path + [land], o, crowned)
+                subs.append(o)
+            going = [o for o in subs if any(len(m["path"]) > len(path) + 1 for m in o)]
+            for o in (going or subs):
+                out.extend(o)
+            if lands:
                 extended = True
-                _jumps(nb, land, piece, rules, captured + [mid], path + [land], out, crowned)
-                lr, lc = lr + dr, lc + dc
         else:
             mr, mc, lr, lc = r0 + dr, c0 + dc, r0 + 2 * dr, c0 + 2 * dc
             if not _on(lr, lc):
@@ -129,6 +143,40 @@ def apply(b, m):
     crown = m.get("crown") or (p == "w" and row == 0) or (p == "b" and row == 7)
     nb[to] = p.upper() if crown else p
     return "".join(nb)
+
+
+QUIET_DRAW = {"street": 30, "classic": 80}       # plies
+LONE_KING_DRAW = 30
+
+
+def lone_king(b):
+    for s, o in (("w", "b"), ("b", "w")):
+        mine = [p for p in b if side(p) == s]
+        theirs = [p for p in b if side(p) == o]
+        if sum(1 for p in mine if is_king(p)) >= 3 and len(theirs) == 1 and is_king(theirs[0]):
+            return True
+    return False
+
+
+def draw_reason(moves, rules_key, first):
+    """Replay a game's moves; the draw reason for the final position, or None."""
+    b, turn = initial(), first
+    seen = {turn + b: 1}
+    quiet = lone = 0
+    for m in moves:
+        piece = b[m["from"]]
+        b = apply(b, m)
+        turn = "b" if turn == "w" else "w"
+        quiet = 0 if m["caps"] or not is_king(piece) else quiet + 1
+        lone = lone + 1 if rules_key != "classic" and lone_king(b) else 0
+        seen[turn + b] = seen.get(turn + b, 0) + 1
+    if seen[turn + b] >= 3:
+        return "same position three times"
+    if quiet >= QUIET_DRAW.get(rules_key, 30):
+        return "40 moves each with no capture and no man moved" if rules_key == "classic" else "15 moves each with only kings moving"
+    if lone >= LONE_KING_DRAW:
+        return "three kings couldn't catch the lone king in 15 moves"
+    return None
 
 
 def find_move(b, s, rules, frm, path):

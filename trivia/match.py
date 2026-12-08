@@ -19,7 +19,6 @@ from .models import BoardGameStat, BoardMatch
 FRIEND_WIN_XP = 15
 FRIEND_WINS_PAID = 3          # paid wins against the same opponent per day
 MAX_WAITING = 5               # open invitations a player can have at once
-DRAUGHTS_QUIET_DRAW = 50
 CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
@@ -173,7 +172,7 @@ def move(request, code):
                 reason = {chess.Termination.CHECKMATE: "checkmate", chess.Termination.STALEMATE: "stalemate",
                           chess.Termination.INSUFFICIENT_MATERIAL: "not enough pieces to win",
                           chess.Termination.THREEFOLD_REPETITION: "same position three times",
-                          chess.Termination.FIFTY_MOVES: "fifty moves with no capture"}.get(out.termination, "draw")
+                          chess.Termination.FIFTY_MOVES: "fifty moves with no capture or pawn move"}.get(out.termination, "draw")
                 xp = _finish(m, "draw" if out.winner is None else ("w" if out.winner else "b"), reason)
         else:
             mv = d.get("move") or {}
@@ -187,12 +186,12 @@ def move(request, code):
                 return Response({"error": "That move isn't allowed."}, status=400)
             m.state = dr.apply(m.state, legal)
             m.moves = [*m.moves, legal]
-            m.quiet = 0 if legal["caps"] else m.quiet + 1
             m.turn = "b" if m.turn == "w" else "w"
+            draw = dr.draw_reason(m.moves, m.rules or "street", rules["first"])
             if not dr.legal_moves(m.state, m.turn, rules):
                 xp = _finish(m, "b" if m.turn == "w" else "w", "no moves left")
-            elif m.quiet >= DRAUGHTS_QUIET_DRAW:
-                xp = _finish(m, "draw", "fifty moves with no capture")
+            elif draw:
+                xp = _finish(m, "draw", draw)
         m.save()
     return Response(_out(m, me, xp=xp))
 

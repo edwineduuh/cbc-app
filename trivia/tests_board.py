@@ -164,3 +164,35 @@ class DraughtsRules(TestCase):
         c.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(a).access_token}")
         self.assertEqual(c.post("/api/trivia/board/draughts/matches/", {"rules": "classic"}, format="json").json()["turn"], "b")
         self.assertEqual(c.post("/api/trivia/board/draughts/matches/", {"rules": "street"}, format="json").json()["turn"], "w")
+
+
+class DraughtsRulesAudit(TestCase):
+    """Rules checked against the Russian (street) and English (classic) rulebooks."""
+    def board(self, pieces):
+        b = ["."] * 64
+        for (r, c), p in pieces.items():
+            b[r * 8 + c] = p
+        return "".join(b)
+
+    def test_flying_king_must_land_where_it_keeps_capturing(self):
+        from . import draughts_rules as dr
+        b = self.board({(7, 0): "W", (5, 2): "b", (2, 3): "b"})
+        moves = dr.legal_moves(b, "w", dr.RULES["street"])
+        self.assertTrue(moves and all(len(m["caps"]) == 2 for m in moves), moves)
+        free = dr.legal_moves(self.board({(7, 0): "W", (5, 2): "b"}), "w", dr.RULES["street"])
+        self.assertEqual(sorted(m["path"][0] for m in free), [7, 14, 21, 28, 35])
+
+    def test_draws(self):
+        from . import draughts_rules as dr
+        self.assertIsNone(dr.draw_reason([], "street", "w"))
+        # men moving back and forth is impossible; build a repetition with kings from a custom start
+        b0 = self.board({(7, 2): "W", (0, 5): "B"})
+        orig = dr.initial
+        dr.initial = lambda: b0
+        try:
+            seq = [(58, 51), (5, 12), (51, 58), (12, 5)] * 2
+            moves = [{"from": f, "path": [t], "caps": [], "crown": False} for f, t in seq]
+            self.assertEqual(dr.draw_reason(moves, "street", "w"), "same position three times")
+            self.assertIsNone(dr.draw_reason(moves[:4], "street", "w"))
+        finally:
+            dr.initial = orig

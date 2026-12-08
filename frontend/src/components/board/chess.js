@@ -148,6 +148,10 @@ export function guarded(guards) {
 export function drillMoves(type, from, { targets = [], blockers = [], guards = [] }) {
   const [f, r] = fileRank(from), out = [];
   const solid = new Set([...blockers, ...guards]);
+  if (type === "k") {                     // the king may never move onto an attacked square
+    const hot = new Set(guarded([...targets, ...guards]));
+    return (STEPS.k || []).map(([df, dr]) => at(f + df, r + dr)).filter((s) => s && !solid.has(s) && !hot.has(s));
+  }
   if (RAYS[type]) {
     for (const [df, dr] of RAYS[type]) {
       let a = f + df, b = r + dr;
@@ -215,34 +219,40 @@ export const CHESS_LESSONS = [
       D("d4", { targets: ["c6", "e7", "g6", "f4"], max: 4, task: "Challenge: capture all 4 in 4 jumps." }),
     ] },
   { key: "king", title: "The king", kind: "drill", piece: "k", demoFrom: "e1", demo: ["e2", "f3", "e2", "e1"],
-    text: "The king moves one square in any direction. He's slow, and he may never step onto a square where he could be captured.",
+    text: "The king moves one square in any direction. He may never move onto a square an enemy piece attacks. Black pawns attack the two squares diagonally in front of them: those squares turn red.",
     wrong: "The king only moves one square at a time.",
     steps: [
       D("e1", { targets: ["e2"], task: "Capture the pawn." }),
-      D("e1", { targets: ["f2", "g3"], task: "Capture both pawns." }),
-      D("e1", { targets: ["d2", "c3", "c4"], task: "Capture all 3 pawns." }),
-      D("e1", { star: "e4", guards: ["d4", "f4"], task: "Walk to the star. The king can never stop on a red square." }),
-      D("a1", { targets: ["b3", "d3", "d5", "f5"], guards: ["c5"], max: 8, task: "Challenge: capture all 4 in 8 moves, staying safe." }),
+      D("e1", { targets: ["d3", "f3"], task: "Capture both pawns. The red squares are attacked, so the king can't go there." }),
+      D("e1", { targets: ["c3", "c5", "e5"], task: "Capture all 3. A pawn guarded by another pawn can't be taken until its guard is gone." }),
+      D("e1", { star: "e4", guards: ["d4", "f4"], task: "Walk to the star, steering around the attacked squares." }),
+      D("a1", { targets: ["b3", "d3", "d5", "f5"], guards: ["c5"], max: 9, task: "Challenge: capture all 4 in 9 moves without stepping into an attack." }),
     ] },
   { key: "pawn", title: "The pawn", kind: "drill", piece: "p", demoFrom: "e2", demo: ["e4", "e5"],
-    text: "Pawns march forward: two squares on their first move, then one. They capture diagonally. Reach the far side and a pawn becomes a queen!",
+    text: "Pawns march straight forward one square at a time. On its very first move a pawn may go one or two squares. Pawns capture one square diagonally forward. Reach the far side and a pawn is promoted: you choose a queen, rook, bishop or knight (almost everyone picks the queen).",
     wrong: "Pawns move straight forward, and only capture diagonally.",
     steps: [
-      D("e2", { star: "e4", task: "First move: jump two squares to the star." }),
+      D("e2", { star: "e4", task: "On its first move a pawn may go two squares. Go to the star." }),
       D("d4", { targets: ["e5"], task: "Capture diagonally." }),
       D("d3", { targets: ["c4"], guards: ["d4"], star: "c6", task: "You're blocked. Capture to get past, then reach the star." }),
       D("e6", { promote: true, task: "Reach the far side to promote." }),
       D("b2", { targets: ["c5"], promote: true, max: 5, task: "Challenge: capture the pawn and promote in 5 moves." }),
     ] },
   { key: "castle", title: "Castling", kind: "puzzle",
-    text: "Castling tucks your king safely into the corner. The king moves two squares towards a rook, and the rook jumps over to his other side.",
+    text: "Castling tucks your king safely into the corner: the king moves two squares towards a rook, and the rook jumps over to his other side. It's only allowed if neither piece has moved yet, the squares between them are empty, and the king is not in check and doesn't pass through or land on an attacked square.",
     steps: [
       { fen: "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1", goal: "castle", solution: "e1g1", task: "Tap your king, then the square two to the side.", fail: "That's not castling. Move the king two squares towards a rook." },
       { fen: "r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3KB1R w KQkq - 0 1", goal: "castle", solution: "e1c1", task: "Your bishop is in the way on one side. Castle the other way.", fail: "Castle the side where the squares are empty." },
       { fen: "r3k2r/pppppppp/b7/8/8/8/PPPP1PPP/R3K2R w KQkq - 0 1", goal: "castle", solution: "e1c1", task: "You can't castle through a square that's attacked. Look at the black bishop.", fail: "The bishop attacks f1, so the king can't castle that way." },
     ] },
+  { key: "enpassant", title: "En passant", kind: "puzzle",
+    text: "A special pawn capture. If an enemy pawn moves two squares and lands right beside your pawn, you may capture it as if it had moved only one square. You must do it at once, on your very next move, or the chance is gone.",
+    steps: [
+      { fen: "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", goal: "move", solution: "e5d6", task: "Black's pawn just jumped two squares to d5, beside yours. Capture it en passant: move diagonally behind it.", fail: "Not that. Capture the d5 pawn by moving your pawn to d6, the square it skipped." },
+      { fen: "4k3/8/8/pP6/8/8/8/4K3 w - a6 0 1", goal: "move", solution: "b5a6", task: "Black's pawn just jumped to a5. Take it en passant.", fail: "Move your pawn diagonally to a6, the square the black pawn skipped over." },
+    ] },
   { key: "mate1", title: "Checkmate!", kind: "puzzle",
-    text: "Check means the king is attacked. Checkmate means he's attacked and can't escape. That wins the game.",
+    text: "Check means the king is attacked. Checkmate means he's attacked and there's no way out: he can't move to safety, nothing can block the attack, and the attacker can't be captured. Checkmate wins the game.",
     steps: [
       { fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", goal: "mate", solution: "a1a8", task: "The black king is boxed in by his own pawns. Find checkmate in one.", fail: "Not checkmate. The king can still escape. Try again." },
       { fen: "6k1/5ppp/8/8/8/8/5PPP/3Q2K1 w - - 0 1", goal: "mate", solution: "d1d8", task: "Same trap, different piece. Checkmate in one.", fail: "Not checkmate yet. Which square can't the king escape from?" },
@@ -253,7 +263,7 @@ export const CHESS_LESSONS = [
     steps: [
       { fen: "7k/8/6K1/8/8/8/8/5Q2 w - - 0 1", goal: "mate", solution: "f1f8", task: "Checkmate the black king.", fail: "Not quite. The king can still get away. Try again." },
       { fen: "k7/8/1K6/8/8/8/8/2Q5 w - - 0 1", goal: "mate", solution: "c1c8", task: "Checkmate in one. The king is in the corner.", fail: "Not mate. Find the check he can't escape." },
-      { fen: "7k/5K2/8/8/8/8/8/6Q1 w - - 0 1", goal: "mate", solution: "g1g7", task: "Your king protects the queen. Checkmate in one.", fail: "Not mate. Put the queen right next to his king, where yours protects her." },
+      { fen: "7k/5K2/8/8/8/8/8/6Q1 w - - 0 1", goal: "mate", solution: "g1g7", task: "Checkmate in one. Your king covers his escape squares. (There's more than one way!)", fail: "Not mate. Put the queen right next to his king, where yours protects her." },
     ] },
   { key: "mate3", title: "The smothered mate", kind: "puzzle",
     text: "When a king is surrounded by his own pieces, one knight jump can finish the game.",
@@ -280,7 +290,10 @@ export function chessLesson(lesson) {
     return {
       intro: lesson.text, demo, demoStart, demoCells: cellsFor,
       steps: lesson.steps.map((ex) => {
-        const danger = new Set(guarded(ex.guards).map(sqIndex));
+        const fixed = new Set(guarded(ex.guards).map(sqIndex));
+        const king = lesson.piece === "k";
+        // For the king, every black pawn still on the board attacks: the red squares change as pawns are taken.
+        const danger = king ? (s) => new Set(guarded([...s.targets, ...s.guards]).map(sqIndex)) : fixed;
         return {
           start: { type: lesson.piece, pos: ex.from, targets: ex.targets, blockers: ex.blockers, guards: ex.guards },
           task: ex.task, wrong: lesson.wrong, max: ex.max || null, target: ex.star ? sqIndex(ex.star) : null, danger,
@@ -289,7 +302,13 @@ export function chessLesson(lesson) {
           moves: (s) => drillMoves(s.type, s.pos, s).map((t) => ({ from: sqIndex(s.pos), to: sqIndex(t), cap: s.targets.includes(t) })),
           play: (s, mv) => drillPlay(s, sqName(mv.to)),
           done: (s) => drillDone(s, ex),
-          fail: (s) => (danger.has(sqIndex(s.pos)) ? "Careful! That square is guarded, so your piece would be captured." : null),
+          fail: (s) => (!king && fixed.has(sqIndex(s.pos)) ? "Careful! A black pawn guards that square, so your piece would be captured." : null),
+          why: (s, sq) => {
+            if (!king) return null;
+            const [f, r] = [sq % 8, 7 - Math.floor(sq / 8)], [kf, kr] = [s.pos.charCodeAt(0) - 97, Number(s.pos[1]) - 1];
+            if (Math.max(Math.abs(f - kf), Math.abs(r - kr)) !== 1) return null;
+            return danger(s).has(sq) ? (s.targets.includes(sqName(sq)) ? "That pawn is guarded by another pawn. Take the guard first." : "The king can't step there: a black pawn attacks that square.") : null;
+          },
           progress: (s, prev) => (s.type !== prev.type ? "Promoted! Your pawn is now a queen."
             : s.targets.length < prev.targets.length && s.targets.length ? `Got it! ${s.targets.length} to go.` : null),
           autoSelect: (s) => sqIndex(s.pos),
@@ -302,6 +321,7 @@ export function chessLesson(lesson) {
     steps: lesson.steps.map((p) => {
       const isDone = (fen) => {
         if (p.goal === "mate") return new Chess(fen).isCheckmate();
+        if (p.goal === "move") { const g = new Chess(p.fen); g.move({ from: p.solution.slice(0, 2), to: p.solution.slice(2, 4), promotion: "q" }); return g.fen().split(" ")[0] === fen.split(" ")[0]; }
         const c = cellsOf(fen);
         return (c[sqIndex("g1")] === "wk" && c[sqIndex("f1")] === "wr") || (c[sqIndex("c1")] === "wk" && c[sqIndex("d1")] === "wr");
       };

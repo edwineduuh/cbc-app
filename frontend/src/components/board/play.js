@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Copy, Eye, Flag, Lightbulb, Loader2, MessageCircle, Plus, RotateCcw, Undo2, Users } from "lucide-react";
 import { Coach, Kibo } from "./Coach";
-import { INK } from "./pieces";
+import { INK, PieceArt } from "./pieces";
 import { sfx } from "./sound";
 import { usePieces } from "./track";
 import { ActionButton, Board, GameShell, IconButton, LEVEL_NAMES, PlayerBar, ResultModal, Section, boardApi, matchApi } from "./ui";
@@ -96,8 +96,29 @@ function handleTap(sq, { input, cells, moves, mine, adapter, on }) {
     if (sq === input.sel) input.clear(); else input.select(sq);
     return;
   }
-  if (input.sel != null && on.miss) { on.miss(); return; }
+  if (input.sel != null && on.miss) { on.miss(sq); return; }
   input.clear();
+}
+
+/** A pawn reached the far side: the player picks what it becomes. */
+function PromotionPicker({ color, onPick }) {
+  return (
+    <motion.div className="fixed inset-0 z-[96] flex items-center justify-center p-6" style={{ background: "rgba(10,8,25,0.6)" }} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+      <motion.div initial={{ scale: 0.8 }} animate={{ scale: 1 }} className="rounded-3xl p-5 text-center" style={{ background: "#FFF8EC", border: `3px solid ${INK}`, boxShadow: `0 6px 0 ${INK}`, color: INK }}>
+        <p className="font-black text-lg mb-1">Promote your pawn</p>
+        <p className="text-sm font-semibold opacity-70 mb-4">Choose what it becomes.</p>
+        <div className="flex gap-2">
+          {[["q", "Queen"], ["r", "Rook"], ["b", "Bishop"], ["n", "Knight"]].map(([p, name]) => (
+            <motion.button key={p} whileTap={{ scale: 0.92 }} onClick={() => onPick(p)} aria-label={name}
+              className="w-16 sm:w-20 rounded-2xl p-1.5 flex flex-col items-center" style={{ background: "#F2E6CF", border: `2px solid ${INK}` }}>
+              <span className="w-full aspect-square block"><PieceArt code={color + p} /></span>
+              <span className="text-xs font-black">{name}</span>
+            </motion.button>
+          ))}
+        </div>
+      </motion.div>
+    </motion.div>
+  );
 }
 
 /* ───────────── vs the computer ───────────── */
@@ -116,6 +137,7 @@ export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLeve
   const [hint, setHint] = useState(null);
   const [hintBusy, setHintBusy] = useState(false);
   const [threat, setThreat] = useState(null);
+  const [promo, setPromo] = useState(null);
   const turn = adapter.turn(state);
   const yourTurn = !over && !thinking && turn === "w";
   const moves = useMemo(() => (yourTurn ? adapter.moves(state) : []), [adapter, state, yourTurn]);
@@ -175,7 +197,7 @@ export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLeve
   const tap = (sq) => {
     if (!yourTurn) return;
     handleTap(sq, { input, cells, moves, mine: "w", adapter, on: {
-      move: (mv) => { const { nl, end } = commit(hist, mv, true); if (!end) aiTurn(nl); },
+      move: (mv) => { if (mv.promo) { setPromo(mv); return; } const { nl, end } = commit(hist, mv, true); if (!end) aiTurn(nl); },
       hop: (np) => { setBoard(moveAlong(cells, input.sel, np)); sfx("move"); setCoach({ say: "Keep jumping!", mood: "wow" }); },
       wrong: (say) => setCoach({ say, mood: "oops" }),
     } });
@@ -187,7 +209,7 @@ export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLeve
     try {
       await boardApi(adapter.key, "hint/", {});
       const h = adapter.hint(state, rules);
-      if (h) { setHint({ from: h.from, to: h.to }); setCoach({ say: "Try moving the glowing piece to the glowing square.", mood: "wow" }); sfx("pop"); }
+      if (h) { setHint({ from: h.from, to: h.to }); setCoach({ say: h.path?.length > 1 ? `Capture with the glowing piece: ${h.path.length} jumps, ending on the glowing square.` : h.cap ? "Capture with the glowing piece. It lands on the glowing square." : "Try moving the glowing piece to the glowing square.", mood: "wow" }); sfx("pop"); }
     } catch (e) {
       setCoach({ say: e.message || "No hint right now.", mood: "oops" });
     } finally { setHintBusy(false); }
@@ -230,6 +252,7 @@ export function VsComputer({ adapter, level, rules, onBack, onResult, onNextLeve
           xp={over.xp} unlocked={over.unlocked} onAgain={restart} onMenu={onBack}
           onNext={over.unlocked && level < 4 ? () => onNextLevel(level + 1) : null} nextLabel={`Play ${LEVEL_NAMES[level] || ""}`} />
       )}
+      {promo && <PromotionPicker color="w" onPick={(p) => { const mv = adapter.promote(promo, p); setPromo(null); const { nl, end } = commit(hist, mv, true); if (!end) aiTurn(nl); }} />}
     </>
   );
 }
@@ -318,6 +341,7 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
   const seen = useRef(match.ply);
   const prevCells = useRef(cells);
   const [shownOver, setShownOver] = useState(false);
+  const [promo, setPromo] = useState(null);
   const live = match.status === "active";
   const myTurn = live && !sending && match.turn === you;
   const moves = useMemo(() => (myTurn ? adapter.moves(state) : []), [adapter, state, myTurn]);
@@ -365,7 +389,7 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
   const tap = (sq) => {
     if (!myTurn) return;
     handleTap(sq, { input, cells, moves, mine: you, adapter, on: {
-      move: send,
+      move: (mv) => (mv.promo ? setPromo(mv) : send(mv)),
       hop: (np) => { setBoard(moveAlong(cells, input.sel, np)); sfx("move"); setCoach({ say: "Keep jumping!", mood: "wow" }); },
       wrong: (say) => setCoach({ say, mood: "oops" }),
     } });
@@ -398,6 +422,7 @@ function LiveBoard({ adapter, match, setMatch, listenerRef, onBack, onOpen }) {
         <ResultModal kind={outcome} title={outcome === "win" ? "You win!" : outcome === "loss" ? `${opp(match)} wins` : "It's a draw"} sub={match.reason === "resigned" ? (outcome === "win" ? `${opp(match)} resigned` : "You resigned") : reasonText(match.reason)}
           xp={match.xp} onAgain={rematch} againLabel="Rematch" onMenu={() => setShownOver(true)} />
       )}
+      {promo && <PromotionPicker color={you} onPick={(p) => { const mv = adapter.promote(promo, p); setPromo(null); send(mv); }} />}
     </>
   );
 }
@@ -577,7 +602,7 @@ export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, 
       move: playMove,
       hop: (np) => { setBoard(moveAlong(cells, input.sel, np)); sfx("move"); setCoach({ say: "Keep jumping!", mood: "wow" }); },
       wrong: (say) => setCoach({ say, mood: "oops" }),
-      miss: () => { sfx("wrong"); setMistakes((m) => m + 1); setCoach({ say: S.wrong, mood: "oops" }); },
+      miss: (sq) => { sfx("wrong"); setMistakes((m) => m + 1); setCoach({ say: S.why?.(st, sq) || S.wrong, mood: "oops" }); },
     } });
   };
 
@@ -588,7 +613,7 @@ export function LessonPlayer({ adapter, L, title, index, total, onDone, onBack, 
       if (k >= 0) return { mark: "hint", delay: 0.8 + k * 0.1 };
     }
     if (intro || demoing) return last && (last.from === sq || last.to === sq) ? { mark: "last" } : null;
-    return marksFor({ input, last, cells, hint: hint ? S.hint : null, danger: S.danger, target: S.target })(sq);
+    return marksFor({ input, last, cells, hint: hint ? S.hint : null, danger: typeof S.danger === "function" ? S.danger(st) : S.danger, target: S.target })(sq);
   };
 
   const lifted = input.at == null ? null : pieces.find((p) => p.sq === input.at)?.id;
