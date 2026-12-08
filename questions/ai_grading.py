@@ -1167,6 +1167,31 @@ def _reference_block(question, sw: bool) -> str:
     return label + ref
 
 
+def _marking_strict() -> bool:
+    """Mark to the teacher's scheme like a KCSE examiner (Railway MARKING_STRICT=1)."""
+    from django.conf import settings as _s
+    return bool(getattr(_s, "MARKING_STRICT", False))
+
+
+_STRICT_SCHEME_LINE = (
+    "  - Mark against the teacher's marking scheme: a point earns a mark only when it matches a point in the\n"
+    "    scheme (in any wording). A point that is not in the scheme earns nothing, even if it is true,\n"
+    "    unless the scheme itself allows 'any other relevant point'.\n")
+
+_STRICT_SCHEME_RULE = """12. MARK TO THE SCHEME LIKE A KCSE EXAMINER. When the teacher's marking scheme or explanation lists
+    the acceptable points (or categories):
+    - Each mark needs a DIFFERENT scheme point. Answers that fall under the SAME scheme point or
+      category earn ONE mark between them, however many the student wrote.
+    - A point that is not in the scheme earns NOTHING, even if it is true in general. Only when the
+      scheme itself says "any other relevant/valid point" (or similar) may a correct point outside
+      the list earn a mark.
+    - Rules 7, 9 and 11 still apply: any wording, synonyms and a correct name for a "state" question
+      count - but only for a point that IS in the scheme.
+    - In the feedback, for a point that earned nothing because it is not in the scheme, say so plainly
+      (e.g. "Robotics is not one of the roles asked for here").
+"""
+
+
 def _build_marking_prompt(question, student_answer: str, sw: bool, has_image: bool = False) -> str:
     """
     Build the full marking prompt for MCQ, structured, and essay questions.
@@ -1261,8 +1286,7 @@ FORBIDDEN WORDS: demonstrate, indicate, facilitate, enumerate, elaborate,
 RULES:
   - Spelling mistakes are fine unless they change the meaning
   - Sheng or slang = WRONG, even if meaning is clear
-  - Correct point not in marking scheme - AWARD THE MARKS
-  - Follow the teacher's answer exactly - do not override with your own knowledge
+""" + (_STRICT_SCHEME_LINE if _marking_strict() else "  - Correct point not in marking scheme - AWARD THE MARKS\n") + """  - Follow the teacher's answer exactly - do not override with your own knowledge
   - Return JSON only - no text before or after
 
 ⚠⚠⚠ CRITICAL WARNING ⚠⚠⚠
@@ -1385,7 +1409,7 @@ MARKING RULES:
     - If you catch yourself writing an explanation that AGREES the student's term is
       correct (e.g. "that is specifically called X"), you MUST award the marks. Your
       verdict and your explanation can never contradict each other.
-
+""" + (_STRICT_SCHEME_RULE if _marking_strict() else "") + """
 SEQUENCE / ORDERING QUESTIONS (food chains, timelines, steps):
 - Mark based on whether the student has the RIGHT ITEMS in the RIGHT ORDER
 - Ignore separator characters: "→", "-", ",", "/" are all equivalent
@@ -4068,6 +4092,35 @@ _CATEGORY = re.compile(r"Category\s*\d+\s*[:.\-]\s*(.+?)\s*Acceptable\s+Concepts
                        re.I | re.S)
 
 
+_INSTRUCTION_LINE = re.compile(
+    r"\b(any\s+\w+\s*\(?\d*\s*marks?|marks?\s+each|award|accept\w*|API|marker|max(?:imum)?\s+\d+\s*marks?)\b"
+    r"|^here (?:are|is)\b", re.I)
+
+
+def _scheme_lines(text: str) -> list:
+    """A scheme written one point per line ('Any 3 (1 mark each):' then the
+    points; or markdown '**1. Title**' followed by its explanation)."""
+    lines = [l.strip() for l in str(text or "").replace("\\n", "\n").splitlines()]
+    out, title = [], ""
+    for l in lines:
+        l = re.sub(r"^[-*•]+\s*|^\d+[.)]\s*", "", l.replace("**", "").strip()).strip()
+        if not l or re.fullmatch(r"[-_=*]{2,}", l):
+            continue
+        if l.endswith(":") and _INSTRUCTION_LINE.search(l):
+            continue                     # an instruction to the marker, e.g. "Any 3 (1 mark each):"
+        is_title = bool(re.match(r"^[A-Z][^.:]{2,60}$", l)) and len(l.split()) <= 8
+        if is_title:
+            if title:
+                out.append(title)
+            title = l
+            continue
+        out.append(f"{title}: {l}" if title else l)
+        title = ""
+    if title:
+        out.append(title)
+    return out
+
+
 def scheme_for_learner(text: str) -> list:
     """The teacher's marking scheme as plain points a learner can read.
 
@@ -4091,8 +4144,10 @@ def scheme_for_learner(text: str) -> list:
             if re.search(r"\b(API|award|accept|validate|marker|mark(?:s)? (?:per|for))\b", t[:300], re.I) else t
         if _MK_SPLIT.search(t2):
             out = [x.strip(" .;:-") for x in _MK_SPLIT.split(t2) if x.strip(" .;:-")]
-        elif not _looks_like_scheme_machinery(t):
-            return []                    # ordinary prose: shown as the explanation instead
+        else:
+            out = _scheme_lines(text)
+            if len(out) < 2:
+                return []                # one paragraph of prose: shown as the explanation instead
     clean = []
     for x in out:
         x = re.sub(r"\b(?:the )?API\b[^.]*\.?", "", x).strip(" .;:-")
