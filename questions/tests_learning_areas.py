@@ -225,6 +225,48 @@ class TeachingIsKept(TestCase):
         self.assertNotIn('"', r["feedback"])
 
 
+class RemarkAttempts(TestCase):
+    def setUp(self):
+        from questions.models import Attempt, Quiz
+        s = Subject.objects.create(name="Science", slug="sci-r")
+        t = Topic.objects.create(subject=s, grade=7, name="Excretion")
+        self.q1 = Question.objects.create(topic=t, question_text="Name an excretory organ.", question_type="structured",
+                                          max_marks=1)
+        self.q2 = Question.objects.create(topic=t, question_text="Show the working.", question_type="structured",
+                                          max_marks=2)
+        quiz = Quiz.objects.create(title="Excretion", subject=s, grade=7)
+        quiz.questions.add(self.q1, self.q2)
+        u = User.objects.create_user("kid", "kid@x.invalid", "pw-123456")
+        self.a = Attempt.objects.create(quiz=quiz, student=u, status="completed", score=0,
+                                        answers={str(self.q1.id): "Kidney", str(self.q2.id): ""},
+                                        detailed_feedback={str(self.q2.id): {"student_answer": "📸 Working image provided",
+                                                                             "marks_awarded": 2, "max_marks": 2,
+                                                                             "is_correct": True, "feedback": "old"}})
+
+    def _result(self, marks, mx, unmarked=False):
+        return {"marks_awarded": marks, "max_marks": mx, "is_correct": marks == mx, "feedback": "new",
+                "unmarked": unmarked}
+
+    def test_remarks_and_keeps_photo_answers(self):
+        from django.core.management import call_command
+        with mock.patch("questions.parallel_grading.grade_quiz_fast",
+                        return_value=[self._result(1, 1), self._result(0, 2)]):
+            call_command("remark_attempts", pause=0, stdout=mock.MagicMock())
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.total_marks_awarded, 3)
+        self.assertEqual(self.a.score, 100)
+        self.assertEqual(self.a.detailed_feedback[str(self.q1.id)]["feedback"], "new")
+        self.assertEqual(self.a.detailed_feedback[str(self.q2.id)]["feedback"], "old")
+
+    def test_unmarked_leaves_the_attempt_alone(self):
+        from django.core.management import call_command
+        with mock.patch("questions.parallel_grading.grade_quiz_fast",
+                        return_value=[self._result(1, 1), self._result(0, 2, unmarked=True)]):
+            call_command("remark_attempts", pause=0, stdout=mock.MagicMock())
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.score, 0)
+
+
 class SchemeServedClean(TestCase):
     CAT = ("To award 1 mark per correct role (max 3 marks), the API should accept entries from this database:"
            "Category 1: Simplifies Code LearningAcceptable Concepts: Makes coding easier for beginners."
