@@ -2136,6 +2136,24 @@ export default function QuizTakePage() {
     if (d.startedAt) quizStartedAt.current = d.startedAt;
     draftReady.current = true;
     setResumeOffer(null);
+    // A saved mark carries the feedback as it was written then. Ask the
+    // marker again for each checked answer so the learner sees today's
+    // feedback (the same answer is usually a stored mark, so this is quick).
+    Object.keys(d.feedbacks || {}).forEach(async (k) => {
+      const idx = Number(k);
+      const q = questions[idx];
+      const ans = (d.answers || {})[k];
+      if (!q || ans === undefined || ans === null || ans === "") return;
+      try {
+        const res = await fetchWithAuth(`${API}/quizzes/grade-one/`, {
+          method: "POST",
+          body: JSON.stringify({ question_id: q.id, answer: ans }),
+        });
+        if (!res.ok) return;
+        const fresh = await res.json().catch(() => null);
+        if (fresh) setFeedbacks((p) => ({ ...p, [idx]: fresh }));
+      } catch {}
+    });
   };
 
   const startOver = () => {
@@ -3610,7 +3628,9 @@ export default function QuizTakePage() {
             list
               .map(
                 (s, i, a) =>
-                  `<p style="margin:0 0 ${i < a.length - 1 ? "10px" : "0"} 0">${renderMath(s)}</p>`,
+                  /^[^•]{1,40}:$/.test(s)
+                    ? `<p style="margin:${i ? "6px" : "0"} 0 6px 0;font-weight:700">${renderMath(s)}</p>`
+                    : `<p style="margin:0 0 ${i < a.length - 1 ? "10px" : "0"} 0">${renderMath(s)}</p>`,
               )
               .join("");
           const fbHtml = paras(segs);

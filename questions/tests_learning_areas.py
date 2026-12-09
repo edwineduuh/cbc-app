@@ -149,6 +149,23 @@ class CorrectSaysWhy(TestCase):
         self.assertEqual(r["feedback"], "Correct!")
 
 
+class PartMarksSayWhat(TestCase):
+    def test_what_earned_the_mark_goes_above_what_was_missed(self):
+        from questions.ai_grading import _explain_partial
+        s = Subject.objects.create(name="Integrated Science", slug="isc-p")
+        t = Topic.objects.create(subject=s, grade=10, name="Science in daily life")
+        q = Question.objects.create(topic=t, question_text="State THREE ways science is useful in industry and transport.",
+                                    question_type="structured", max_marks=3)
+        r = _explain_partial(q, {"marks_awarded": 1, "max_marks": 3,
+                                 "feedback": "Partially correct.\nWhat you missed:\n• Engines for transport",
+                                 "points_earned": ["Fuel refinement for transport"]})
+        self.assertEqual(r["feedback"].split("\n")[:3],
+                         ["Partially correct.", "You got:", "• Fuel refinement for transport"])
+        self.assertIn("What you missed:", r["feedback"])
+        again = _explain_partial(q, dict(r))
+        self.assertEqual(again["feedback"].count("You got:"), 1)
+
+
 class SchemeServedClean(TestCase):
     CAT = ("To award 1 mark per correct role (max 3 marks), the API should accept entries from this database:"
            "Category 1: Simplifies Code LearningAcceptable Concepts: Makes coding easier for beginners."

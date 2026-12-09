@@ -4205,6 +4205,34 @@ def _explain_full_marks(question, result: dict) -> dict:
     return result
 
 
+def _explain_partial(question, result: dict) -> dict:
+    """Part marks must say what earned them, not only what was missed:
+    'You got:' with the credited points goes above 'What you missed:'."""
+    try:
+        if result.get("unmarked") or question.question_type == "mcq":
+            return result
+        mx = int(result.get("max_marks") or 0)
+        got = float(result.get("marks_awarded") or 0)
+        if not (0 < got < mx):
+            return result
+        fb = str(result.get("feedback") or "").strip()
+        if re.search(r"^(you got|umepata)\s*:", fb, re.I | re.M):
+            return result
+        earned = [str(p).strip() for p in _to_list(result.get("points_earned", [])) if str(p).strip()]
+        if not earned:
+            return result
+        sw = _is_kiswahili(question)
+        block = ("Umepata:" if sw else "You got:") + "\n" + "\n".join(f"• {p}" for p in earned[:4])
+        lines = fb.split("\n")
+        if lines and re.match(r"^\s*(partially correct|sehemu|not quite|correct)\b", lines[0], re.I):
+            result["feedback"] = "\n".join([lines[0], block] + lines[1:])
+        else:
+            result["feedback"] = f"{block}\n{fb}" if fb else block
+    except Exception as e:
+        _log.warning(f"partial reason skipped: {e}")
+    return result
+
+
 def _augment_feedback(question, result: dict) -> dict:
     """Make every result feel premium, not bare:
     - Always surface the ADMIN-written explanation (question.explanation) - the
@@ -4272,6 +4300,7 @@ def _explain_cached(question, cached, student_answer, parts):
         elif isinstance(student_answer, str):
             _ensure_lost_marks_reason(cached, question, student_answer, sw)
             _explain_full_marks(question, cached)
+            _explain_partial(question, cached)
             _with_scheme(question, cached)
     except Exception as e:
         _log.warning(f"⚠ cached reason skipped: {e}")
@@ -4334,6 +4363,7 @@ def grade_answer(
     result = _augment_feedback(question, result)
     if not parts:
         result = _explain_full_marks(question, result)
+        result = _explain_partial(question, result)
         result = _with_scheme(question, result)
     # Spelling is corrected the same way for every question type (parts are
     # corrected one by one in _grade_multipart).
