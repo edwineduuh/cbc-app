@@ -166,6 +166,41 @@ class PartMarksSayWhat(TestCase):
         self.assertEqual(again["feedback"].count("You got:"), 1)
 
 
+class TeachingIsKept(TestCase):
+    def test_scrubber_keeps_the_markers_teaching(self):
+        from questions.ai_grading import _scrub_machinery
+        fb = ("Petroleum is found underground and refined, not made.\\nScience developed engines for cars."
+              "\\nOther correct answers:\\nMachines for mass production.\\nAccept any other relevant point.")
+        out = _scrub_machinery(fb)
+        self.assertIn("refined, not made", out)
+        self.assertIn("Other correct answers:", out)
+        self.assertNotIn("Accept any", out)
+
+    def test_json_scheme_becomes_points(self):
+        from questions.ai_grading import scheme_for_learner
+        js = '{\r\n "accepted_concepts": [\r\n "Bathing regularly with soap",\r\n "Drinking plenty of water"\r\n ]\r\n}'
+        self.assertEqual(scheme_for_learner(js), ["Bathing regularly with soap", "Drinking plenty of water"])
+        parts = ('{"part_a": {"marks": 2, "accepted_organs": ["Kidneys", "Skin"]}, "part_b": {"marks": 3, '
+                 '"valid_pairs": [{"part": "Ureter", "keywords": ["transports urine"]}, '
+                 '{"part": "Urethra", "keywords": ["releases urine", "passes urine out"]}]}}')
+        self.assertEqual(scheme_for_learner(parts, "b"),
+                         ["Ureter: transports urine", "Urethra: releases urine, passes urine out"])
+        self.assertEqual(scheme_for_learner(parts, "a"), ["Kidneys", "Skin"])
+
+    def test_scheme_replaces_other_correct_answers(self):
+        from questions.ai_grading import _with_scheme
+        s = Subject.objects.create(name="Integrated Science", slug="isc-t")
+        t = Topic.objects.create(subject=s, grade=7, name="Excretion")
+        q = Question.objects.create(topic=t, question_text="Mention 2 ways of keeping the skin healthy.",
+                                    question_type="structured", max_marks=2,
+                                    explanation='{"accepted_concepts": ["Bathing with soap", "Drinking water"]}')
+        r = _with_scheme(q, {"marks_awarded": 2, "max_marks": 2,
+                             "feedback": "Correct!\nSoap removes sweat and dirt.\nOther correct answers:\nEat well"})
+        self.assertNotIn("Other correct answers", r["feedback"])
+        self.assertIn("Marking scheme:\n• Bathing with soap\n• Drinking water", r["feedback"])
+        self.assertNotIn('"', r["feedback"])
+
+
 class SchemeServedClean(TestCase):
     CAT = ("To award 1 mark per correct role (max 3 marks), the API should accept entries from this database:"
            "Category 1: Simplifies Code LearningAcceptable Concepts: Makes coding easier for beginners."

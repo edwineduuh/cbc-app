@@ -539,7 +539,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v29"  # bump to bust stale cached results (v29: no "Mwanafunzi wangu" / greetings)
+GRADER_VERSION = "v30"  # bump to bust stale cached results (v30: the marker's teaching is no longer scrubbed away)
 
 
 def _question_content_version(question) -> str:
@@ -2139,7 +2139,8 @@ _HARD_MACHINERY_RE = re.compile(
     # scheme-answer-list leakage - teacher shorthand that must never reach a student
     r'and\s+any\s+other\s+relevant|any\s+other\s+(relevant|correct|valid|suitable|appropriate)\s+'
     r'(point|answer|reason|example|response|idea)|'
-    r'other\s+(possible|acceptable|correct)\s+(?:\w+\s+){0,2}(reasons?|answers?|points?|examples?)\s*:?|'
+    # ("Other correct answers:" is OUR heading - the marker is told to write it.)
+    r'other\s+(possible|acceptable)\s+(?:\w+\s+){0,2}(reasons?|answers?|points?|examples?)\s*:?|'
     r'accept\s+any\b|any\s+of\s+the\s+following|\bor\s+any\s+other\b)',
     re.I,
 )
@@ -2153,7 +2154,9 @@ def _scrub_machinery(text: str) -> str:
     """Defensive net: drop any LINE that is UNAMBIGUOUS grader machinery (in case
     the AI echoed the marking scheme back). Uses the narrow detector so ordinary
     feedback sentences - even ones mentioning a number - are never removed."""
-    s = (text or "").strip()
+    # The marker often separates lines with a literal "\n": split on those too,
+    # or the whole feedback is one "line" and one leaked phrase deletes it all.
+    s = (text or "").replace("\\n", "\n").strip()
     if not s:
         return ""
     kept = [ln for ln in s.splitlines() if not _HARD_MACHINERY_RE.search(ln)]
@@ -2269,7 +2272,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
     maths = _is_maths(question)
     if sw and not teacher and not maths:
         return ""
-    src = hashlib.sha1(json.dumps(["teach-m1" if maths else "teach-v4", question.question_text, options_map, correct_letter, correct_text, teacher],
+    src = hashlib.sha1(json.dumps(["teach-m1" if maths else "teach-v5", question.question_text, options_map, correct_letter, correct_text, teacher],
                                   ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]
     key = chosen_letter or _normalise(chosen_text)[:60] or "none"
     cache = getattr(question, "cached_ai_explanation", None)
@@ -2326,11 +2329,14 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
             f"You are a great Kenyan CBC/CBE teacher. A Grade {grade} learner answered this question.\n\n"
             f"Question: {question.question_text}\n{opts}\n\nCorrect answer: {correct_label}\n"
             f"The learner's answer: {chosen_label}\n\n{source}"
-            + ("Write 2 to 3 short sentences that take the learner FURTHER: why this answer is right, "
-               "why it matters in real life, and ONE thing they may not know that deepens it (from the "
-               "KICD design or reference material when given), staying on the same idea. If the teacher's "
-               "explanation or the notes give other names for the correct answer, tell the learner them. "
-               "Never just repeat the answer."
+            + ("Write 1 to 2 short sentences, the way a good teacher writes on the board: the FACT that "
+               "makes this answer right, in words the learner can copy into their exercise book "
+               "(e.g. 'The testes produce sperm cells and the hormone testosterone.'). If the teacher's "
+               "explanation or the notes give another name for it, include it (e.g. 'The uterus is also "
+               "called the womb.'). BANNED: 'this matters in real life', 'you may not know', 'knowing this "
+               "helps you', anything about feelings, confidence, health or growing up that the question "
+               "did not ask, 'you chose well', 'you picked'. No padding - every sentence must be a fact "
+               "about the question."
                if right else
                "Write 3 to 4 short sentences that TEACH: (1) say what the learner's answer actually "
                "means or is (e.g. 'Leadership is guiding and inspiring a group towards a goal.'); "
@@ -2339,18 +2345,18 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
             + (" Use the teacher's explanation as your source for this question; general meanings of "
                "everyday words and subject terms are fine, but do not invent facts."
                if teacher else " Do not invent facts.")
-            + f" Simple words for Grade {grade}. Talk to the learner as 'you'. Write each sentence as "
-              "one short point; never say the same thing twice. Do not start with "
-              "'Correct' or 'Not quite' - that is added separately.")
+            + f" Simple words for Grade {grade}. Write each sentence as one short point; never say the "
+              "same thing twice. Do not start with 'Correct' or 'Not quite' - that is added separately.")
         if others:
             prompt += (
                 f"\n\nTHE OTHER CHOICES ({', '.join(others)}): for each, ONE short line saying what it "
                 "is and why it does not fit this question (e.g. 'Sheet erosion removes a thin even layer "
-                "of soil, not deep channels.'). Include a letter ONLY when the TEACHER'S EXPLANATION, the "
-                "KICD DESIGN or the REFERENCE MATERIAL above actually supports what you say, and name "
-                "which one in \"from\". If you are not sure, LEAVE THAT LETTER OUT - an empty list is "
-                "fine. Never guess.\n\nJSON: {\"explanation\": \"...\", \"others\": "
-                "[{\"option\": \"A\", \"why\": \"...\", \"from\": \"teacher|design|reference\"}]}")
+                "of soil, not deep channels.'). Cover EVERY one of these letters. Use the TEACHER'S "
+                "EXPLANATION, the KICD DESIGN or the REFERENCE MATERIAL when they cover it; otherwise a "
+                f"basic Grade {grade} textbook fact you are certain of (\"from\": \"general\"). Name the "
+                "source in \"from\". Only if you are genuinely unsure of a letter, leave it out. Never "
+                "guess.\n\nJSON: {\"explanation\": \"...\", \"others\": "
+                "[{\"option\": \"A\", \"why\": \"...\", \"from\": \"teacher|design|reference|general\"}]}")
         else:
             prompt += "\n\nJSON: {\"explanation\": \"...\"}"
     try:
@@ -2367,7 +2373,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
             continue
         letter = str(o.get("option") or "").strip().upper()[:1]
         why = str(o.get("why") or "").strip()
-        if letter in others and why and str(o.get("from") or "").strip().lower() in ("teacher", "design", "reference"):
+        if letter in others and why and str(o.get("from") or "").strip().lower() in ("teacher", "design", "reference", "general"):
             points.append(f"• {letter}) {options_map[letter]}: {why}")
     if points:
         text += "\n\nThe other choices:\n" + "\n".join(dict.fromkeys(points))
@@ -2815,7 +2821,7 @@ def _grade_with_ai(
         elif claimed_correct is False and marks == question.max_marks:
             pass  # marks win - student got it right, don't penalise
 
-        feedback = result.get("feedback", "")
+        feedback = str(result.get("feedback", "") or "").replace("\\n", "\n")
         _sw_here = _is_kiswahili(question)
         # Deterministic THREE-state verdict so a partial score never reads as a
         # failure: full marks -> "Correct!", some-but-not-all -> "Partially
@@ -2846,7 +2852,8 @@ def _grade_with_ai(
             "personalized_message": result.get("personalized_message", ""),
             "study_tip":            result.get("study_tip", ""),
             "points_earned":        _to_list(result.get("points_earned", [])),
-            "points_missed":        _to_list(result.get("points_missed", [])),
+            # One missed point per mark lost - never the whole scheme.
+            "points_missed":        _to_list(result.get("points_missed", []))[:max(int(question.max_marks or 0) - marks, 0)],
         }, question, student_raw, sw)
 
     except Exception as e:
@@ -3912,6 +3919,7 @@ class _PartProxy:
         # Per-part cache for the AI-rephrased explanation (field on QuestionPart).
         self.cached_ai_explanation = getattr(part, "cached_ai_explanation", None)
         self._is_part             = True
+        self.part_label           = part.part_label
         self.worked_solution      = None
 
 
@@ -3985,10 +3993,14 @@ def _grade_multipart(question, student_answer, working_image=None) -> dict:
         label, result, raw_answer = results[part_id]
         part_obj = parts_by_id.get(part_id)
         if part_obj is not None:
-            result = _ensure_lost_marks_reason(result, _PartProxy(part_obj), str(raw_answer or ""), sw)
+            proxy = _PartProxy(part_obj)
+            result = _ensure_lost_marks_reason(result, proxy, str(raw_answer or ""), sw)
             if part_obj.question_type != "math":
-                result = {**result, "feedback": _add_spelling(_as_points(result.get("feedback", "")),
-                                                              raw_answer, _key_text(part_obj), sw)}
+                result = {**result, "feedback": _as_points(result.get("feedback", ""))}
+                # Each part is taught like a whole question: why it is right,
+                # what earned part marks, and its own part of the scheme.
+                result = _with_scheme(proxy, _explain_partial(proxy, _explain_full_marks(proxy, result)))
+                result["feedback"] = _add_spelling(result.get("feedback", ""), raw_answer, _key_text(part_obj), sw)
         total_marks += result["marks_awarded"]
         total_max   += result["max_marks"]
 
@@ -4121,7 +4133,50 @@ def _scheme_lines(text: str) -> list:
     return out
 
 
-def scheme_for_learner(text: str) -> list:
+def _json_scheme_points(text, part_label=None):
+    """A scheme saved as JSON ({"accepted_concepts": [...]}, or one block per
+    part: {"part_b": {"valid_pairs": [{"part": "Kidney", "keywords": [...]}]}})
+    as plain points. None when the text is not JSON."""
+    s = str(text or "").strip()
+    if not s.startswith(("{", "[")):
+        return None
+    try:
+        data = json.loads(s)
+    except Exception:
+        return None
+    if isinstance(data, dict) and part_label:
+        lab = str(part_label).strip("() ").lower()
+        for k in (f"part_{lab}", f"part{lab}", lab, f"({lab})"):
+            if k in data:
+                data = data[k]
+                break
+    out = []
+
+    def walk(v):
+        if isinstance(v, str):
+            if v.strip():
+                out.append(v.strip())
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+        elif isinstance(v, dict):
+            name = next((v[k] for k in ("part", "name", "item", "point", "organ", "concept") if isinstance(v.get(k), str)), None)
+            detail = next((v[k] for k in ("keywords", "functions", "function", "description", "accept", "details")
+                           if v.get(k)), None)
+            if name:
+                d = ", ".join(map(str, detail)) if isinstance(detail, (list, tuple)) else (str(detail) if detail else "")
+                out.append(f"{name}: {d}" if d else name)
+                return
+            for k, x in v.items():
+                if str(k).lower() in ("marks", "mark", "max_marks", "max", "total", "award", "rule", "rules", "notes"):
+                    continue
+                walk(x)
+
+    walk(data)
+    return out
+
+
+def scheme_for_learner(text: str, part_label=None) -> list:
     """The teacher's marking scheme as plain points a learner can read.
 
     Schemes are often written for the marker ("To award 1 mark per role, the
@@ -4132,8 +4187,11 @@ def scheme_for_learner(text: str) -> list:
     if not t:
         return []
     out = []
-    cats = _CATEGORY.findall(t)
-    if cats:
+    js = _json_scheme_points(text, part_label)
+    cats = _CATEGORY.findall(t) if js is None else []
+    if js is not None:
+        out = js
+    elif cats:
         for title, body in cats:
             title = title.strip(" .:;-")
             body = body.strip(" .:;-")
@@ -4162,13 +4220,17 @@ def _with_scheme(question, result: dict) -> dict:
     try:
         if result.get("unmarked") or question.question_type not in ("structured", "essay") or _is_maths(question):
             return result
-        fb = str(result.get("feedback") or "").strip()
+        fb = str(result.get("feedback") or "").replace("\\n", "\n").strip()
         if re.search(r"^(marking scheme|mpango wa alama)\s*:", fb, re.I | re.M):
             return result
-        points = (scheme_for_learner(getattr(question, "explanation", ""))
+        label = getattr(question, "part_label", None) if getattr(question, "_is_part", False) else None
+        points = (scheme_for_learner(getattr(question, "explanation", ""), label)
                   or [d for d, _ in (_extract_scheme_points(question) or [])][:8])
         if not points:
             return result
+        # The scheme replaces the marker's own "Other correct answers:" list
+        # (the same points again, in other words).
+        fb = re.sub(r"\n?(?:other correct answers|majibu mengine sahihi)\s*:.*\Z", "", fb, flags=re.I | re.S).strip()
         sw = _is_kiswahili(question)
         head = "Mpango wa alama:" if sw else "Marking scheme:"
         result["feedback"] = f"{fb}\n{head}\n" + "\n".join(f"• {p}" for p in points)
@@ -4192,7 +4254,7 @@ def _explain_full_marks(question, result: dict) -> dict:
         expl = str(getattr(question, "explanation", "") or "").strip()
         if earned:
             body = ("Umepata: " if sw else "You got: ") + "; ".join(earned[:4])
-        elif expl and not _looks_like_scheme_machinery(expl):
+        elif expl and not _looks_like_scheme_machinery(expl) and not expl.startswith(("{", "[")):
             body = _clean_explanation_text(expl)
             if len(body) > 400:
                 body = body[:400].rsplit(". ", 1)[0] + "."
@@ -4215,10 +4277,15 @@ def _explain_partial(question, result: dict) -> dict:
         got = float(result.get("marks_awarded") or 0)
         if not (0 < got < mx):
             return result
-        fb = str(result.get("feedback") or "").strip()
+        fb = str(result.get("feedback") or "").replace("\\n", "\n").strip()
         if re.search(r"^(you got|umepata)\s*:", fb, re.I | re.M):
             return result
-        earned = [str(p).strip() for p in _to_list(result.get("points_earned", [])) if str(p).strip()]
+        # Only when the marker's own teaching is missing (the bare fallback
+        # list); its teaching already says what was right.
+        body = _VERDICT_RE.sub("", fb).strip()
+        if body and not re.match(r"^(what you missed|ulikosa)\s*:", body, re.I):
+            return result
+        earned =[str(p).strip() for p in _to_list(result.get("points_earned", [])) if str(p).strip()]
         if not earned:
             return result
         sw = _is_kiswahili(question)

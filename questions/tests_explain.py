@@ -122,7 +122,7 @@ class ChoiceExplanations(TestCase):
             r = ai_grading.grade_answer(q, "Sheet erosion")
         self.assertEqual(r["marks_awarded"], 1)
         self.assertEqual(r["feedback"], "An even layer washed off flat land is sheet erosion.")
-        self.assertIn("take the learner FURTHER", seen[0])            # taught as a RIGHT answer
+        self.assertIn("the FACT that makes this answer right", seen[0])  # taught as a RIGHT answer
 
     def test_feedback_is_in_point_form(self):
         f = ai_grading._as_points
