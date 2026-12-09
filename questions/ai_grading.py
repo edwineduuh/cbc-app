@@ -539,7 +539,7 @@ def _sanitize_answer(text: str) -> str:
     return text
 
 
-GRADER_VERSION = "v31"  # bump to bust stale cached results (v30: the marker's teaching is no longer scrubbed away)
+GRADER_VERSION = "v32"  # bump to bust stale cached results (v30: the marker's teaching is no longer scrubbed away)
 
 
 def _question_content_version(question) -> str:
@@ -2150,6 +2150,28 @@ def _looks_like_scheme_machinery(text: str) -> bool:
     return bool(text and _SCHEME_MACHINERY_RE.search(text))
 
 
+_FILLER_RE = re.compile(
+    r"(\bshows? (?:that )?you (?:know|understand)\b|healthy lifestyle|"
+    r"\b(?:is|are) (?:very )?important in (?:your )?(?:daily|everyday|real) life|"
+    r"\bmatters? in (?:your )?(?:daily|everyday|real) life|\bin real life\b.*\bhelps?\b|"
+    r"\byour answers? correctly identif|\bwhich is (?:good|great|excellent)\b[.!]?$|"
+    r"\bknowing this (?:helps|will help)\b|\byou may not know\b)",
+    re.I)
+
+
+def _drop_filler(text: str) -> str:
+    """Drop sentences that teach nothing ('Naming X shows you know...',
+    'A healthy lifestyle helps...'). The marker is told not to write them;
+    this catches the ones it writes anyway. Verdict and headings are kept."""
+    out = []
+    for ln in str(text or "").split("\n"):
+        core = ln.strip().lstrip("•-* ").strip()
+        if core and not core.endswith(":") and _FILLER_RE.search(core):
+            continue
+        out.append(ln)
+    return "\n".join(out).strip()
+
+
 def _scrub_machinery(text: str) -> str:
     """Defensive net: drop any LINE that is UNAMBIGUOUS grader machinery (in case
     the AI echoed the marking scheme back). Uses the narrow detector so ordinary
@@ -2361,7 +2383,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
             prompt += "\n\nJSON: {\"explanation\": \"...\"}"
     try:
         data = _parse_json_response(_call_ai(prompt, None, 700 if others else 500, kiswahili=sw)) or {}
-        text = str(data.get("explanation") or "").replace("\\n", "\n").strip()
+        text = _drop_filler(str(data.get("explanation") or "").replace("\\n", "\n").strip())
     except Exception as e:
         _log.warning(f"⚠ choice explanation failed for Q{getattr(question, 'id', '?')}: {e}")
         return ""
@@ -2834,6 +2856,7 @@ def _grade_with_ai(
         _body = _strip_prefix(feedback)
         _body = re.sub(r'^(?:\\n|\s)+', '', _body)  # drop leading separators the model left
         _body = _scrub_machinery(_body)             # drop any leaked scheme-answer-list lines
+        _body = _drop_filler(_body)                 # and sentences that teach nothing
         _body = _body.replace("—", "-").replace("–", "-")  # no em/en dashes, ever
         if marks >= question.max_marks:
             _verdict = "Vizuri!" if _sw_here else "Correct!"

@@ -176,6 +176,30 @@ class TeachingIsKept(TestCase):
         self.assertIn("Other correct answers:", out)
         self.assertNotIn("Accept any", out)
 
+    def test_filler_dropped_teaching_kept(self):
+        from questions.ai_grading import _drop_filler
+        fb = ("• Naming the lungs and kidneys shows you know the main excretory organs.\n"
+              "• The kidneys filter urea out of the blood to make urine.\n"
+              "• Maintaining a healthy lifestyle helps keep your kidneys working.\n"
+              "Marking scheme:\n• Kidneys")
+        self.assertEqual(_drop_filler(fb),
+                         "• The kidneys filter urea out of the blood to make urine.\nMarking scheme:\n• Kidneys")
+
+    def test_marking_runs_at_temperature_zero(self):
+        from questions import generation
+        seen = {}
+
+        def fake(system, prompt, model, max_tokens, want_json, **kw):
+            seen.update(kw)
+            return "{}", 1, 1
+        with mock.patch.dict(generation._PROVIDERS, {"gemini": fake}), \
+                mock.patch.object(generation, "_log_call"):
+            generation._attempt("gemini", "gemini-2.5-flash", True, "", "p", 10, True, None, "marking", None)
+            self.assertEqual(seen.get("temperature"), 0)
+            seen.clear()
+            generation._attempt("gemini", "gemini-2.5-flash", True, "", "p", 10, True, None, "studio", None)
+            self.assertNotIn("temperature", seen)
+
     def test_json_scheme_becomes_points(self):
         from questions.ai_grading import scheme_for_learner
         js = '{\r\n "accepted_concepts": [\r\n "Bathing regularly with soap",\r\n "Drinking plenty of water"\r\n ]\r\n}'

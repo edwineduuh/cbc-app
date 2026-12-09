@@ -198,7 +198,7 @@ def _call_anthropic(system, prompt, model, max_tokens, want_json, images=None, t
     return text, r.usage.input_tokens, r.usage.output_tokens
 
 
-def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thinking=False):
+def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thinking=False, temperature=0.4):
     from google import genai
     from google.genai import types
 
@@ -209,7 +209,7 @@ def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thin
     cfg = types.GenerateContentConfig(
         system_instruction=system or None,
         max_output_tokens=max_tokens + (THINKING_HEADROOM if thinking else 0),
-        temperature=0.4,
+        temperature=temperature,
         response_mime_type="application/json" if want_json else "text/plain",
         thinking_config=types.ThinkingConfig(thinking_budget=-1 if thinking else 0),
     )
@@ -222,7 +222,7 @@ def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thin
         else [(model, 0), (model, 2), (model, 3), (model, 5)]
     # Gemini 3.x models reject thinking_budget=0; they get their default thinking.
     spare_cfg = types.GenerateContentConfig(
-        system_instruction=system or None, max_output_tokens=max_tokens + THINKING_HEADROOM, temperature=0.4,
+        system_instruction=system or None, max_output_tokens=max_tokens + THINKING_HEADROOM, temperature=temperature,
         response_mime_type="application/json" if want_json else "text/plain")
     for i, (m, wait) in enumerate(tries):
         time.sleep(wait)
@@ -338,6 +338,8 @@ def _attempt(prov, mdl, thinking, system, prompt, max_tokens, want_json, images,
         kw["thinking"] = thinking
     if prov == "openai" and reasoning_effort:
         kw["reasoning_effort"] = reasoning_effort
+    if prov == "gemini" and task == "marking":
+        kw["temperature"] = 0           # the same answer must always get the same mark
     started = time.time()
     text, tin, tout, err = "", 0, 0, ""
     try:
