@@ -2154,7 +2154,8 @@ _FILLER_RE = re.compile(
     r"(\bshows? (?:that )?you (?:know|understand)\b|healthy lifestyle|"
     r"\b(?:is|are) (?:very )?important in (?:your )?(?:daily|everyday|real) life|"
     r"\bmatters? in (?:your )?(?:daily|everyday|real) life|\bin real life\b.*\bhelps?\b|"
-    r"\byour answers? correctly identif|\bwhich is (?:good|great|excellent)\b[.!]?$|"
+    r"\byour answers? correctly identif|^your answers? (?:are|is) (?:fully |all |completely )?correct\b|"
+    r"^(?:well done|great job|good work)\b|\bwhich is (?:good|great|excellent)\b[.!]?$|"
     r"\bknowing this (?:helps|will help)\b|\byou may not know\b)",
     re.I)
 
