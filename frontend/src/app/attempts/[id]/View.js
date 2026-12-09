@@ -1041,11 +1041,15 @@ export default function AttemptResultsPage() {
 
   const handleShare = async () => {
     const score = Math.round(results?.score ?? 0);
-    const url = window.location.href;
-    const text = `I scored ${score}% on ${results?.quiz?.title || "a quiz"} on StadiSpace! 📚\nSee my results and improve at ${url}`;
+    // A results page is private to the learner, so the link is to the quiz:
+    // whoever gets it can sit the same quiz. It goes in once - share sheets
+    // add `url` to the text themselves.
+    const quizId = results?.quiz?.id;
+    const url = quizId ? `${window.location.origin}/quizzes/${quizId}` : window.location.origin;
+    const text = `I scored ${score}% in ${results?.quiz?.title || "a quiz"} on StadiSpace. Can you beat it?`;
     if (navigator.share) {
       try {
-        await navigator.share({ title: "StadiSpace Results", text, url });
+        await navigator.share({ title: "My StadiSpace result", text, url });
       } catch (e) {
         console.error(e);
       }
