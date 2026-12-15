@@ -48,7 +48,7 @@ class RegisterView(generics.CreateAPIView):
                 send_sms(
                     user.parent_phone,
                     f"Hi {user.parent_name or 'there'}! {child_name} just joined StadiSpace. "
-                    f"They get a free quiz every day - full feedback included. "
+                    f"Their first 5 quizzes come with everything open, then a free quiz every day. "
                     f"See their progress at stadispace.co.ke"
                 )
             except BaseException:

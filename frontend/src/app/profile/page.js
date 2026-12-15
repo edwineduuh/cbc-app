@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import ParentEmailCard from "@/components/ParentEmailCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme as useThemeContext } from "@/contexts/ThemeContext";
 import { useTheme } from "@/hooks/useTheme";
@@ -317,6 +318,7 @@ export default function SettingsPage() {
                   exit={{ opacity: 0, y: -8 }}
                   className="space-y-6"
                 >
+                  <ParentEmailCard />
                   <Section
                     title="Profile Information"
                     description="Your personal details on this account"

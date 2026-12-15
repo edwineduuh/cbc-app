@@ -93,6 +93,7 @@ const NAV = {
         { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
         { href: "/admin/accounts", label: "Accounts", icon: UserCog },
         { href: "/admin/email", label: "Email", icon: Mail },
+        { href: "/admin/parent-reports", label: "Parent reports", icon: Mail },
         { href: "/admin/prices", label: "Prices", icon: Tag },
       ]},
       { title: "Question bank", items: [
@@ -122,7 +123,7 @@ const NAV = {
 function isChromeless(pathname) {
   return (
     pathname === "/" ||
-    ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/welcome", "/account-status",
+    ["/login", "/register", "/forgot-password", "/reset-password", "/verify-email", "/parent-reports", "/welcome", "/account-status",
      "/terms", "/privacy", "/refunds"]
       .some((p) => pathname === p || pathname.startsWith(p + "/")) ||
     pathname.startsWith("/auth/") ||

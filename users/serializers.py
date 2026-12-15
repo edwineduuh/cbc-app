@@ -137,7 +137,9 @@ class RegisterSerializer(serializers.ModelSerializer):
             last_name=validated_data.get('last_name', ''),
             parent_name=validated_data.get('parent_name', ''),
             parent_phone=validated_data.get('parent_phone', ''),
-            parent_email=validated_data.get('parent_email', ''),
+            # Their own address is not a parent's.
+            parent_email=('' if validated_data.get('parent_email', '').lower() == validated_data['email']
+                          else validated_data.get('parent_email', '').lower()),
             school_name=validated_data.get('school_name', ''),
             # In at once: nobody waits on an email or an admin. Verifying the
             # email is a reminder, not a gate. (Facilitators wait only when

@@ -31,7 +31,7 @@ def send_payment_receipt_email(user, plan_name, amount, mpesa_code, days):
         f"Plan: {plan_name}\n"
         f"Duration: {days} days\n"
         f"Student: {user.first_name} {user.last_name}\n\n"
-        f"Your child now has unlimited access to all quizzes, AI-powered "
+        f"Your child now has unlimited access to all quizzes, instant "
         f"marking, and detailed performance analytics.\n\n"
         f"Track their progress at https://stadispace.co.ke/dashboard\n\n"
         f"Thank you for investing in your child's education!\n"
@@ -68,14 +68,14 @@ def send_welcome_email(user):
         recipient = parent_email
         greeting = f"Hi {parent_name or 'there'},"
         subject = f"Welcome to StadiSpace - {child_name}'s learning journey starts now!"
-        intro = f"Welcome to StadiSpace! {child_name}'s account is ready with 3 free quizzes to explore."
+        intro = f"Welcome to StadiSpace! {child_name}'s account is ready, and the first 5 quizzes come with everything open."
         body_name = child_name
     elif user.email:
         # No parent email - email goes to student, greet student
         recipient = user.email
         greeting = f"Hi {child_name},"
         subject = "Welcome to StadiSpace - your learning journey starts now!"
-        intro = "Your StadiSpace account is ready with 3 free quizzes to explore."
+        intro = "Your StadiSpace account is ready, and your first 5 quizzes come with everything open."
         body_name = "You"
     else:
         return False
@@ -84,13 +84,13 @@ def send_welcome_email(user):
         f"{greeting}\n\n"
         f"{intro}\n\n"
         f"What {body_name} get{'s' if body_name != 'You' else ''}:\n"
-        f"  - 3 free quizzes with full AI-powered feedback\n"
-        f"  - All CBE learning areas, Grades 4-10\n"
+        f"  - The first 5 quizzes with everything open, then a free quiz every day\n"
+        f"  - All CBE learning areas, Grades 4 to 11\n"
         f"  - Instant marking with detailed explanations\n"
         f"  - Progress tracking and performance analytics\n\n"
         f"Start learning: https://stadispace.co.ke/explore\n\n"
-        f"When ready for unlimited access, subscribe from KES 149/week "
-        f"via M-Pesa.\n\n"
+        f"When ready for unlimited access, subscribe "
+        f"via M-Pesa: https://stadispace.co.ke/subscribe\n\n"
         f"- The StadiSpace Team"
     )
 

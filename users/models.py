@@ -68,6 +68,12 @@ class User(AbstractUser):
         help_text='Parent phone in 2547XXXXXXXX format')
     parent_email = models.EmailField(blank=True, default='',
         help_text='Parent email for receipts & progress reports')
+    # The learner types the address, so its owner must say yes before any
+    # results go there (users/parent_reports.py).
+    parent_email_asked = models.BooleanField(default=False)
+    parent_email_confirmed = models.BooleanField(default=False)
+    parent_reports_stopped = models.BooleanField(default=False,
+        help_text='The parent asked to stop the automatic messages')
 
     # FREE TIER - one free quiz per day, every day
     # Date-based rather than a counter: claiming the same day twice is a no-op,
@@ -394,3 +400,29 @@ class EmailBroadcast(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class ParentReportSettings(models.Model):
+    """The switches for automatic parent messages. One row; all off at first."""
+    weekly_email = models.BooleanField(default=False)
+    trial_sms = models.BooleanField(default=False)
+    trial_sms_since = models.DateTimeField(null=True, blank=True)
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+class ParentReport(models.Model):
+    """One automatic message to a parent. The unique row is also the claim
+    that stops two server processes sending the same one."""
+    student = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="parent_reports")
+    kind = models.CharField(max_length=10)                          # ask | weekly | trial
+    period = models.DateField(help_text="The day it belongs to: the Sunday, or the day the trial started")
+    status = models.CharField(max_length=10, default="sending")     # sending | sent | failed
+    quizzes = models.PositiveIntegerField(default=0)
+    was_subscribed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["student", "kind", "period"], name="one_parent_report")]

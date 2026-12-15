@@ -21,6 +21,7 @@ function RegisterPage() {
     password2: "",
     grade: "",
     parent_phone: "",
+    parent_email: "",
     school_name: "",
   });
   const isFacilitator = formData.role === "teacher";
@@ -55,6 +56,10 @@ function RegisterPage() {
       const rawPhone = formData.parent_phone.replace(/\D/g, "").replace(/^0/, "");
       if (!rawPhone) newErrors.parent_phone = "Parent phone is required";
       else if (rawPhone.length !== 9) newErrors.parent_phone = "Enter 9 digits (e.g. 712345678)";
+      const parentEmail = formData.parent_email.trim().toLowerCase();
+      if (parentEmail && !/^\S+@\S+\.\S+$/.test(parentEmail)) newErrors.parent_email = "Check this email";
+      else if (parentEmail && parentEmail === formData.email.trim().toLowerCase())
+        newErrors.parent_email = "This is your own email. Enter your parent's, or leave it empty";
     }
     return newErrors;
   };
@@ -80,6 +85,7 @@ function RegisterPage() {
             grade: parseInt(formData.grade),
             parent_phone:
               "254" + formData.parent_phone.replace(/\D/g, "").replace(/^0/, ""),
+            parent_email: formData.parent_email.trim().toLowerCase(),
           }),
     };
 
@@ -360,6 +366,27 @@ function RegisterPage() {
                     )}
                     <p className="mt-1 text-[11px] text-gray-400">
                       For progress updates & M-Pesa payment
+                    </p>
+                  </div>
+                  )}
+
+                  {!isFacilitator && (
+                  <div>
+                    <label htmlFor="parent_email" className={labelCls}>Parent Email (optional)</label>
+                    <input
+                      id="parent_email"
+                      type="email"
+                      name="parent_email"
+                      value={formData.parent_email}
+                      onChange={(e) => setFormData({ ...formData, parent_email: e.target.value })}
+                      placeholder="parent@example.com"
+                      className={inputCls("parent_email")}
+                    />
+                    {errors.parent_email && (
+                      <p className="mt-1 text-xs text-red-500">{errors.parent_email}</p>
+                    )}
+                    <p className="mt-1 text-[11px] text-gray-400">
+                      For a short progress report every week
                     </p>
                   </div>
                   )}

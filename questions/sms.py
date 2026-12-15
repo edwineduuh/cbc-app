@@ -21,8 +21,12 @@ def send_sms(phone_number, message):
                 phone_number = '+' + phone_number
         
         response = sms.send(message, [phone_number])
-        logger.info("SMS sent to %s: %s", phone_number, response)
-        return True
+        # Africa's Talking answers normally even when it refuses the number or
+        # the account has no credit: only "Success" means it went.
+        people = ((response or {}).get('SMSMessageData') or {}).get('Recipients') or []
+        ok = any(p.get('status') == 'Success' for p in people)
+        (logger.info if ok else logger.error)("SMS to %s: %s", phone_number, response)
+        return ok
     except Exception as e:
         logger.error("SMS failed to %s: %s", phone_number, e)
         return False

@@ -13,11 +13,16 @@ from .views import (
     streak_status, send_parent_report, email_diagnostic, change_password,
     verify_email, resend_verification, delete_account,
 )
-from . import admin_accounts, admin_email
+from . import admin_accounts, admin_email, parent_reports
 
 urlpatterns = [
     # Admin: email people from the admin panel (users/admin_email.py)
     path('admin/email/', admin_email.history, name='admin-email'),
+    # Automatic parent messages (users/parent_reports.py)
+    path('admin/parent-reports/', parent_reports.admin_state, name='admin-parent-reports'),
+    path('admin/parent-reports/sample/', parent_reports.admin_sample, name='admin-parent-reports-sample'),
+    path('parent-email/', parent_reports.parent_email, name='parent-email'),
+    path('parent-reports/answer/', parent_reports.answer, name='parent-reports-answer'),
     path('admin/email/audience/', admin_email.audience, name='admin-email-audience'),
     path('admin/email/people/', admin_email.people, name='admin-email-people'),
     path('admin/email/test/', admin_email.test, name='admin-email-test'),

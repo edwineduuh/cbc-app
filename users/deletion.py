@@ -73,6 +73,7 @@ def delete_account(user):
     user.parent_name = ""
     user.parent_phone = ""
     user.parent_email = ""
+    user.parent_email_confirmed = False
     user.school_name = ""
     user.grade = None
     user.ai_previews_used = []
