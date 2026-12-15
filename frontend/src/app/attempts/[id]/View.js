@@ -23,6 +23,8 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { renderMathHtml, tidyFeedback, answerHtml } from "@/lib/math";
 import { PartFeedbackDropdown, partResultsOf, tipLabel, stripTipPrefix } from "@/components/quiz/WorkedFeedback";
+import ClozeReview, { isCloze } from "@/components/quiz/ClozeReview";
+import { celebrateXp } from "@/components/xp/XpChip";
 import FinancialStatementInput from "@/components/FinancialStatementInput";
 import { notify } from "@/lib/notify";
 const API =
@@ -777,6 +779,15 @@ export default function AttemptResultsPage() {
   const reportCardRef = useRef(null);
 
   const [results, setResults] = useState(null);
+  // XP earned on this quiz floats out of the XP chip and counts up - once per attempt.
+  useEffect(() => {
+    const xp = results?.xp_earned;
+    if (!xp || !results?.id) return;
+    const k = `ss-xp-shown-${results.id}`;
+    try { if (sessionStorage.getItem(k) || localStorage.getItem(k)) return; localStorage.setItem(k, "1"); } catch {}
+    const t = setTimeout(() => celebrateXp(xp, { label: "this quiz" }), 600);
+    return () => clearTimeout(t);
+  }, [results?.id, results?.xp_earned]);
   const [quizGrade, setQuizGrade] = useState(null);
   const [credits, setCredits] = useState(0);
   const [isPremium, setIsPremium] = useState(false);
@@ -1727,9 +1738,18 @@ export default function AttemptResultsPage() {
                 {/* Expanded content */}
                 {isOpen && (
                   <div style={{ padding: "0 20px 20px" }}>
+                    {/* ── PASSAGE WITH BLANKS: reviewed as one passage ── */}
+                    {item.question_type === "multipart" &&
+                      isCloze(results.quiz?.questions?.find((q) => String(q.id) === String(qId)), item.part_results) && (
+                        <ClozeReview
+                          quizQ={results.quiz.questions.find((q) => String(q.id) === String(qId))}
+                          partResults={item.part_results}
+                        />
+                      )}
                     {/* ── MULTIPART: each part as a full independent card ── */}
                     {item.question_type === "multipart" &&
-                      item.part_results?.length > 0 && (
+                      item.part_results?.length > 0 &&
+                      !isCloze(results.quiz?.questions?.find((q) => String(q.id) === String(qId)), item.part_results) && (
                         <div
                           style={{
                             display: "flex",

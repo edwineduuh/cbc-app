@@ -25,6 +25,7 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { renderMathHtml, tidyFeedback, answerHtml } from "@/lib/math";
 import AnswerOption, { optionTex, correctLetterOf } from "@/components/quiz/AnswerOption";
+import { celebrateXp } from "@/components/xp/XpChip";
 import { statusOf, partResultsOf, PartFeedbackDropdown, tipLabel, stripTipPrefix, isLongKey, keyHtml } from "@/components/quiz/WorkedFeedback";
 import { notify } from "@/lib/notify";
 
@@ -42,6 +43,8 @@ function HintBox({ questionId, text, onLoaded, sw }) {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || (sw ? "Kidokezo hakipatikani sasa." : "The hint isn't available right now."));
       onLoaded(d.hint);
+      // The hint halves what this question can earn (10 -> 5): show it.
+      celebrateXp(-5, { label: sw ? "kidokezo" : "hint used", preview: true });
     } catch (e) {
       setErr(e.message);
     } finally {

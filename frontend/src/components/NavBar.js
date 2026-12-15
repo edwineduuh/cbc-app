@@ -19,6 +19,7 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import Logo, { BrandSymbol } from "@/components/brand/Logo";
+import XpChip from "@/components/xp/XpChip";
 import { useStudentView, setStudentView } from "@/lib/studentView";
 import { GradePicker } from "@/components/studentView/StudentViewSwitch";
 import {
@@ -246,6 +247,7 @@ export default function Navbar() {
               <span>Upgrade to Premium</span>
             </Link>
           )}
+          {portal === "student" && !collapsed && <div className="mb-2"><XpChip /></div>}
           <ProfileMenu {...menuProps} placement="up" compact={collapsed} />
         </div>
       </aside>
@@ -271,6 +273,7 @@ export default function Navbar() {
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> Upgrade
             </Link>
           )}
+          {portal === "student" && <XpChip />}
           <ProfileMenu {...menuProps} placement="down" compact />
         </div>
       </header>
