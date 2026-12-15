@@ -2706,7 +2706,7 @@ export default function QuizTakePage() {
               style={{ flexShrink: 0, background: "transparent", color: "var(--text)", border: "1px solid var(--border)",
                        borderRadius: 10, padding: "0 12px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
             >
-              {isKiswahili ? "Rudisha wima" : "Turn back"}
+              Turn back
             </button>
           )}
           <button
@@ -2779,9 +2779,7 @@ export default function QuizTakePage() {
                 fontWeight: 500,
               }}
             >
-              {isKiswahili
-                ? "Soma kifungu na swali pamoja, simu ikiwa upande."
-                : "Read the passage beside the question, with the phone sideways."}
+              Read the passage beside the question, with the phone sideways.
             </p>
             {offerTurn && (
               <button
@@ -2789,12 +2787,12 @@ export default function QuizTakePage() {
                 style={{ flexShrink: 0, background: "#0E7490", color: "#fff", border: "none", borderRadius: 10,
                          padding: "9px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
               >
-                {isKiswahili ? "Geuza" : "Turn"}
+                Turn
               </button>
             )}
             <button
               onClick={() => setTiltDismissed(true)}
-              aria-label={isKiswahili ? "Funga" : "Dismiss"}
+              aria-label="Dismiss"
               style={{
                 flexShrink: 0,
                 background: "transparent",
