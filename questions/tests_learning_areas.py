@@ -362,3 +362,15 @@ class ShortSchemeAndVideos(TestCase):
         self.assertEqual(r["videos"], ["-Xsi-vK6vYk"])
         self.assertEqual(seen, ["Draw the box first."])
         self.assertEqual(q.explanation, self.VIDEO)
+
+    def test_scheme_hidden_when_the_feedback_teaches_it(self):
+        from questions.ai_grading import _with_scheme
+        fb = ("• 'No' does not explain how silage is preserved.\n• Green forage is chopped and packed tightly, then covered "
+              "to keep out air.\n• Without oxygen, bacteria ferment sugars in the forage and produce lactic acid.\n"
+              "• The acid stops spoilage microorganisms from growing, preserving the forage.")
+        with mock.patch("questions.ai_grading._call_ai",
+                        return_value="Forage is chopped and packed tightly.\nBacteria ferment sugars into lactic acid.\n"
+                                     "The acid lowers the pH to about 4.0.\nLow pH stops spoilage microorganisms."):
+            r = _with_scheme(self.q(self.SILAGE), {"marks_awarded": 0, "max_marks": 3,
+                                                   "feedback": fb + "\nMarking scheme:\n• " + "x" * 240})
+        self.assertEqual(r["feedback"], fb)

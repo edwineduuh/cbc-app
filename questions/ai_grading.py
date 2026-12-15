@@ -4483,6 +4483,23 @@ def _short_scheme(question, points: list, sw: bool) -> list:
     return trimmed
 
 
+def _stems(text: str) -> set:
+    return {w[:5] for w in re.findall(r"[^\W\d_]{4,}", str(text).lower())} - {"with", "that", "this", "from", "they", "them",
+                                                                         "which", "into", "such", "have", "kwa", "katik"}
+
+
+def _already_taught(feedback: str, points: list) -> bool:
+    """The feedback already teaches most of the scheme's points."""
+    said = _stems(feedback)
+    if len(said) < 8 or not points:
+        return False
+    hit = 0
+    for p in points:
+        words = _stems(p)
+        hit += bool(words) and len(words & said) >= 0.4 * len(words)
+    return hit >= 0.6 * len(points)
+
+
 _SCHEME_BLOCK = re.compile(r"\n?^(?:marking scheme|mpango wa alama)\s*:[ \t]*\n(?:[ \t]*•[^\n]*(?:\n|\Z))+", re.I | re.M)
 
 
@@ -4495,9 +4512,9 @@ def _with_scheme(question, result: dict) -> dict:
         after = ""
         if re.search(r"^(marking scheme|mpango wa alama)\s*:", fb, re.I | re.M):
             old = _SCHEME_BLOCK.search(fb)
-            # Marked before schemes were kept short: write it again.
-            if not old or all(len(l) <= SCHEME_POINT_MAX + 42 for l in old.group(0).splitlines()):
+            if not old:
                 return result
+            # Written again: it may be from before schemes were short.
             fb, after = fb[:old.start()].strip(), fb[old.end():].strip()
         label = getattr(question, "part_label", None) if getattr(question, "_is_part", False) else None
         points = (scheme_for_learner(getattr(question, "explanation", ""), label)
@@ -4508,7 +4525,12 @@ def _with_scheme(question, result: dict) -> dict:
         # (the same points again, in other words).
         fb = re.sub(r"\n?(?:other correct answers|majibu mengine sahihi)\s*:.*\Z", "", fb, flags=re.I | re.S).strip()
         sw = _is_kiswahili(question)
-        points = _short_scheme(question, points, sw)
+        if not _already_taught(fb, [_trim_point(p) for p in points]):
+            points = _short_scheme(question, points, sw)
+        if _already_taught(fb, points):
+            # The feedback says the same things: never make a learner read them twice.
+            result["feedback"] = fb + (f"\n{after}" if after else "")
+            return result
         head = "Mpango wa alama:" if sw else "Marking scheme:"
         result["feedback"] = f"{fb}\n{head}\n" + "\n".join(f"• {p}" for p in points) + (f"\n{after}" if after else "")
     except Exception as e:
