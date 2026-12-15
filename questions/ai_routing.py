@@ -130,6 +130,10 @@ def fallback_for(service: str, used: Route | None) -> Route | None:
     fb = usable(parse(getattr(settings, "AI_FALLBACK", "")) or FALLBACK.get(service))
     if used and fb == used and used.provider == "openai":
         fb = OFF_OPENAI
+    # Groq's free models are weak in Kiswahili: Kiswahili marking never falls
+    # back to them (the learner is told to try again instead of a wrong mark).
+    if fb and fb.provider == "groq" and service == "marking_kiswahili":
+        return None
     return fb if fb and fb != used else None
 
 
