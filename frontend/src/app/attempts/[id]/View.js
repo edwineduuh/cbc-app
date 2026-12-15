@@ -24,6 +24,7 @@ import "katex/dist/katex.min.css";
 import { renderMathHtml, tidyFeedback, answerHtml } from "@/lib/math";
 import { PartFeedbackDropdown, partResultsOf, tipLabel, stripTipPrefix } from "@/components/quiz/WorkedFeedback";
 import ClozeReview, { isCloze } from "@/components/quiz/ClozeReview";
+import TrialCard from "@/components/TrialCard";
 import { celebrateXp } from "@/components/xp/XpChip";
 import FinancialStatementInput from "@/components/FinancialStatementInput";
 import { notify } from "@/lib/notify";
@@ -1563,6 +1564,8 @@ export default function AttemptResultsPage() {
           </div>
         </motion.div>
 
+        {/* Free trial: how many full quizzes are left, or the results to show a parent */}
+        <TrialCard />
         {/* Detailed Feedback */}
         <h2
           style={{

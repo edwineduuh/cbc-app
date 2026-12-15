@@ -1,12 +1,13 @@
-"""Signup helpers. start_trial() gives a new student a 3-day full-access trial,
-once per person: an account whose parent phone already had a trial gets none.
+"""Signup helpers. start_trial() gives a new student full access for their
+first TRIAL_QUIZZES quizzes, used within TRIAL_DAYS days - once per person: an account whose parent phone already had a trial gets none.
 Called from the email signup and Google sign-in, so accounts made by admins
 or scripts never get one."""
 from datetime import timedelta
 
 from django.utils import timezone
 
-TRIAL_DAYS = 3
+TRIAL_DAYS = 14        # the trial ends after TRIAL_QUIZZES quizzes or this many days
+TRIAL_QUIZZES = 5
 
 
 def start_trial(user):

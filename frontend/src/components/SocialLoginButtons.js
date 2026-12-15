@@ -138,10 +138,13 @@ export default function SocialLoginButtons({ role = "", onError }) {
         className={socialButtonCls} style={socialButtonStyle}>
         {busy === "google" ? <Spinner /> : <GoogleMark />} Continue with Google
       </button>
+      {/* Microsoft sign-in: hidden until its Azure keys are set up. */}
+      {false && (
       <button type="button" onClick={() => start("microsoft")} disabled={!!busy}
         className={socialButtonCls} style={socialButtonStyle}>
         {busy === "microsoft" ? <Spinner /> : <MicrosoftMark />} Continue with Microsoft
       </button>
+      )}
       {error && !onError && (
         <p role="alert" className="text-sm rounded-xl px-4 py-3"
           style={{ color: "#F7A1A7", background: "rgba(240,113,120,0.10)", border: "1px solid rgba(240,113,120,0.35)" }}>

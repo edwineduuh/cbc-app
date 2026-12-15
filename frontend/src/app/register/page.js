@@ -114,7 +114,7 @@ function RegisterPage() {
   const labelCls = "block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1.5";
 
   const perks = [
-    "A free quiz every day - no card needed",
+    "First 5 quizzes with everything open, then a free quiz every day - no card needed",
     "All CBE learning areas, Grades 4-11",
     "Instant marking with detailed feedback",
     "Pay via M-Pesa when ready",
@@ -190,7 +190,7 @@ function RegisterPage() {
                   <div>
                     <p className="font-bold text-teal-800 text-sm">You&apos;re enjoying StadiSpace!</p>
                     <p className="text-teal-700 text-xs mt-0.5">
-                      Create a free account for a free quiz every day - no payment needed.
+                      Create a free account: your first 5 quizzes with everything open, then a free quiz every day - no payment needed.
                     </p>
                   </div>
                 </div>
@@ -440,7 +440,7 @@ function RegisterPage() {
               <div className="mt-5 flex items-center justify-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-5 py-3">
                 <span className="text-amber-500">✦</span>
                 <p className="text-xs font-medium text-amber-800">
-                  A free quiz every day · Full feedback · No card · M-Pesa accepted
+                  5 full quizzes free, then one a day · Full feedback · No card · M-Pesa accepted
                 </p>
               </div>
 

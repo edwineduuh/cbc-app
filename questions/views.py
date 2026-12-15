@@ -1344,7 +1344,7 @@ def submit_quiz(request):
             pass
 
         if not has_subscription and getattr(user, "in_trial", False):
-            has_subscription = True                      # 3-day full-access trial
+            has_subscription = True                      # free trial
         if not has_subscription and not user.free_quiz_available_today:
             return Response({
                 'error': 'Today\'s free quiz already used',
@@ -1565,6 +1565,7 @@ class SubscriptionStatusView(APIView):
             pass
 
         if user.in_trial:
+            from users.signals import TRIAL_QUIZZES
             return Response({
                 'status': 'trial',
                 'has_access': True,
@@ -1572,6 +1573,8 @@ class SubscriptionStatusView(APIView):
                 'end_date': user.trial_end,
                 'days_remaining': max(0, (user.trial_end - timezone.now()).days),
                 'trial': True,
+                'quizzes_used': user.trial_quizzes_used,
+                'quizzes_total': TRIAL_QUIZZES,
             })
 
         # Free tier: one quiz per day

@@ -53,7 +53,7 @@ export const metadata = {
     siteName: "StadiSpace",
     title: "StadiSpace - CBE Quizzes & Learning for Kenyan Students",
     description:
-      "Interactive quizzes, instant marking of MCQ and structured questions, and progress tracking for CBE students in Grades 4-11. Start free with a quiz every day.",
+      "Interactive quizzes, instant marking of MCQ and structured questions, and progress tracking for CBE students in Grades 4-11. Start free: your first 5 quizzes with everything open, then a quiz every day.",
     images: [
       {
         url: "/opengraph-image.png",

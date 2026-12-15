@@ -185,9 +185,23 @@ class User(AbstractUser):
         return self.free_quiz_available_today
 
     @property
+    def trial_quizzes_used(self):
+        """Quizzes handed in since the trial started (the trial is usage-based)."""
+        if not self.trial_start:
+            return 0
+        if not hasattr(self, "_trial_used"):
+            from questions.models import Attempt
+            self._trial_used = Attempt.objects.filter(
+                student_id=self.pk, started_at__gte=self.trial_start,
+                status__in=("completed", "grading")).count()
+        return self._trial_used
+
+    @property
     def in_trial(self):
-        """Inside the 3-day full-access trial given at signup."""
-        return bool(self.trial_end and self.trial_end > timezone.now())
+        """Full access for the first TRIAL_QUIZZES quizzes, within TRIAL_DAYS days of signup."""
+        from users.signals import TRIAL_QUIZZES
+        return bool(self.trial_end and self.trial_end > timezone.now()
+                    and self.trial_quizzes_used < TRIAL_QUIZZES)
 
     @property
     def has_access(self):

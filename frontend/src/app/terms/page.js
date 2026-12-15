@@ -50,7 +50,7 @@ export default function TermsPage() {
       <section>
         <h2>4. Free use and paid plans</h2>
         <ul>
-          <li>Every learner can take one free quiz a day.</li>
+          <li>A new learner gets full access for their first 5 quizzes, used within 14 days (once per parent phone number). After that, every learner can take one free quiz a day.</li>
           <li>Paid plans (Weekly, Monthly and Termly) unlock unlimited quizzes and Premium revision material for the time you paid for. The current prices are shown on the <Link href="/subscribe">plans page</Link>.</li>
           <li>Some documents have their own price. You buy them once and keep access to them.</li>
           <li>Payment is by M-Pesa. Plans do <strong>not</strong> renew by themselves: nothing is taken from your M-Pesa unless you approve a payment.</li>

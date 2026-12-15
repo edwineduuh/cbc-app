@@ -649,3 +649,39 @@ def delete_account(request):
     except CannotDelete as e:
         return Response({'error': str(e)}, status=status.HTTP_403_FORBIDDEN)
     return Response({'deleted': True})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def trial_status(request):
+    """GET /api/auth/trial/ - the usage-based free trial: how much is left
+    and, once it has started, a summary a child can show a parent (quizzes
+    done, scores, strongest and weakest subject)."""
+    from django.db.models import Avg
+    from questions.models import Attempt
+    from users.signals import TRIAL_QUIZZES
+    u = request.user
+    try:
+        subscribed = bool(u.subscription.is_valid)
+    except Exception:
+        subscribed = False
+    if not u.trial_start or subscribed:
+        return Response({'state': 'none', 'subscribed': subscribed})
+    done = (Attempt.objects.filter(student=u, started_at__gte=u.trial_start, status='completed')
+            .select_related('quiz__subject').order_by('started_at'))
+    by_subject = list(done.values('quiz__subject__name').annotate(avg=Avg('score')).order_by('-avg'))
+    summary = {
+        'quizzes': done.count(),
+        'average': round(done.aggregate(a=Avg('score'))['a'] or 0),
+        'best_subject': by_subject[0]['quiz__subject__name'] if by_subject else None,
+        'weakest_subject': by_subject[-1]['quiz__subject__name'] if len(by_subject) > 1 else None,
+        'results': [{'title': a.quiz.title, 'subject': getattr(a.quiz.subject, 'name', ''),
+                     'score': round(a.score or 0)} for a in done[:TRIAL_QUIZZES]],
+    }
+    return Response({
+        'state': 'active' if u.in_trial else 'ended',
+        'quizzes_used': u.trial_quizzes_used,
+        'quizzes_total': TRIAL_QUIZZES,
+        'ends_at': u.trial_end,
+        'summary': summary,
+    })

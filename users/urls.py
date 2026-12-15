@@ -9,7 +9,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 #     path('token/refresh/', TokenRefreshView.as_view(), name='token-refresh'),
 
 from .views import (
-    GoogleLogin, MicrosoftLogin, update_profile, credits_status, forgot_password, reset_password,
+    GoogleLogin, MicrosoftLogin, update_profile, credits_status, trial_status, forgot_password, reset_password,
     streak_status, send_parent_report, email_diagnostic, change_password,
     verify_email, resend_verification, delete_account,
 )
@@ -41,6 +41,7 @@ urlpatterns = [
     path('auth/me/', update_profile, name='update-profile'),
 
     path('credits/status/', credits_status, name='credits-status'),
+    path('trial/', trial_status, name='trial-status'),
     path('streak/', streak_status, name='streak-status'),
     path('parent-report/', send_parent_report, name='parent-report'),
 

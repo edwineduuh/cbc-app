@@ -147,7 +147,7 @@ export default function LandingPage() {
     {
       n: "01",
       title: "Sign up. It's free.",
-      desc: "Create your account in under a minute. No card required. You get a free quiz every day, from day one.",
+      desc: "Create your account in under a minute. No card required. Your first 5 quizzes come with everything open, then a free quiz every day.",
     },
     {
       n: "02",
@@ -440,7 +440,7 @@ export default function LandingPage() {
               >
                 Curriculum practice for Grades 4 to 11, set by Kenyan teachers,
                 with instant marking and clear explanations. Plus revision resources
-                and StadiSpace Trivia - quick, fun rounds to challenge your brain.
+                and StadiPlay - quick, fun games to challenge your brain.
               </motion.p>
 
               <motion.div
@@ -488,7 +488,7 @@ export default function LandingPage() {
                   <span style={{ color: "var(--text)", fontWeight: 600 }}>
                     Free to start:
                   </span>{" "}
-                  one quiz every day. No card needed.
+                  your first 5 quizzes with everything open, then one quiz every day. No card needed.
                 </p>
               </motion.div>
             </div>
@@ -942,7 +942,7 @@ export default function LandingPage() {
                 marginBottom: 24,
               }}
             >
-              A free quiz every day. Sign up in seconds.
+              First 5 quizzes with everything open, then a free quiz every day. Sign up in seconds.
               <br />
               <em style={{ color: "rgba(255,255,255,0.75)" }}>
                 Just your child and a question.
@@ -1720,7 +1720,7 @@ export default function LandingPage() {
                 margin: "0 auto 40px",
               }}
             >
-              A free quiz every day. No card. Sign up in seconds. Just a student, a
+              First 5 quizzes with everything open, then a free quiz every day. No card. Sign up in seconds. Just a student, a
               question, and everything that follows when they finally understand{" "}
               <em>why.</em>
             </p>
@@ -1746,7 +1746,7 @@ export default function LandingPage() {
               </button>
             </Link>
             <p style={{ color: "var(--text)", fontSize: 13, marginTop: 16 }}>
-              Free quiz every day · M-Pesa accepted · Cancel anytime
+              5 full quizzes free, then one a day · M-Pesa accepted · Cancel anytime
             </p>
           </FadeIn>
         </div>
