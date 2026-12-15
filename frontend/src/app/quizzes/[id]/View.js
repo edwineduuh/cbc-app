@@ -1944,7 +1944,7 @@ export default function QuizTakePage() {
   const tapOnly = !!currentQ && (currentQ.parts?.length
     ? currentQ.parts.every((p) => p.question_type === "mcq")
     : currentQ.question_type === "mcq");
-  const { canTurn, declined: turnDeclined, turn: turnSideways } = useSidewaysReading({
+  const { canTurn, declined: turnDeclined, turned, turn: turnSideways, turnBack } = useSidewaysReading({
     want: !!currentQ?.passage && tapOnly,
     portraitPhone: isPortraitPhone,
   });
@@ -2576,6 +2576,7 @@ export default function QuizTakePage() {
           .question-nav, .ss-updated { display: none !important; }
           .quiz-top > div { height: 40px !important; max-width: none !important; }
           .quiz-top button { width: 30px !important; height: 30px !important; border-width: 1px !important; }
+          .quiz-top .quiz-turnback { width: auto !important; }
           .quiz-bottom { padding: 6px 16px !important; }
           .quiz-bottom > div { max-width: none !important; }
           .quiz-bottom button { height: 36px !important; border-radius: 10px !important; box-shadow: none !important; }
@@ -2698,6 +2699,16 @@ export default function QuizTakePage() {
               />
             </div>
           </div>
+          {turned && (
+            <button
+              className="quiz-turnback"
+              onClick={turnBack}
+              style={{ flexShrink: 0, background: "transparent", color: "var(--text)", border: "1px solid var(--border)",
+                       borderRadius: 10, padding: "0 12px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
+            >
+              {isKiswahili ? "Rudisha wima" : "Turn back"}
+            </button>
+          )}
           <button
             onClick={() => setShowNav((p) => !p)}
             style={{

@@ -15,6 +15,7 @@ export default function useSidewaysReading({ want, portraitPhone }) {
   const on = useRef(false);
   const [canTurn, setCanTurn] = useState(false);
   const [declined, setDeclined] = useState(false);
+  const [turned, setTurned] = useState(false); // sideways because we turned it
 
   useEffect(() => {
     setCanTurn(!!(window.screen?.orientation?.lock && document.documentElement.requestFullscreen));
@@ -23,6 +24,7 @@ export default function useSidewaysReading({ want, portraitPhone }) {
   const leave = useCallback(() => {
     if (!on.current) return;
     on.current = false;
+    setTurned(false);
     try { window.screen.orientation.unlock(); } catch {}
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }, []);
@@ -33,6 +35,7 @@ export default function useSidewaysReading({ want, portraitPhone }) {
     try {
       if (!document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: "hide" });
       await window.screen.orientation.lock("landscape");
+      if (on.current) setTurned(true);
     } catch {
       leave();
     }
@@ -47,6 +50,7 @@ export default function useSidewaysReading({ want, portraitPhone }) {
     const changed = () => {
       if (document.fullscreenElement || !on.current) return;
       on.current = false;
+      setTurned(false);
       setDeclined(true);
       try { window.screen.orientation.unlock(); } catch {}
     };
@@ -54,5 +58,11 @@ export default function useSidewaysReading({ want, portraitPhone }) {
     return () => { document.removeEventListener("fullscreenchange", changed); leave(); };
   }, [leave]);
 
-  return { canTurn, declined, turn };
+  // The learner's own choice: upright now, and not turned again by itself.
+  const turnBack = useCallback(() => {
+    setDeclined(true);
+    leave();
+  }, [leave]);
+
+  return { canTurn, declined, turned, turn, turnBack };
 }
