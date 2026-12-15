@@ -415,3 +415,16 @@ class ShortSchemeAndVideos(TestCase):
             r = _with_scheme(self.q(self.SILAGE), {"marks_awarded": 0, "max_marks": 3, "feedback": "No.",
                                                    "study_tip": "For an explain question, link each stage."})
         self.assertTrue(r["study_tip"].startswith("PALS: "))
+
+    def test_one_question_keeps_one_trick(self):
+        from questions.ai_grading import _with_scheme
+        base = {"marks_awarded": 0, "max_marks": 3, "feedback": "No."}
+        got = []
+        for expl, pic in ((self.SILAGE, "A silo is a tin of pickles for cows, sealed tight."),
+                          (self.SILAGE + " More notes.", "Silage is a lunch box that never goes bad.")):
+            with mock.patch("questions.ai_grading._call_ai", return_value=notes(["Pack it tightly."], picture=pic)):
+                got.append(_with_scheme(self.q(expl), {**base, "study_tip": "Something else."})["study_tip"])
+        self.assertEqual(got, ["A silo is a tin of pickles for cows, sealed tight."] * 2)
+        with mock.patch("questions.ai_grading._call_ai", side_effect=RuntimeError("down")):
+            r = _with_scheme(self.q(self.SILAGE + " Again."), {**base, "study_tip": "Something else."})
+        self.assertEqual(r["study_tip"], got[0])

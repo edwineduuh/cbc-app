@@ -4488,6 +4488,20 @@ def _memory_trick(data: dict) -> str:
     return picture if 15 <= len(picture) <= 220 and not _HOWTO_RE.search(picture) else ""
 
 
+def _one_trick(question, tip: str, sw: bool) -> str:
+    """One question, one trick, for good: the first one written is the one
+    every learner sees, on every retry, and wherever the same question is
+    repeated in the bank."""
+    text = re.sub(r"[\W_]+", " ", _strip_html(str(question.question_text)).lower()).strip()
+    key = "memory_trick:1:" + hashlib.sha256(f"{text}|{sw}".encode("utf-8")).hexdigest()[:32]
+    try:
+        if tip:
+            grade_cache.add(key, tip, None)      # no expiry; keeps the one already there
+        return grade_cache.get(key) or tip
+    except Exception:
+        return tip
+
+
 def _learner_notes(question, points: list, sw: bool) -> tuple:
     """(every scheme point in short clean words, a memory trick). Written once
     per question and kept for every learner; Kiswahili points keep the
@@ -4513,7 +4527,9 @@ def _learner_notes(question, points: list, sw: bool) -> tuple:
             "The memory trick must make a learner smile and remember the answer for years, anywhere, in any exam. Give both:\n"
             "1. trick + keys: a real everyday word (like PEARS) or a short funny sentence whose words start with the same letters "
             "as the keys, in order. keys are 3 to 7 short key ideas (1 to 3 words each) from the points. One letter per key: "
-            "check each letter. Leave both empty if no natural one exists; never force an ugly word.\n"
+            "check each letter. The sentence must make sense on its own: correct grammar, something a child can picture "
+            "happening, and best of all linked to the topic. Never a string of unrelated words. Each key must be clear "
+            "by itself. Leave both empty if no natural one exists; never force it.\n"
             "2. picture: one vivid sentence, at most 25 words, comparing the idea to something every child knows, that is "
             "scientifically true (like 'Guard cells are two bean-shaped balloons: fill them with water and they bend apart').\n"
             "Never give advice about how to answer questions or study. No emojis."
@@ -4575,14 +4591,17 @@ def _with_scheme(question, result: dict) -> dict:
                   or scheme_for_learner(getattr(question, "correct_answer", ""), label)
                   or [d for d, _ in (_extract_scheme_points(question) or [])][:12])
         if not points:
+            if not getattr(question, "passage", None):
+                result["study_tip"] = _one_trick(question, result["study_tip"], _is_kiswahili(question))
             return result
         # The scheme replaces the marker's own "Other correct answers:" list
         # (the same points again, in other words).
         fb = re.sub(r"\n?(?:other correct answers|majibu mengine sahihi)\s*:.*\Z", "", fb, flags=re.I | re.S).strip()
         sw = _is_kiswahili(question)
         points, tip = _learner_notes(question, points, sw)
-        if tip and not getattr(question, "passage", None):
-            result["study_tip"] = tip
+        if not getattr(question, "passage", None):
+            # Never the marker's own tip: it changes with every answer.
+            result["study_tip"] = _one_trick(question, tip, sw)
         # Every point in the scheme reaches the learner, each said once: the
         # feedback teaches some, the rest are listed under it.
         taught = len(re.findall(r"^\s*•", fb, re.M)) >= 2
