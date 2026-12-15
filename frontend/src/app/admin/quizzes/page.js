@@ -179,7 +179,7 @@ async function _brandImages() {
 function _brandHtml(brand) {
   const tile = `<div class="wm-cell">${brand.logo ? `<img src="${brand.logo}" alt=""/>` : ""}<span>StadiSpace</span></div>`;
   return {
-    watermark: `<div class="wm" aria-hidden="true"><div class="wm-grid">${tile.repeat(40)}</div></div>`,
+    watermark: `<div class="wm" aria-hidden="true"><div class="wm-grid">${tile}</div></div>`,
     footer: `<footer class="ss-foot">
     ${brand.logo ? `<img class="ss-logo" src="${brand.logo}" alt=""/>` : ""}
     <div class="ss-text">
@@ -231,10 +231,10 @@ function buildQuizExportHtml(data, brand = {}) {
   .part { margin-bottom: 12px; }
   .ptext { font-size: 14px; }
   .wm { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
-  .wm-grid { position: absolute; inset: -40%; display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 150px; align-content: space-around; justify-items: center; transform: rotate(-30deg); }
+  .wm-grid { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform: rotate(-30deg); }
   .wm-cell { display: flex; align-items: center; gap: 10px; opacity: .06; }
-  .wm-cell img { width: 48px; height: 48px; }
-  .wm-cell span { font-size: 34px; font-weight: 800; color: #111827; letter-spacing: -.02em; }
+  .wm-cell img { width: 92px; height: 92px; }
+  .wm-cell span { font-size: 80px; font-weight: 800; color: #111827; letter-spacing: -.02em; }
   .page { position: relative; z-index: 1; }
   .ss-foot { position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; margin-top: 36px; padding-top: 10px; border-top: 1px solid #d1d5db; font-size: 10.5px; line-height: 1.5; color: #4b5563; background: #fff; }
   .ss-foot b { color: #111827; } .ss-dom { color: #047857; }

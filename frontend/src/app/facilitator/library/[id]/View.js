@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { WatermarkMark } from "@/components/PrintBranding";
 import { useRouter } from "next/navigation";
 import { useRouteParams } from "@/lib/routeParams";
 import Link from "next/link";
@@ -173,22 +174,13 @@ function ReviseBox({ itemId, onRevised }) {
   );
 }
 
-/** Faint StadiSpace logo + name tiled across the paper. Fixed when printing,
+/** One faint StadiSpace logo + name across the paper. Fixed when printing,
  *  so every printed page carries it. */
 function Watermark() {
   return (
     <div aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden print:fixed print:inset-0 z-0">
-      <div className="absolute -inset-[30%] grid grid-cols-3 content-around justify-items-center gap-y-40"
-        style={{ transform: "rotate(-30deg)" }}>
-        {Array.from({ length: 18 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-3 opacity-[0.06]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/symbol.svg" alt="" className="h-14 w-14" />
-            <span className="text-4xl font-extrabold tracking-tight text-gray-900">StadiSpace</span>
-          </div>
-        ))}
-      </div>
+      <WatermarkMark />
     </div>
   );
 }
@@ -556,6 +548,15 @@ export default function LibraryItemPage() {
         {/* A table footer repeats on every printed page and reserves its space,
             so the fixed StadiSpace footer never prints over a question. */}
         <table className="relative z-10 w-full border-collapse">
+          {/* Repeats at the top of every printed page. */}
+          <thead className="hidden print:table-header-group">
+            <tr><td className="p-0 pb-4">
+              <div className="flex items-center justify-between gap-4 border-b border-gray-300 pb-1.5 text-[10.5px] text-gray-600">
+                <b className="text-gray-900">StadiSpace</b>
+                <span>{item.title}</span>
+              </div>
+            </td></tr>
+          </thead>
           <tfoot className="hidden print:table-footer-group">
             <tr><td><div style={{ height: "30mm" }} /></td></tr>
           </tfoot>

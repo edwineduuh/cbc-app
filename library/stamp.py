@@ -1,7 +1,7 @@
 """Brand every page of a library PDF on its way out.
 
 Each page gets the same branding as a generated paper:
-  * a faint tiled watermark - the StadiSpace logo and name, on a slant;
+  * one faint watermark - the StadiSpace logo and name, on a slant;
   * a footer - logo, domain, what learners get, phone numbers, and a QR code
     to stadispace.co.ke.
 
@@ -57,27 +57,18 @@ def _assets():
 
 @functools.lru_cache(maxsize=1)
 def _watermark_tile() -> bytes:
-    """One square page of logo + 'StadiSpace' rows, drawn flat. It is laid
-    over each page rotated, so the rows run on a slant."""
+    """One square page with the logo + 'StadiSpace' once in the middle, drawn
+    flat. It is laid over each page rotated, so the name runs on a slant."""
     side = 1600
     doc = fitz.open()
     page = doc.new_page(width=side, height=side)
     logo = _assets()["logo_faint"]
-    fontsize, logo_h = 30, 34
+    fontsize, logo_h, gap = 72, 80, 18
     word_w = fitz.get_text_length("StadiSpace", fontname="hebo", fontsize=fontsize)
-    cell_w = logo_h + 10 + word_w + 110
-    row_h = 150
-    y, row = 40.0, 0
-    while y < side:
-        x = -cell_w / 2 if row % 2 else 0.0      # stagger alternate rows
-        while x < side:
-            page.insert_image(fitz.Rect(x, y, x + logo_h, y + logo_h), stream=logo)
-            page.insert_text((x + logo_h + 10, y + logo_h * 0.78), "StadiSpace",
-                             fontname="hebo", fontsize=fontsize, color=DARK,
-                             fill_opacity=WM_OPACITY)
-            x += cell_w
-        y += row_h
-        row += 1
+    x, y = (side - logo_h - gap - word_w) / 2, (side - logo_h) / 2
+    page.insert_image(fitz.Rect(x, y, x + logo_h, y + logo_h), stream=logo)
+    page.insert_text((x + logo_h + gap, y + logo_h * 0.8), "StadiSpace",
+                     fontname="hebo", fontsize=fontsize, color=DARK, fill_opacity=WM_OPACITY)
     out = doc.tobytes(garbage=3, deflate=True)
     doc.close()
     return out
@@ -141,7 +132,7 @@ def stamp_pdf(data: bytes, footer: str = FOOTER) -> bytes:
             if page.rotation == 0 and not _bottom_is_free(page, BAND):
                 _make_room(page)
             r = page.rect
-            # A square bigger than the page, so the slanted rows reach every corner.
+            # Sized from the page, so the name spans a small page and a large one alike.
             side = math.hypot(r.width, r.height) * 1.45
             cx, cy = (r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2
             page.show_pdf_page(fitz.Rect(cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2),

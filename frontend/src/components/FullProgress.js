@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { WatermarkMark } from "@/components/PrintBranding";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
@@ -790,16 +791,7 @@ export default function FullProgress() {
       <div ref={printRef} className="min-h-screen bg-gray-50">
         {/* StadiSpace watermark on every printed page */}
         <div className="print-only ss-wm" aria-hidden="true">
-          <div style={{ position: "absolute", inset: "-40%", display: "grid", gridTemplateColumns: "repeat(4, 1fr)",
-                        rowGap: 150, alignContent: "space-around", justifyItems: "center", transform: "rotate(-30deg)" }}>
-            {Array.from({ length: 40 }).map((_, i) => (
-              <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, opacity: 0.06 }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/brand/symbol.svg" alt="" style={{ width: 44, height: 44 }} />
-                <span style={{ fontSize: 32, fontWeight: 800, color: "#111827" }}>StadiSpace</span>
-              </div>
-            ))}
-          </div>
+          <WatermarkMark />
         </div>
         <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 pb-20 space-y-6 print-page">
           {/* ══════ PRINT HEADER (only visible when printing) ══════ */}

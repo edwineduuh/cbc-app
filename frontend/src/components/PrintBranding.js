@@ -1,7 +1,19 @@
 /* eslint-disable @next/next/no-img-element */
+/** The one logo + name laid across the middle of a page. Put it in a box that fills the page. */
+export function WatermarkMark() {
+  return (
+    <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 18, opacity: 0.06, transform: "rotate(-30deg)", flexShrink: 0 }}>
+        <img src="/brand/symbol.svg" alt="" style={{ width: 92, height: 92 }} />
+        <span style={{ fontSize: 80, fontWeight: 800, color: "#111827", letterSpacing: "-0.02em" }}>StadiSpace</span>
+      </div>
+    </div>
+  );
+}
+
 /**
- * StadiSpace branding that appears only on paper: a faint slanted
- * logo + name watermark on every page, and the footer with domain,
+ * StadiSpace branding that appears only on paper: one faint slanted
+ * logo + name across every page, and the footer with domain,
  * learner products, phone numbers and QR. Drop it inside any page
  * that people print.
  */
@@ -18,15 +30,7 @@ export default function PrintBranding() {
         }
       `}</style>
       <div className="ss-print ss-print-wm" aria-hidden="true">
-        <div style={{ position: "absolute", inset: "-40%", display: "grid", gridTemplateColumns: "repeat(4, 1fr)",
-                      rowGap: 150, alignContent: "space-around", justifyItems: "center", transform: "rotate(-30deg)" }}>
-          {Array.from({ length: 40 }).map((_, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, opacity: 0.06 }}>
-              <img src="/brand/symbol.svg" alt="" style={{ width: 44, height: 44 }} />
-              <span style={{ fontSize: 32, fontWeight: 800, color: "#111827" }}>StadiSpace</span>
-            </div>
-          ))}
-        </div>
+        <WatermarkMark />
       </div>
       <footer className="ss-print ss-print-foot">
         <div style={{ display: "flex", alignItems: "center", gap: 12, borderTop: "1px solid #d1d5db",

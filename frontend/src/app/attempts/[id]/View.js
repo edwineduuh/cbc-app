@@ -963,15 +963,16 @@ export default function AttemptResultsPage() {
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = pdf.internal.pageSize.getHeight();
       const FOOT = 22;                                  // mm kept for the branded footer
+      const HEAD = 17;                                  // mm above the content, for the header line
       const pageWidth = pdfWidth - 20;
       const mmPerPx = pageWidth / pageElement.offsetWidth;
-      const pages = await reportPages(pageElement, (pdfHeight - 12 - FOOT) / mmPerPx);
+      const pages = await reportPages(pageElement, (pdfHeight - HEAD - 2 - FOOT) / mmPerPx);
       pages.forEach((pg, i) => {
         if (i) pdf.addPage();
-        pdf.addImage(pg.data, "JPEG", 10, 10, pageWidth, pg.height * mmPerPx);
+        pdf.addImage(pg.data, "JPEG", 10, HEAD, pageWidth, pg.height * mmPerPx);
       });
 
-      // StadiSpace branding on every page: faint slanted watermark + footer.
+      // StadiSpace branding on every page: one faint watermark, a header line and a footer.
       const svgToPng = (src, px) => new Promise((resolve) => {
         const img = new Image();
         img.onload = () => {
@@ -987,23 +988,47 @@ export default function AttemptResultsPage() {
         svgToPng("/brand/symbol.svg", 160),
         svgToPng("/brand/qr-stadispace.svg", 320),
       ]);
+      const mark = await (async () => {
+        const c = document.createElement("canvas");
+        c.width = 1200; c.height = 900;
+        const g = c.getContext("2d");
+        g.translate(600, 450);
+        g.rotate(-Math.PI / 6);
+        g.globalAlpha = 0.06;
+        g.font = "800 170px Helvetica, Arial, sans-serif";
+        g.fillStyle = "#111827";
+        g.textBaseline = "middle";
+        const w = g.measureText("StadiSpace").width;
+        const x = -(w + 210) / 2;
+        if (logo) {
+          const im = new Image();
+          im.src = logo;
+          await im.decode();
+          g.drawImage(im, x, -90, 180, 180);
+        }
+        g.fillText("StadiSpace", x + 210, 0);
+        return c.toDataURL("image/png");
+      })();
       const pageCount = pdf.getNumberOfPages();
       for (let page = 1; page <= pageCount; page += 1) {
         pdf.setPage(page);
-        pdf.saveGraphicsState();
-        pdf.setGState(new pdf.GState({ opacity: 0.06 }));
+        // One watermark across the page
+        pdf.addImage(mark, "PNG", (pdfWidth - 170) / 2, (pdfHeight - 127.5) / 2, 170, 127.5, "mark", "FAST");
+
+        // Header line
         pdf.setFont("helvetica", "bold");
-        pdf.setFontSize(30);
+        pdf.setFontSize(9);
         pdf.setTextColor("#111827");
-        for (let row = 0; row < 9; row += 1) {
-          for (let col = 0; col < 3; col += 1) {
-            const x = -20 + col * 85 + (row % 2) * 40;
-            const y = 30 + row * 38;
-            if (logo) pdf.addImage(logo, "PNG", x, y - 9, 11, 11, undefined, "FAST", 30);
-            pdf.text("StadiSpace", x + 13, y, { angle: 30 });
-          }
-        }
-        pdf.restoreGraphicsState();
+        if (logo) pdf.addImage(logo, "PNG", 10, 5.5, 6, 6, "logo", "FAST");
+        pdf.text("StadiSpace", 18, 9.8);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8);
+        pdf.setTextColor("#4b5563");
+        const title = String(results?.quiz_title || results?.quiz?.title || "Quiz report");
+        pdf.text(title.length > 80 ? `${title.slice(0, 79)}...` : title, pdfWidth - 10, 9.8, { align: "right" });
+        pdf.setDrawColor("#d1d5db");
+        pdf.setLineWidth(0.2);
+        pdf.line(10, 13, pdfWidth - 10, 13);
 
         // Footer band
         const top = pdfHeight - FOOT;
