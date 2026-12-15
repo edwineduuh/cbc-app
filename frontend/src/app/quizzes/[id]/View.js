@@ -29,6 +29,7 @@ import { celebrateXp } from "@/components/xp/XpChip";
 import { statusOf, partResultsOf, PartFeedbackDropdown, tipLabel, stripTipPrefix, isLongKey, showKey, keyHtml } from "@/components/quiz/WorkedFeedback";
 import ExplanationVideos from "@/components/quiz/ExplanationVideos";
 import { notify } from "@/lib/notify";
+import useSidewaysReading from "@/lib/useSidewaysReading";
 
 
 /* The hint button: one hint per question, written to point the way without
@@ -1938,6 +1939,28 @@ export default function QuizTakePage() {
 
   const currentQ = questions[currentIdx];
 
+  // Answers that are tapped are read sideways; typed ones stay upright, because
+  // a sideways keyboard covers the whole question.
+  const tapOnly = !!currentQ && (currentQ.parts?.length
+    ? currentQ.parts.every((p) => p.question_type === "mcq")
+    : currentQ.question_type === "mcq");
+  const { canTurn, declined: turnDeclined, turn: turnSideways } = useSidewaysReading({
+    want: !!currentQ?.passage && tapOnly,
+    portraitPhone: isPortraitPhone,
+  });
+  const offerTurn = canTurn && tapOnly;
+  // Sideways, the question side scrolls by itself: start each question at the
+  // top, and bring the result into view once it is marked.
+  const markedNow = !!feedbacks[currentIdx];
+  useEffect(() => {
+    if (!window.matchMedia?.("(orientation: landscape) and (max-height: 500px)").matches) return;
+    const side = document.querySelector(".quiz-side");
+    if (!side) return;
+    if (!markedNow) { side.scrollTop = 0; return; }
+    const t = setTimeout(() => document.querySelector(".quiz-feedback")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 250);
+    return () => clearTimeout(t);
+  }, [currentIdx, markedNow]);
+
   const totalQ = questions.length;
   // Questions are done in order: the furthest a learner can go is the first
   // one not yet checked.
@@ -2505,6 +2528,7 @@ export default function QuizTakePage() {
 
   return (
     <div
+      className={keyboardOffset > 0 ? "quiz-typing" : undefined}
       style={{
         minHeight: "100vh",
         background: "var(--bg)",
@@ -2546,6 +2570,41 @@ export default function QuizTakePage() {
           .passage-grid { display: flex !important; flex-direction: column !important; }
           .passage-panel { position: static !important; max-height: none !important; overflow-y: visible !important; margin-bottom: 20px; }
         }
+        /* A phone held sideways: passage on the left, question on the right,
+           each scrolling by itself, with slim bars so the text gets the room. */
+        @media (orientation: landscape) and (max-height: 500px) {
+          .question-nav, .ss-updated { display: none !important; }
+          .quiz-top > div { height: 40px !important; max-width: none !important; }
+          .quiz-top button { width: 30px !important; height: 30px !important; border-width: 1px !important; }
+          .quiz-bottom { padding: 6px 16px !important; }
+          .quiz-bottom > div { max-width: none !important; }
+          .quiz-bottom button { height: 36px !important; border-radius: 10px !important; box-shadow: none !important; }
+          .passage-grid {
+            display: grid !important; grid-template-columns: 1.1fr 1fr; gap: 10px !important;
+            max-width: none !important; padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left)) !important;
+            height: calc(100vh - 90px); height: calc(100dvh - 90px); overflow: hidden;
+          }
+          .passage-grid .passage-panel {
+            position: static !important; max-height: none !important; height: 100%; overflow-y: auto !important;
+            margin: 0 !important; padding: 12px 14px 20px !important; border-width: 1px !important; border-radius: 12px !important;
+            align-self: stretch; overscroll-behavior: contain;
+          }
+          .passage-grid .quiz-side { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; }
+          .passage-grid .quiz-head { margin-bottom: 8px !important; }
+          .passage-grid .quiz-question { padding: 12px 14px !important; margin-bottom: 12px !important; border-width: 1px !important; border-radius: 12px !important; box-shadow: none !important; }
+          .passage-grid .quiz-question p { font-size: 16px !important; line-height: 1.5 !important; }
+          .passage-grid .quiz-part { padding: 10px 12px !important; border-radius: 12px !important; border-width: 1px !important; }
+          .passage-grid .ss-answer-option { padding: 7px 10px !important; border-radius: 10px !important; border-width: 1px !important; gap: 10px !important; }
+          .passage-grid .ss-answer-option > div { width: 26px !important; height: 26px !important; border-radius: 7px !important; font-size: 12px !important; }
+          .passage-grid .ss-answer-option > span { font-size: 15px !important; line-height: 1.35 !important; }
+          .passage-grid .passage-type { display: none !important; }
+          .passage-grid .passage-panel h3 { margin-bottom: 8px !important; }
+          .passage-grid .passage-panel, .passage-grid .quiz-side { scrollbar-width: thin; }
+          .passage-grid .quiz-feedback { margin: 10px auto 16px !important; padding: 0 !important; }
+          /* Typing sideways: the keyboard takes half the screen, so only the answer stays. */
+          .quiz-typing .quiz-top, .quiz-typing .quiz-bottom, .quiz-typing .passage-panel { display: none !important; }
+          .quiz-typing .passage-grid { display: block !important; height: auto; overflow: visible; }
+        }
         /* Prevent text selection on question content */
         *:not(textarea):not(input) { user-select: none; -webkit-user-select: none; }
       `}</style>
@@ -2568,6 +2627,7 @@ export default function QuizTakePage() {
 
       {/* Top Bar */}
       <div
+        className="quiz-top"
         style={{
           position: "sticky",
           top: 0,
@@ -2660,7 +2720,7 @@ export default function QuizTakePage() {
 
       {/* Content */}
       {/* Rotate-your-phone nudge - passage questions read far better in landscape */}
-      {currentQ?.passage && isPortraitPhone && !tiltDismissed && (
+      {currentQ?.passage && tapOnly && isPortraitPhone && !tiltDismissed && (
         <div
           style={{
             maxWidth: 680,
@@ -2675,7 +2735,7 @@ export default function QuizTakePage() {
               gap: 12,
               background: "var(--bg-card)",
               border: "1px solid var(--border)",
-              borderLeft: "4px solid #6366f1",
+              borderLeft: "4px solid #20B8A6",
               borderRadius: 14,
               padding: "10px 12px",
               boxShadow: "0 2px 10px rgba(0,0,0,0.06)",
@@ -2686,7 +2746,7 @@ export default function QuizTakePage() {
               height="22"
               viewBox="0 0 24 24"
               fill="none"
-              stroke="#6366f1"
+              stroke="#20B8A6"
               strokeWidth="2"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -2709,9 +2769,18 @@ export default function QuizTakePage() {
               }}
             >
               {isKiswahili
-                ? "Dokezo: geuza simu yako upande kwa kusoma kifungu kwa urahisi."
-                : "Tip: turn your phone sideways to read the passage more comfortably."}
+                ? "Soma kifungu na swali pamoja, simu ikiwa upande."
+                : "Read the passage beside the question, with the phone sideways."}
             </p>
+            {offerTurn && (
+              <button
+                onClick={turnSideways}
+                style={{ flexShrink: 0, background: "#0E7490", color: "#fff", border: "none", borderRadius: 10,
+                         padding: "9px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
+              >
+                {isKiswahili ? "Geuza" : "Turn"}
+              </button>
+            )}
             <button
               onClick={() => setTiltDismissed(true)}
               aria-label={isKiswahili ? "Funga" : "Dismiss"}
@@ -2745,6 +2814,7 @@ export default function QuizTakePage() {
         {currentQ?.passage && (
           <div
             className="passage-panel"
+            onClick={() => { if (offerTurn && isPortraitPhone && !turnDeclined && !tiltDismissed) turnSideways(); }}
             style={{
               background: "var(--bg-card)",
               borderRadius: 20,
@@ -2753,6 +2823,7 @@ export default function QuizTakePage() {
             }}
           >
             <div
+              className="passage-type"
               style={{
                 display: "flex",
                 alignItems: "center",
@@ -2801,7 +2872,7 @@ export default function QuizTakePage() {
         )}
 
         {/* Questions Panel */}
-        <div>
+        <div className="quiz-side">
           <AnimatePresence mode="wait">
             <motion.div
               key={currentIdx}
@@ -2812,6 +2883,7 @@ export default function QuizTakePage() {
             >
               {/* Question header */}
               <div
+                className="quiz-head"
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -2908,6 +2980,7 @@ export default function QuizTakePage() {
 
               {/* Question text */}
               <div
+                className="quiz-question"
                 style={{
                   background: "var(--bg-card)",
                   borderRadius: 20,
@@ -3338,6 +3411,7 @@ export default function QuizTakePage() {
                       <div
                         key={part.id}
                         id={`part-${part.id}`}
+                        className="quiz-part"
                         style={{
                           background: "var(--bg-card)",
                           borderRadius: 16,
@@ -3580,7 +3654,7 @@ export default function QuizTakePage() {
               ? paras(_mdTableToHtml(tip).split(/\n/).map((s) => s.trim()).filter(Boolean))
               : "";
           return (
-            <div style={{ maxWidth: 680, margin: "16px auto 110px", padding: "0 16px" }}>
+            <div className="quiz-feedback" style={{ maxWidth: 680, margin: "16px auto 110px", padding: "0 16px" }}>
               <div style={{ background: bg, border: `1.5px solid ${color}44`, borderRadius: 16, padding: 16 }}>
                 <div
                   style={{
@@ -3659,6 +3733,7 @@ export default function QuizTakePage() {
 
       {/* Bottom Nav */}
       <div
+        className="quiz-bottom"
         style={{
           position: "fixed",
           bottom: keyboardOffset,

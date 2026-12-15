@@ -31,7 +31,7 @@ export default function VersionWatch() {
   if (!fresh) return null;
   return (
     <button onClick={() => window.location.reload()}
-      className="fixed left-1/2 -translate-x-1/2 bottom-4 z-[200] flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold shadow-lg"
+      className="ss-updated fixed left-1/2 -translate-x-1/2 bottom-24 whitespace-nowrap z-[200] flex items-center gap-2 rounded-full px-5 py-3 text-sm font-bold shadow-lg"
       style={{ background: "#20B8A6", color: "#06201C" }}>
       <RefreshCw className="w-4 h-4" /> StadiSpace was updated. Tap to refresh
     </button>
