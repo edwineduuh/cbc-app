@@ -2755,7 +2755,7 @@ def _grade_math(question, student_answer: str, working_image: str | None = None)
         soft = False
         try:
             working = _math_working(question, correct_str, grade, sw)
-            feedback = f"{praise} Let me show you the correct working:\n{working}"
+            feedback = f"{praise} Compare your working with this:\n{working}"
             tip = working
         except Exception:
             # No marker to write the working: the teacher's own is in the bank.
