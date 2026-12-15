@@ -719,6 +719,7 @@ class MarkingTimeout(Exception):
 # nothing answers within AI_HARD_LIMIT, does the call give up.
 AI_DEADLINE_SHORT = 8       # head start for short replies (verdicts, explanations)
 AI_DEADLINE_LONG = 10       # head start for long ones (worked solutions, essays)
+AI_DEADLINE_PAID = 25       # a paid backup waits longer: a slow free answer costs nothing
 AI_HARD_LIMIT = 100         # absolute cap, well inside gunicorn's 300s
 
 
@@ -762,6 +763,8 @@ def _call_ai(
     import threading
     import time
     head_start = deadline or (AI_DEADLINE_LONG if max_tokens >= 1000 else AI_DEADLINE_SHORT)
+    if _backup_marker(kiswahili)[0].provider == "openrouter":
+        head_start = max(head_start, AI_DEADLINE_PAID)
     done = threading.Event()
     lock = threading.Lock()
     box = {"errors": [], "running": 0}
@@ -857,9 +860,6 @@ def _route_for_image(route, working_image):
     """A photo of working is read by the vision route (OpenAI, or Gemini when
     AI_ROUTE_VISION says so), never DeepSeek."""
     from questions import ai_routing
-    if working_image and route and route.provider == "groq":
-        # Groq's vision model reads the photo (the text models cannot).
-        return ai_routing.Route("groq", getattr(settings, "GROQ_VISION_MODEL", "") or route.model)
     if working_image and route and route.provider == "deepseek":
         return ai_routing.vision()
     return route

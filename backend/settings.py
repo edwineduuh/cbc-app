@@ -53,9 +53,10 @@ GEN_PROVIDER = os.environ.get('GEN_PROVIDER', 'openai')
 GEN_MODEL = os.environ.get('GEN_MODEL', '')          # blank = provider default
 OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY')
 DEEPSEEK_API_KEY = os.environ.get('DEEPSEEK_API_KEY')
-GROQ_API_KEY = os.environ.get('GROQ_API_KEY')   # free backup marker (AI_FALLBACK=groq:<model>)
-GROQ_VISION_MODEL = os.environ.get('GROQ_VISION_MODEL', 'qwen/qwen3.8-27b')       # photos of working
-GROQ_DIAGRAM_MODEL = os.environ.get('GROQ_DIAGRAM_MODEL', 'openai/gpt-oss-120b')  # backup line art
+# One OpenRouter key opens many models; which one does what is set with the
+# AI_ROUTE_* / AI_FALLBACK settings, e.g. openrouter:google/gemini-3.6-flash.
+OPENROUTER_SVG_MODEL = os.environ.get('OPENROUTER_SVG_MODEL', 'google/gemini-3.6-flash')   # backup line art
+OPENROUTER_IMAGE_MODEL = os.environ.get('OPENROUTER_IMAGE_MODEL', '')   # real pictures, about 4 US cents each: off unless set
 # Which model runs which service: see questions/ai_routing.py. Defaults keep
 # today's models; AI_PROFILE=deepseek applies the benchmarked routes.
 AI_PROFILE = os.environ.get('AI_PROFILE', '')

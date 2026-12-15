@@ -592,40 +592,30 @@ def _chat_on(route, system, messages, max_tokens):
         return _deepseek_chat(system, messages, max_tokens, route)
     if route.provider == "gemini":
         return _gemini_chat(system, messages, max_tokens, route)
-    if route.provider == "groq":
-        return _groq_chat(system, messages, max_tokens, route)
+    if route.provider == "openrouter":
+        return _openrouter_chat(system, messages, max_tokens, route)
     return _openai_chat(system, messages, max_tokens, route)
 
 
-def _groq_chat(system, messages, max_tokens, route):
-    """The tutor on Groq's free tier (the backup when Gemini is used up).
-    A chat with a picture goes to Groq's vision model."""
-    import requests
-
-    from questions.generation import _log_call
-    msgs = _openai_messages(system, messages)
-    has_image = any(isinstance(m.get("content"), list) and
-                    any(p.get("type") == "image_url" for p in m["content"]) for m in msgs)
-    model = (getattr(settings, "GROQ_VISION_MODEL", "") or route.model) if has_image else route.model
+def _openrouter_chat(system, messages, max_tokens, route):
+    """The tutor on OpenRouter (reads images and PDFs), logged."""
+    from questions.generation import THINKING_HEADROOM, _log_call, openrouter_chat
     started, err, tin, tout = time.time(), "", 0, 0
     try:
-        r = requests.post("https://api.groq.com/openai/v1/chat/completions",
-                          headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
-                          json={"model": model, "messages": msgs, "max_tokens": max_tokens}, timeout=90)
-        if r.status_code >= 400:
-            raise RuntimeError(f"groq {r.status_code}: {r.text[:200]}")
-        d = r.json()
-        tin = (d.get("usage") or {}).get("prompt_tokens", 0)
-        tout = (d.get("usage") or {}).get("completion_tokens", 0)
+        d = openrouter_chat({"model": route.model, "messages": _openai_messages(system, messages),
+                             "max_tokens": max_tokens + THINKING_HEADROOM,
+                             "reasoning": {"effort": "medium" if route.thinking else "low"}})
+        u = d.get("usage") or {}
+        tin, tout = u.get("prompt_tokens", 0), u.get("completion_tokens", 0)
         text = (d["choices"][0]["message"].get("content") or "").strip()
         if not text:
-            raise RuntimeError("Groq returned an empty reply")
+            raise RuntimeError("OpenRouter returned an empty reply")
         return text
     except Exception as e:
         err = str(e)[:300]
         raise
     finally:
-        _log_call(task="tutor", provider="groq", model=model, user=None, tokens_in=tin,
+        _log_call(task="tutor", provider="openrouter", model=route.model, user=None, tokens_in=tin,
                   tokens_out=tout, error=err, ms=int((time.time() - started) * 1000))
 
 
@@ -664,8 +654,8 @@ def _gemini_chat(system, messages, max_tokens, route):
         spare = getattr(settings, "GEMINI_SPARE_MODEL", "") or route.model
         # Busy (503/429) clears in seconds: retry, then the spare Gemini model.
         tries = [(route.model, 0), (route.model, 2), (spare, 0), (route.model, 3), (spare, 3)]
-        backup = bool(getattr(settings, "AI_FALLBACK", ""))
-        if backup:                      # a used-up allowance goes to the backup (Groq) at once
+        backup = ai_routing.set_backup()
+        if backup:                      # a used-up allowance goes to the backup at once
             tries = [(route.model, 0), (route.model, 2)]
         for i, (m, wait) in enumerate(tries):
             time.sleep(wait)

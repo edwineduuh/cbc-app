@@ -54,6 +54,7 @@ def parse(spec: str | None) -> Route | None:
 TERRA = Route("openai", "gpt-6.1-terra")
 # What a route naming anthropic runs on when there is no Anthropic key.
 NO_ANTHROPIC = TERRA
+FREE_GEMINI = Route("gemini", "gemini-2.5-flash", thinking=True)
 
 # Today's production behaviour. None = the generation default (GEN_PROVIDER / GEN_MODEL).
 CURRENT = {
@@ -100,7 +101,10 @@ OFF_OPENAI = Route("deepseek", "deepseek-flash")
 
 
 def usable(route: Route | None) -> Route | None:
-    """The route itself, unless it needs Anthropic and there is no key."""
+    """The route itself, unless it needs a key that is not there."""
+    if route and (route.provider == "groq" or
+                  (route.provider == "openrouter" and not getattr(settings, "OPENROUTER_API_KEY", ""))):
+        return FREE_GEMINI              # Groq is no longer used; OpenRouter waits for its key
     if route and route.provider == "anthropic" and not getattr(settings, "ANTHROPIC_API_KEY", ""):
         return NO_ANTHROPIC
     return route
@@ -123,17 +127,22 @@ def route_for(service: str) -> Route | None:
     return usable((DEEPSEEK if profile == "deepseek" else CURRENT).get(service))
 
 
+def set_backup() -> Route | None:
+    """The backup named in AI_FALLBACK, or None when there is none to use."""
+    fb = parse(getattr(settings, "AI_FALLBACK", ""))
+    return fb if fb and usable(fb) == fb else None
+
+
 def fallback_for(service: str, used: Route | None) -> Route | None:
     """A different, working route to retry on (None if there is none).
     AI_FALLBACK=deepseek:deepseek-flash makes that the backup for every
     service (e.g. while OpenAI, the usual backup, has no credit)."""
-    fb = usable(parse(getattr(settings, "AI_FALLBACK", "")) or FALLBACK.get(service))
+    if parse(getattr(settings, "AI_FALLBACK", "")):
+        fb = set_backup()               # named but without its key: no backup
+    else:
+        fb = usable(FALLBACK.get(service))
     if used and fb == used and used.provider == "openai":
         fb = OFF_OPENAI
-    # Groq's free models are weak in Kiswahili: Kiswahili marking never falls
-    # back to them (the learner is told to try again instead of a wrong mark).
-    if fb and fb.provider == "groq" and service == "marking_kiswahili":
-        return None
     return fb if fb and fb != used else None
 
 

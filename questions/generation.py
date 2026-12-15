@@ -46,6 +46,11 @@ PRICES = {
     "gemini-3.8-flash":    (0.75 / 1e6, 3.75 / 1e6),
     "gemini-3.1-flash-lite": (0.25 / 1e6, 1.50 / 1e6),
     "gemini-2.5-flash":    (0.30 / 1e6, 2.50 / 1e6),
+    # OpenRouter (its own model names)
+    "google/gemini-3.8-flash": (0.825 / 1e6, 4.125 / 1e6),
+    "google/gemini-3.6-flash": (0.75 / 1e6, 3.75 / 1e6),
+    "google/gemini-3.5-flash-lite": (0.30 / 1e6, 2.50 / 1e6),
+    "google/gemini-2.5-flash-lite": (0.10 / 1e6, 0.40 / 1e6),
 }
 
 DEFAULT_MODEL = {
@@ -61,7 +66,7 @@ DEFAULT_MODEL = {
     "openai": "gpt-6.1-terra",
     "anthropic": "claude-haiku-4-5",
     "gemini": "gemini-2.5-flash",
-    "openrouter": "google/gemini-2.5-flash",
+    "openrouter": "google/gemini-3.6-flash",
     "deepseek": "deepseek-flash",
 }
 
@@ -224,10 +229,12 @@ def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thin
     spare_cfg = types.GenerateContentConfig(
         system_instruction=system or None, max_output_tokens=max_tokens + THINKING_HEADROOM, temperature=temperature,
         response_mime_type="application/json" if want_json else "text/plain")
-    # With a backup marker set (AI_FALLBACK, e.g. Groq), a used-up allowance
+    # With a backup marker ready (AI_FALLBACK, e.g. OpenRouter), a used-up allowance
     # (429) goes straight to it: retrying other Gemini models only burns the
     # same free daily pool. 'High demand' (503) gets one quick retry.
-    if getattr(settings, "AI_FALLBACK", ""):
+    from questions.ai_routing import set_backup
+    backup = set_backup()
+    if backup:
         tries = [(model, 0), (model, 2)]
     for i, (m, wait) in enumerate(tries):
         time.sleep(wait)
@@ -238,7 +245,7 @@ def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thin
         except Exception as e:
             busy = any(s in str(e) for s in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "overloaded"))
             used_up = any(s in str(e) for s in ("429", "RESOURCE_EXHAUSTED"))
-            if not busy or i == len(tries) - 1 or (used_up and getattr(settings, "AI_FALLBACK", "")):
+            if not busy or i == len(tries) - 1 or (used_up and backup):
                 raise
             logger.warning("gemini %s busy (%s); trying %s", m, str(e)[:80], tries[i + 1][0])
     # Gemini returns an empty candidate when a safety filter trips. Treat that
@@ -254,59 +261,35 @@ def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thin
             getattr(um, "candidates_token_count", 0) if um else 0)
 
 
-def _call_groq(system, prompt, model, max_tokens, want_json, images=None, temperature=0.4):
-    """Groq (free tier, no card) speaks the OpenAI chat API. Text only: a
-    photo of working is routed to the vision model before it gets here."""
+def openrouter_chat(body: dict) -> dict:
+    """POST one chat request to OpenRouter and return its JSON."""
     import requests
 
-    import base64
-    user_content = prompt
-    if images:                          # the vision model (GROQ_VISION_MODEL)
-        user_content = [{"type": "image_url", "image_url": {
-            "url": f"data:{_image_mime(im)};base64,{base64.b64encode(im).decode()}"}} for im in images]
-        user_content.append({"type": "text", "text": prompt})
-    body = {
-        "model": model,
-        "messages": ([{"role": "system", "content": system}] if system else [])
-                    + [{"role": "user", "content": user_content}],
-        "max_tokens": max_tokens,
-        "temperature": temperature,
-    }
-    if want_json:
-        body["response_format"] = {"type": "json_object"}
-    r = requests.post("https://api.groq.com/openai/v1/chat/completions",
-                      headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+    r = requests.post("https://openrouter.ai/api/v1/chat/completions",
+                      headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
                       json=body, timeout=90)
-    if r.status_code >= 400:
-        raise GenerationError(f"groq {r.status_code}: {r.text[:200]}")
-    d = r.json()
-    u = d.get("usage") or {}
-    return ((d["choices"][0]["message"].get("content") or ""),
-            u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
-
-
-def _call_openrouter(system, prompt, model, max_tokens, want_json, images=None):
-    import requests
-
-    r = requests.post(
-        "https://openrouter.ai/api/v1/chat/completions",
-        headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
-        json={
-            "model": model,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": _openai_content(prompt, images)},
-            ],
-            "max_tokens": max_tokens,
-            **({"response_format": {"type": "json_object"}} if want_json else {}),
-        },
-        timeout=180,
-    )
     if r.status_code != 200:
         raise GenerationError(f"OpenRouter HTTP {r.status_code}: {r.text[:200]}")
     d = r.json()
+    if not d.get("choices"):            # an error can come back with a 200
+        raise GenerationError(f"OpenRouter: {str(d.get('error') or d)[:200]}")
+    return d
+
+
+def _call_openrouter(system, prompt, model, max_tokens, want_json, images=None, thinking=False, temperature=0.4):
+    # Newer Gemini models always think, and thinking is paid from max_tokens:
+    # keep it low and give it its own room, or the answer is cut off.
+    d = openrouter_chat({
+        "model": model,
+        "messages": ([{"role": "system", "content": system}] if system else [])
+                    + [{"role": "user", "content": _openai_content(prompt, images)}],
+        "max_tokens": max_tokens + THINKING_HEADROOM,
+        "temperature": temperature,
+        "reasoning": {"effort": "medium" if thinking else "low"},
+        **({"response_format": {"type": "json_object"}} if want_json else {}),
+    })
     u = d.get("usage") or {}
-    return (d["choices"][0]["message"]["content"],
+    return (d["choices"][0]["message"].get("content") or "",
             u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
 
 
@@ -353,7 +336,6 @@ _PROVIDERS = {
     "gemini": _call_gemini,
     "openrouter": _call_openrouter,
     "deepseek": _call_deepseek,
-    "groq": _call_groq,
 }
 
 
@@ -372,11 +354,11 @@ def _attempt(prov, mdl, thinking, system, prompt, max_tokens, want_json, images,
     kw = {}
     if images:
         kw["images"] = images
-    if prov in ("deepseek", "anthropic", "gemini"):
+    if prov in ("deepseek", "anthropic", "gemini", "openrouter"):
         kw["thinking"] = thinking
     if prov == "openai" and reasoning_effort:
         kw["reasoning_effort"] = reasoning_effort
-    if prov in ("gemini", "groq") and task == "marking":
+    if prov in ("gemini", "openrouter") and task.startswith("marking"):
         kw["temperature"] = 0           # the same answer must always get the same mark
     started = time.time()
     text, tin, tout, err = "", 0, 0, ""

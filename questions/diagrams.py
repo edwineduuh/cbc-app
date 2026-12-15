@@ -80,8 +80,9 @@ def generate_diagram(spec: dict, *, user=None) -> str | None:
 
     # Whoever can draw right now: Gemini's image model (a billed key), then
     # OpenAI's, then Gemini writing the line art as SVG (the free key can).
-    # Groq (free) draws the same line art when Gemini's allowance is used up.
-    for draw in (_draw_gemini_image, _draw_openai, _draw_gemini_svg, _draw_groq_svg):
+    # OpenRouter draws the same line art when Gemini's allowance is used up.
+    # Real pictures there cost money, so only when a model for them is set.
+    for draw in (_draw_openrouter_image, _draw_gemini_image, _draw_openai, _draw_gemini_svg, _draw_openrouter_svg):
         url = draw(spec, key, user)
         if url:
             return url
@@ -166,30 +167,53 @@ def _draw_gemini_svg(spec, key, user):
     return None
 
 
-def _draw_groq_svg(spec, key, user):
-    """Backup line-art drawer on Groq's free tier (GROQ_DIAGRAM_MODEL)."""
-    model = getattr(settings, "GROQ_DIAGRAM_MODEL", "")
-    if not getattr(settings, "GROQ_API_KEY", "") or not model:
-        return None
-    from questions.generation import _call_groq
-    labels = [str(l).strip() for l in (spec.get("labels") or []) if str(l).strip()]
-    ask = f"Draw: {(spec.get('subject') or '').strip()}."
-    if labels:
-        ask += " Label exactly these parts: " + "; ".join(labels) + "."
-    started, err = time.time(), ""
-    try:
-        text, _, _ = _call_groq(SVG_SYSTEM, ask, model, 8000, False, temperature=0.3)
+def _draw_openrouter_svg(spec, key, user):
+    """Backup line art through OpenRouter (OPENROUTER_SVG_MODEL)."""
+    def draw(model):
+        from questions.generation import _call_openrouter
+        labels = [str(l).strip() for l in (spec.get("labels") or []) if str(l).strip()]
+        ask = f"Draw: {(spec.get('subject') or '').strip()}."
+        if labels:
+            ask += " Label exactly these parts: " + "; ".join(labels) + "."
+        text, tin, tout = _call_openrouter(SVG_SYSTEM, ask, model, 8000, False, temperature=0.3)
         svg = _clean_svg(text)
         if not svg:
             raise RuntimeError("no SVG in the reply")
-        return _store(svg, key, spec, model=model, content_type="image/svg+xml", cost=0)
+        return _store(svg, key, spec, model=model, content_type="image/svg+xml", cost=0), tin, tout
+    return _on_openrouter("OPENROUTER_SVG_MODEL", draw, user)
+
+
+def _draw_openrouter_image(spec, key, user):
+    """A real picture through OpenRouter; off until OPENROUTER_IMAGE_MODEL is set."""
+    def draw(model):
+        from questions.generation import openrouter_chat
+        d = openrouter_chat({"model": model, "modalities": ["image", "text"],
+                             "messages": [{"role": "user", "content": _prompt(spec)}]})
+        images = d["choices"][0]["message"].get("images") or []
+        url = ((images[0].get("image_url") or {}).get("url") or "") if images else ""
+        if not url.startswith("data:image/") or "," not in url:
+            raise RuntimeError("no image in the reply")
+        u = d.get("usage") or {}
+        return (_store(base64.b64decode(url.split(",", 1)[1]), key, spec, model=model),
+                u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
+    return _on_openrouter("OPENROUTER_IMAGE_MODEL", draw, user)
+
+
+def _on_openrouter(setting, draw, user):
+    model = getattr(settings, setting, "")
+    if not model or not getattr(settings, "OPENROUTER_API_KEY", ""):
+        return None
+    started, err, tin, tout = time.time(), "", 0, 0
+    try:
+        url, tin, tout = draw(model)
+        return url
     except Exception as e:
         err = f"{type(e).__name__}: {e}"[:400]
-        logger.warning("groq svg diagram failed: %s", err)
+        logger.warning("openrouter diagram failed: %s", err)
         return None
     finally:
-        _log_call(task="diagram", provider="groq", model=model, user=user, tokens_in=0,
-                  tokens_out=0, error=err, ms=int((time.time() - started) * 1000))
+        _log_call(task="diagram", provider="openrouter", model=model, user=user, tokens_in=tin,
+                  tokens_out=tout, error=err, ms=int((time.time() - started) * 1000))
 
 
 def _svg_on(client, model, spec, key, user):
