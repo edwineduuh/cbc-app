@@ -50,12 +50,15 @@ export function texToHtml(tex, display) {
   if (missing > 0) clean += "}".repeat(missing);
   if (!clean) return null;
   try {
+    // The root sign is an SVG whose path data contains line breaks. Pages turn
+    // line breaks into <br/>, which destroyed the path: the root sign vanished
+    // and only its gap was left. One line, so nothing can break it.
     return katex.renderToString(clean, {
         displayMode: display,
         throwOnError: true,
         strict: false,
         output: "html",
-      });
+      }).replace(/\s*\n\s*/g, " ");
   } catch {
     return null;
   }
@@ -217,8 +220,12 @@ export function renderMathHtml(text) {
       if (!/\\[a-zA-Z]/.test(tex) && /[A-Za-z]{3,}[\s(),.:;]+[A-Za-z]{3,}/.test(tex)) {
         return tex.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").trim();
       }
-      return texToHtml(tex, display) ?? latexToText(tex);
+      const html = texToHtml(tex, display);
+      if (html == null) return latexToText(tex);
+      return display ? `\u0001${html}\u0001` : html;
     })
+    // An equation on its own line has its own spacing: no blank lines around it.
+    .replace(/\s*\u0001\s*/g, "")
     .replace(LADDER_RE, (whole, kind, nums) => ladderHtml(kind, nums) ?? "");
 }
 
