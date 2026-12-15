@@ -248,23 +248,30 @@ function ReportCard({
 }) {
   const scoreColor =
     score >= 75
-      ? "#5FD3C4"
+      ? "#0F766E"
       : score >= 50
-        ? "#7FB0EA"
+        ? "#1D4ED8"
         : score >= 30
-          ? "#F2C978"
-          : "#F7A1A7";
+          ? "#B45309"
+          : "#B91C1C";
 
   return (
     <div
       ref={reportRef}
+      className="ss-report-paper"
       style={{
+        // Paper colours: the app is dark, a printed report is not.
+        "--bg-card": "#ffffff",
+        "--bg-secondary": "#F8FAFC",
+        "--text": "#111827",
+        "--text-muted": "#4B5563",
+        "--border": "#D1D5DB",
+        colorScheme: "light",
         position: "fixed",
         left: -9999,
         top: 0,
-        width: 940,
-        padding: 48,
-        background: "var(--bg-secondary)",
+        width: 800,
+        background: "#ffffff",
         color: "var(--text)",
         fontFamily: "var(--font-sans)",
       }}
@@ -272,13 +279,10 @@ function ReportCard({
       <div
         style={{
           background: "var(--bg-card)",
-          padding: 40,
-          borderRadius: 28,
-          border: "1px solid var(--border)",
-          boxShadow: "0 20px 80px rgba(15,23,42,0.08)",
         }}
       >
         <div
+          data-pdf-block=""
           style={{
             display: "flex",
             justifyContent: "space-between",
@@ -340,6 +344,7 @@ function ReportCard({
         </div>
 
         <div
+          data-pdf-block=""
           style={{
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
@@ -422,7 +427,7 @@ function ReportCard({
                   value: gradeBand
                     ? `${gradeBand.grade} - ${gradeBand.label}`
                     : "N/A",
-                  color: gradeBand ? gradeBand.color : "var(--text)",
+                  color: gradeBand ? scoreColor : "var(--text)",
                 },
                 {
                   label: "Marks",
@@ -473,6 +478,7 @@ function ReportCard({
         </div>
 
         <div
+          data-pdf-block=""
           style={{
             display: "grid",
             gridTemplateColumns: "1fr 1fr",
@@ -556,6 +562,7 @@ function ReportCard({
 
         <div>
           <h2
+            data-pdf-block="heading"
             style={{
               margin: 0,
               fontSize: 22,
@@ -570,6 +577,7 @@ function ReportCard({
             {feedbackItems.map((item) => (
               <div
                 key={item.index}
+                data-pdf-block=""
                 style={{
                   borderRadius: 20,
                   border: "1px solid var(--border)",
@@ -613,7 +621,8 @@ function ReportCard({
                       padding: "8px 14px",
                       borderRadius: 999,
                       background: item.correct ? "rgba(60,203,139,0.14)" : "rgba(240,113,120,0.14)",
-                      color: item.correct ? "#5FD3C4" : "#F7A1A7",
+                      color: item.correct ? "#0F766E" : "#B91C1C",
+                      whiteSpace: "nowrap",
                       fontWeight: 700,
                       fontSize: 12,
                     }}
@@ -655,7 +664,7 @@ function ReportCard({
                       }}
                     />
                   </div>
-                  {!item.correct && (
+                  {!item.correct && item.correct_answer && (
                     <div>
                       <p
                         style={{
@@ -723,6 +732,7 @@ function ReportCard({
         </div>
 
         <div
+          data-pdf-block=""
           style={{
             marginTop: 40,
             display: "flex",
@@ -944,41 +954,22 @@ export default function AttemptResultsPage() {
   const handleDownload = async () => {
     setDownloading(true);
     try {
-      const html2canvas = (await import("html2canvas")).default;
       const { jsPDF } = await import("jspdf");
+      const { reportPages } = await import("@/lib/reportPages");
       const pageElement = reportCardRef.current;
       if (!pageElement) throw new Error("Download element not available");
 
-      const canvas = await html2canvas(pageElement, {
-        scale: 2,
-        backgroundColor: "var(--bg-card)",
-        useCORS: true,
-      });
-
-      const imgData = canvas.toDataURL("image/png");
-      const pdf = new jsPDF({
-        unit: "mm",
-        format: "a4",
-        orientation: "portrait",
-      });
+      const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = pdf.internal.pageSize.getHeight();
       const FOOT = 22;                                  // mm kept for the branded footer
       const pageWidth = pdfWidth - 20;
-      const pageHeight = pdfHeight - 10 - FOOT;         // content shown per page
-      const imgHeight = (canvas.height * pageWidth) / canvas.width;
-      let position = 10;
-      let remainingHeight = imgHeight;
-
-      pdf.addImage(imgData, "PNG", 10, position, pageWidth, imgHeight);
-      remainingHeight -= pageHeight;
-
-      while (remainingHeight > 0) {
-        pdf.addPage();
-        position -= pageHeight;
-        pdf.addImage(imgData, "PNG", 10, position, pageWidth, imgHeight);
-        remainingHeight -= pageHeight;
-      }
+      const mmPerPx = pageWidth / pageElement.offsetWidth;
+      const pages = await reportPages(pageElement, (pdfHeight - 12 - FOOT) / mmPerPx);
+      pages.forEach((pg, i) => {
+        if (i) pdf.addPage();
+        pdf.addImage(pg.data, "JPEG", 10, 10, pageWidth, pg.height * mmPerPx);
+      });
 
       // StadiSpace branding on every page: faint slanted watermark + footer.
       const svgToPng = (src, px) => new Promise((resolve) => {
@@ -1247,7 +1238,7 @@ export default function AttemptResultsPage() {
         studentName={`${user?.first_name || user?.username || "Student"} ${user?.last_name || ""}`.trim()}
         studentGrade={`Grade ${quizGrade || results.quiz?.grade || user?.grade || "N/A"}`}
         studentId={user?.id}
-        quizTitle={results.quiz?.title || "Quiz"}
+        quizTitle={results.quiz_title || results.quiz?.title || "Quiz"}
         score={score}
         gradeBand={gradeBand}
         marks={results.total_marks_awarded || 0}
@@ -1305,7 +1296,7 @@ export default function AttemptResultsPage() {
               .replace(/\n/g, "<br/>"),
           };
         })}
-        quizType={results.quiz?.subject_name || results.quiz?.title || "Quiz"}
+        quizType={results.quiz?.subject_name || ""}
         totalQuestions={results.total_questions}
         reportRef={reportCardRef}
       />
