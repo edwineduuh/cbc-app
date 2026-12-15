@@ -131,6 +131,16 @@ class TutorFollowsKicd(TutorNeverBlocks):
         self.assertEqual(tutor.unit_status("lesson", self.topic, self.sub_b), (old, "ready"))
         self.assertEqual(len(self.pool.jobs), 1)
 
+    def test_replies_never_open_with_a_greeting(self):
+        g = tutor.no_greeting
+        self.assertEqual(g("Jambo! I am the StadiSpace Tutor, and I am glad to help you learn!\n\nThe heart pumps blood."),
+                         "The heart pumps blood.")
+        self.assertEqual(g("Hello there, I'm happy to help. A fraction is a part."), "A fraction is a part.")
+        for kept in ("The heart pumps blood.", "Hi-fi speakers make sound.", "Hello is a greeting word.",
+                     "Welcome signs are written in capitals."):
+            self.assertEqual(g(kept), kept)
+        self.assertIn("StadiSpace Tutor", g("Hello! I am the StadiSpace Tutor.", "who are you?"))
+
     def test_chat_shows_only_the_banks_pictures(self):
         q = Question.objects.create(topic=self.topic, question_type="structured", question_text="Name the apparatus.",
                                     correct_answer="Funnel", question_image="question_images/funnel.png")

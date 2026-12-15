@@ -276,6 +276,7 @@ def tutor_chat(request):
             status=status.HTTP_502_BAD_GATEWAY,
         )
 
+    reply = tutor.no_greeting(reply, str(messages[-1].get("content") or ""))
     reply, diagrams = tutor.extract_chat_diagrams(reply, topic)
     return Response({"reply": reply, "diagrams": diagrams, "remaining": remaining})
 

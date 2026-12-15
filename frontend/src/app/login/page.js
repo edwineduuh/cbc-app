@@ -67,7 +67,7 @@ function LoginForm() {
       <div className="w-full max-w-md flex-1 flex flex-col justify-center py-10">
         <h1 className="font-display text-center leading-[1.05] mb-3"
           style={{ color: "#F5F7FA", fontSize: "clamp(2.6rem, 8vw, 3.75rem)" }}>
-          Welcome back
+          Log in
         </h1>
         <p className="font-display text-center text-xl mb-9" style={{ color: "#A9B9CC" }}>
           Pick up right where you left off

@@ -111,7 +111,7 @@ function ExploreContent() {
             {userGrade ? `Grade ${userGrade} · CBE` : "CBE Learning"}
           </p>
           <h1 style={{ fontSize: 22, fontWeight: 800, margin: "0 0 8px", lineHeight: 1.2 }}>
-            {firstName ? `Welcome back, ${firstName}.` : "Practise any learning area, free."}
+            {firstName ? "Pick a learning area and start." : "Practise any learning area, free."}
           </h1>
           <p style={{ fontSize: 14, color: "rgba(255,255,255,0.78)", lineHeight: 1.6, maxWidth: 480, margin: 0 }}>
             {motivationalLine}

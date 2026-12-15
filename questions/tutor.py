@@ -158,6 +158,8 @@ You write clear, engaging lessons that teach a topic BEFORE a student is tested,
 pitched exactly at the learner's grade level. Use simple language, everyday
 Kenyan examples, and build understanding step by step. You may use LaTeX for
 mathematics (wrap inline math in \\( \\) and display math in \\[ \\]).
+Never greet or welcome the learner (no "Jambo", "Hello", "Welcome"): start with
+the topic itself.
 Respond with VALID JSON ONLY - no markdown fences, no text outside the JSON."""
 
 
@@ -456,6 +458,9 @@ Rules:
 - Stay strictly on the given topic and subject; gently redirect if asked off-topic.
 - Match the student's grade level: simple words, short sentences, Kenyan examples.
 - Be encouraging. Never be condescending.
+- NO GREETINGS, ever: no "Jambo", "Habari", "Hello", "Hi", "Welcome", no "my
+  dear student", no introducing yourself, no "I am glad to help". The first
+  sentence already answers the question.
 - Use LaTeX for maths: inline \\( \\), display \\[ \\].
 - Keep replies focused - a few short paragraphs at most.
 - Teach what the KICD curriculum design (given below) says for this grade -
@@ -476,7 +481,9 @@ Rules:
   [[picture: P956 | one short sentence saying what it shows]]
   At most two per reply, and only tags on the list. If nothing on the list
   fits, explain in words and do not mention pictures. Never draw pictures with
-  text characters. Never give away the answer of the question listed with it."""
+  text characters. In a picture of the heart or any body part seen from the
+  front, the body's RIGHT side is on the LEFT of the picture, so the right
+  atrium is at the top left as you look at it. Never give away the answer of the question listed with it."""
 
 
 SUPPORTED_IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
@@ -879,6 +886,28 @@ def unit_status(kind, topic, substrand=None, force=False, retry=False):
 #  DIAGRAMS IN CHAT
 # ─────────────────────────────────────────────────────────────
 _PICTURE_MARK = re.compile(r"^[ \t]*\[\[(?:picture|diagram):\s*(.+?)\]\][ \t]*$", re.M)
+
+
+_HELLO = re.compile(
+    r"^\W*(?:jambo|habari(?:\s+(?:yako|zenu|gani))?|hujambo|mambo|sasa|karibu(?:\s+sana)?|hello|hi|hey|"
+    r"greetings|welcome(?:\s+back)?|good\s+(?:morning|afternoon|evening))\b"
+    r"(?:\s+(?:there|again|everyone|student|learner|friend|my\s+\w+(?:\s+\w+)?|[A-Z]\w+))?\s*[!,.?:]+\s*", re.I)
+_INTRO = re.compile(
+    r"^(?:(?:I am|I'm|I’m|this is)\s+(?:the|your)\s+StadiSpace Tutor|"
+    r"(?:I am|I'm|I’m|it is|it's)\s+(?:so |very |really )?(?:glad|happy|excited|delighted|great|pleased)\s+to)\b"
+    r"[^.!?\n]*[.!?]+\s*", re.I)
+
+
+def no_greeting(text: str, asked: str = "") -> str:
+    """Drop an opening "Jambo! I am the StadiSpace Tutor..." - replies start
+    with the teaching. A learner who asks who it is still gets an answer."""
+    out = _HELLO.sub("", text or "", count=1)
+    if not re.search(r"\bwho\b|\bwhat are you\b|\bare you\b|\byour name\b", asked or "", re.I):
+        out = _INTRO.sub("", out, count=1)
+    out = out.strip()
+    if not out:
+        return text
+    return out[0].upper() + out[1:]
 
 
 def extract_chat_diagrams(reply: str, topic=None):
