@@ -4480,12 +4480,13 @@ def _memory_trick(data: dict) -> str:
     trick = str(data.get("trick") or "").strip(" .\"'")
     words = re.findall(r"[^\W\d_][\w'’]*", trick)
     letters = list(trick.upper()) if len(words) == 1 else [w[0].upper() for w in words]
-    if 3 <= len(keys) <= 8 and letters == [k[0].upper() for k in keys]:
+    other = str(data.get("kind") or "letters").strip().lower() != "letters"
+    if not other and 3 <= len(keys) <= 8 and letters == [k[0].upper() for k in keys]:
         if len(words) > 1 or re.search(r"[AEIOU]", trick.upper()):
             shown = trick.upper() if len(words) == 1 else f"\"{trick}\""
             return f"{shown}: {', '.join(keys)}."
     picture = str(data.get("picture") or "").strip()
-    return picture if 15 <= len(picture) <= 220 and not _HOWTO_RE.search(picture) else ""
+    return picture if 15 <= len(picture) <= 280 and not _HOWTO_RE.search(picture) else ""
 
 
 def _one_trick(question, tip: str, sw: bool) -> str:
@@ -4524,18 +4525,29 @@ def _learner_notes(question, points: list, sw: bool) -> tuple:
             "points: EVERY different point in the notes, even when the question asks for fewer; leave none out. Each is one "
             "clear, complete sentence of at most 20 words: name the point, then say what it does or why. Simple words; keep "
             "the teacher's facts, key terms and numbers; add nothing new.\n"
-            "The memory trick must make a learner smile and remember the answer for years, anywhere, in any exam. Give both:\n"
-            "1. trick + keys: a real everyday word (like PEARS) or a short funny sentence whose words start with the same letters "
-            "as the keys, in order. keys are 3 to 7 short key ideas (1 to 3 words each) from the points. One letter per key: "
-            "check each letter. The sentence must make sense on its own: correct grammar, something a child can picture "
-            "happening, and best of all linked to the topic. Never a string of unrelated words. Each key must be clear "
-            "by itself. Leave both empty if no natural one exists; never force it.\n"
-            "2. picture: one vivid sentence, at most 25 words, comparing the idea to something every child knows, that is "
-            "scientifically true (like 'Guard cells are two bean-shaped balloons: fill them with water and they bend apart').\n"
+            "The memory trick must make a learner smile and remember the answer for years, anywhere, in any exam. Think of "
+            "several different kinds, then give only the cleverest one that is true and fits THIS answer:\n"
+            "- comparison: the idea as something every child knows ('Guard cells are two bean-shaped balloons: fill them "
+            "with water and they bend apart')\n"
+            "- word clue: something inside the word itself ('stalaCtites hang from the Ceiling, stalaGmites grow from the Ground')\n"
+            "- rhyme: one or two short lines that truly rhyme\n"
+            "- story: one tiny funny scene where each step of the answer happens in order\n"
+            "- body or object: fingers, knuckles, a shape or letter the learner can look at or draw\n"
+            "- contrast: two things learners mix up, fixed with one striking line\n"
+            "- letters: first letters of a list or of steps in order. Use it ONLY when the answer is a list of 3 to 7 items that "
+            "must all be remembered and no other kind is stronger.\n"
+            "Put it in picture: at most 35 words, correct grammar, clear by itself, scientifically true, specific to this "
+            "answer so it could not be used for another question. No cliches.\n"
+            "Write 3 candidates of different kinds in drafts first. Then judge them as a strict teacher: would a 12-year-old "
+            "repeat it to a friend, and does remembering it bring back the actual answer? REJECT any that only restates the answer "
+            "in fancy words, lists the points in a sentence, dresses things in silly hats, or needs explaining. The winner has one "
+            "clear hook: the familiar thing behaves exactly the way the fact does. If none passes, leave picture empty.\n"
+            "Only for letters, also fill trick (a real word, or a sentence that makes sense and a child can picture) and keys "
+            "(the items, 1 to 3 words each, in order, one per letter; check each letter). Otherwise leave trick and keys empty.\n"
             "Never give advice about how to answer questions or study. No emojis."
             + (" Write everything in Kiswahili sanifu." if sw else "")
-            + '\nReply with JSON only: {"points": ["..."], "trick": "...", "keys": ["..."], "picture": "..."}',
-            None, max_tokens=1600, kiswahili=sw))
+            + '\nReply with JSON only: {"points": ["..."], "drafts": ["...", "...", "..."], "kind": "...", "picture": "...", "trick": "", "keys": []}',
+            None, max_tokens=2200, kiswahili=sw))
         short = [str(l).replace("**", "").strip().lstrip("•- ").strip() for l in (data.get("points") or [])]
         short = [l for l in short if len(l) > 2][:12]
         ok = short and all(len(l) <= SCHEME_POINT_MAX + 90 and not _looks_like_scheme_machinery(l) for l in short)
