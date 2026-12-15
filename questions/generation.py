@@ -259,10 +259,16 @@ def _call_groq(system, prompt, model, max_tokens, want_json, images=None, temper
     photo of working is routed to the vision model before it gets here."""
     import requests
 
+    import base64
+    user_content = prompt
+    if images:                          # the vision model (GROQ_VISION_MODEL)
+        user_content = [{"type": "image_url", "image_url": {
+            "url": f"data:{_image_mime(im)};base64,{base64.b64encode(im).decode()}"}} for im in images]
+        user_content.append({"type": "text", "text": prompt})
     body = {
         "model": model,
         "messages": ([{"role": "system", "content": system}] if system else [])
-                    + [{"role": "user", "content": prompt}],
+                    + [{"role": "user", "content": user_content}],
         "max_tokens": max_tokens,
         "temperature": temperature,
     }

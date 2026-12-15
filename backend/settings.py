@@ -54,6 +54,8 @@ GEN_MODEL = os.environ.get('GEN_MODEL', '')          # blank = provider default
 OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY')
 DEEPSEEK_API_KEY = os.environ.get('DEEPSEEK_API_KEY')
 GROQ_API_KEY = os.environ.get('GROQ_API_KEY')   # free backup marker (AI_FALLBACK=groq:<model>)
+GROQ_VISION_MODEL = os.environ.get('GROQ_VISION_MODEL', 'qwen/qwen3.8-27b')       # photos of working
+GROQ_DIAGRAM_MODEL = os.environ.get('GROQ_DIAGRAM_MODEL', 'openai/gpt-oss-120b')  # backup line art
 # Which model runs which service: see questions/ai_routing.py. Defaults keep
 # today's models; AI_PROFILE=deepseek applies the benchmarked routes.
 AI_PROFILE = os.environ.get('AI_PROFILE', '')

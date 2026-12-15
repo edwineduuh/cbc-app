@@ -80,7 +80,8 @@ def generate_diagram(spec: dict, *, user=None) -> str | None:
 
     # Whoever can draw right now: Gemini's image model (a billed key), then
     # OpenAI's, then Gemini writing the line art as SVG (the free key can).
-    for draw in (_draw_gemini_image, _draw_openai, _draw_gemini_svg):
+    # Groq (free) draws the same line art when Gemini's allowance is used up.
+    for draw in (_draw_gemini_image, _draw_openai, _draw_gemini_svg, _draw_groq_svg):
         url = draw(spec, key, user)
         if url:
             return url
@@ -163,6 +164,32 @@ def _draw_gemini_svg(spec, key, user):
         if url:
             return url
     return None
+
+
+def _draw_groq_svg(spec, key, user):
+    """Backup line-art drawer on Groq's free tier (GROQ_DIAGRAM_MODEL)."""
+    model = getattr(settings, "GROQ_DIAGRAM_MODEL", "")
+    if not getattr(settings, "GROQ_API_KEY", "") or not model:
+        return None
+    from questions.generation import _call_groq
+    labels = [str(l).strip() for l in (spec.get("labels") or []) if str(l).strip()]
+    ask = f"Draw: {(spec.get('subject') or '').strip()}."
+    if labels:
+        ask += " Label exactly these parts: " + "; ".join(labels) + "."
+    started, err = time.time(), ""
+    try:
+        text, _, _ = _call_groq(SVG_SYSTEM, ask, model, 8000, False, temperature=0.3)
+        svg = _clean_svg(text)
+        if not svg:
+            raise RuntimeError("no SVG in the reply")
+        return _store(svg, key, spec, model=model, content_type="image/svg+xml", cost=0)
+    except Exception as e:
+        err = f"{type(e).__name__}: {e}"[:400]
+        logger.warning("groq svg diagram failed: %s", err)
+        return None
+    finally:
+        _log_call(task="diagram", provider="groq", model=model, user=user, tokens_in=0,
+                  tokens_out=0, error=err, ms=int((time.time() - started) * 1000))
 
 
 def _svg_on(client, model, spec, key, user):

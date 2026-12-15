@@ -857,7 +857,10 @@ def _route_for_image(route, working_image):
     """A photo of working is read by the vision route (OpenAI, or Gemini when
     AI_ROUTE_VISION says so), never DeepSeek."""
     from questions import ai_routing
-    if working_image and route and route.provider in ("deepseek", "groq"):
+    if working_image and route and route.provider == "groq":
+        # Groq's vision model reads the photo (the text models cannot).
+        return ai_routing.Route("groq", getattr(settings, "GROQ_VISION_MODEL", "") or route.model)
+    if working_image and route and route.provider == "deepseek":
         return ai_routing.vision()
     return route
 

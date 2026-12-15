@@ -592,7 +592,41 @@ def _chat_on(route, system, messages, max_tokens):
         return _deepseek_chat(system, messages, max_tokens, route)
     if route.provider == "gemini":
         return _gemini_chat(system, messages, max_tokens, route)
+    if route.provider == "groq":
+        return _groq_chat(system, messages, max_tokens, route)
     return _openai_chat(system, messages, max_tokens, route)
+
+
+def _groq_chat(system, messages, max_tokens, route):
+    """The tutor on Groq's free tier (the backup when Gemini is used up).
+    A chat with a picture goes to Groq's vision model."""
+    import requests
+
+    from questions.generation import _log_call
+    msgs = _openai_messages(system, messages)
+    has_image = any(isinstance(m.get("content"), list) and
+                    any(p.get("type") == "image_url" for p in m["content"]) for m in msgs)
+    model = (getattr(settings, "GROQ_VISION_MODEL", "") or route.model) if has_image else route.model
+    started, err, tin, tout = time.time(), "", 0, 0
+    try:
+        r = requests.post("https://api.groq.com/openai/v1/chat/completions",
+                          headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+                          json={"model": model, "messages": msgs, "max_tokens": max_tokens}, timeout=90)
+        if r.status_code >= 400:
+            raise RuntimeError(f"groq {r.status_code}: {r.text[:200]}")
+        d = r.json()
+        tin = (d.get("usage") or {}).get("prompt_tokens", 0)
+        tout = (d.get("usage") or {}).get("completion_tokens", 0)
+        text = (d["choices"][0]["message"].get("content") or "").strip()
+        if not text:
+            raise RuntimeError("Groq returned an empty reply")
+        return text
+    except Exception as e:
+        err = str(e)[:300]
+        raise
+    finally:
+        _log_call(task="tutor", provider="groq", model=model, user=None, tokens_in=tin,
+                  tokens_out=tout, error=err, ms=int((time.time() - started) * 1000))
 
 
 def _gemini_chat(system, messages, max_tokens, route):
@@ -630,6 +664,9 @@ def _gemini_chat(system, messages, max_tokens, route):
         spare = getattr(settings, "GEMINI_SPARE_MODEL", "") or route.model
         # Busy (503/429) clears in seconds: retry, then the spare Gemini model.
         tries = [(route.model, 0), (route.model, 2), (spare, 0), (route.model, 3), (spare, 3)]
+        backup = bool(getattr(settings, "AI_FALLBACK", ""))
+        if backup:                      # a used-up allowance goes to the backup (Groq) at once
+            tries = [(route.model, 0), (route.model, 2)]
         for i, (m, wait) in enumerate(tries):
             time.sleep(wait)
             try:
@@ -637,7 +674,8 @@ def _gemini_chat(system, messages, max_tokens, route):
                     model=m, contents=contents, config=main_cfg if m.startswith("gemini-2.5") else spare_cfg)
                 break
             except Exception as busy_err:
-                if i == len(tries) - 1 or not any(
+                used_up = any(s in str(busy_err) for s in ("429", "RESOURCE_EXHAUSTED"))
+                if i == len(tries) - 1 or (used_up and backup) or not any(
                         s in str(busy_err) for s in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED")):
                     raise
         text = (getattr(r, "text", "") or "").strip()
