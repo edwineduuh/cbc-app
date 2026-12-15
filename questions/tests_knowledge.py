@@ -333,9 +333,17 @@ class HintWriting(QuestionBase):
         with mock.patch("questions.tutor._write_content", return_value=good) as w:
             self.assertIn("filter paper", hints.hint_for(self.mcq))
             self.assertIn("filter paper", hints.hint_for(self.mcq))
-        self.assertEqual(w.call_count, 1)
+        self.assertEqual(w.call_count, 2)                  # written and checked once, then stored
         self.assertEqual(QuestionHint.objects.get(question=self.mcq).text,
                          "Think about what a filter paper lets through and what it holds back.")
+
+    def test_a_hint_that_describes_the_answer_is_rewritten(self):
+        telling = json.dumps({"hint": "Think of the process that uses a paper to hold back solids."})
+        nudge = json.dumps({"hint": "Look at what happens to the solid and the liquid in the diagram."})
+        replies = iter([telling, json.dumps({"gives_away": True, "why": "describes filtration"}),
+                        nudge, json.dumps({"gives_away": False, "why": "points to the diagram"})])
+        with mock.patch("questions.tutor._write_content", side_effect=lambda *a, **k: next(replies)):
+            self.assertIn("diagram", hints.hint_for(self.mcq))
 
     def test_leaking_hint_is_rewritten_then_falls_back_unstored(self):
         bad = json.dumps({"hint": "It is filtration."})

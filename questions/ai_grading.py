@@ -2298,7 +2298,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
     maths = _is_maths(question)
     if sw and not teacher and not maths:
         return ""
-    src = hashlib.sha1(json.dumps(["teach-m1" if maths else "teach-v5", question.question_text, options_map, correct_letter, correct_text, teacher],
+    src = hashlib.sha1(json.dumps(["teach-m1" if maths else ("teach-v6-en" if "english" in str(getattr(getattr(getattr(question, "topic", None), "subject", None), "name", "")).lower() else "teach-v5"), question.question_text, options_map, correct_letter, correct_text, teacher],
                                   ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]
     key = chosen_letter or _normalise(chosen_text)[:60] or "none"
     cache = getattr(question, "cached_ai_explanation", None)
@@ -2373,6 +2373,19 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
                if teacher else " Do not invent facts.")
             + f" Simple words for Grade {grade}. Write each sentence as one short point; never say the "
               "same thing twice. Do not start with 'Correct' or 'Not quite' - that is added separately.")
+        english = "english" in str(getattr(getattr(getattr(question, "topic", None), "subject", None), "name", "")).lower()
+        if english:
+            prompt += (
+                "\n\nTHIS IS AN ENGLISH LANGUAGE QUESTION: teach with REAL SENTENCES, not grammar labels. "
+                "Show the correct answer in the full sentence, then the simple rule in everyday words "
+                "(e.g. 'After \"demanded that\", use the plain form of the verb: The principal demanded "
+                "that the headboy investigate the matter.'). Use a grammar term (subjunctive, indicative, "
+                "participle) only if a Grade learner would know it, and then explain it in plain words.")
+        if others and english:
+            prompt += (
+                "\nFor EACH other choice, give a short example sentence where that word or phrase IS "
+                "correct, then say why it does not fit this blank (e.g. '\"investigates\" is right in "
+                "\"The headboy investigates every complaint.\" - but not after \"demanded that\".').")
         if others:
             prompt += (
                 f"\n\nTHE OTHER CHOICES ({', '.join(others)}): for each, ONE short line saying what it "

@@ -20,7 +20,7 @@ import re
 
 logger = logging.getLogger("generation")
 
-HINT_VERSION = "1"
+HINT_VERSION = "2"   # v2: nudges, never describes the answer; a second check rejects "telling" hints
 MAX_HINTS_PER_HOUR = 80          # per student - generous, stops scripted abuse
 
 SYSTEM = ("You are a Kenyan CBC teacher. You write ONE hint for a quiz question that "
@@ -119,6 +119,46 @@ def leaks(hint: str, q) -> str:
     return ""
 
 
+JUDGE_SYSTEM = ("You check quiz hints for a Kenyan CBC teacher. A hint must nudge the learner's "
+                "thinking, never hand them the answer. Respond with VALID JSON ONLY.")
+
+
+def tells(hint: str, q) -> str:
+    """The second check: does the hint state, describe or define the answer
+    (so the learner no longer has to recall it)? Why, or "" when it only
+    nudges. A check that fails to run lets the hint through."""
+    from questions import tutor
+    short, long_ = _answers(q)
+    answer = "; ".join(short + long_)[:600]
+    if not answer:
+        return ""
+    opts = ""
+    if q.question_type == "mcq":
+        opts = "\nOPTIONS:\n" + "\n".join(f"{k}: {getattr(q, 'option_' + k.lower())}" for k in "ABCD"
+                                          if getattr(q, "option_" + k.lower()))
+    prompt = f"""QUESTION:
+{re.sub(r'<[^>]+>', ' ', q.question_text)}{opts}
+
+THE ANSWER: {answer}
+
+HINT SHOWN TO THE LEARNER: {hint}
+
+Does this hint GIVE THE ANSWER AWAY - name it, describe its job or defining feature, give a
+synonym, definition, first letter or other clue that makes the answer obvious - so the learner no
+longer has to recall or work it out? A hint that only points to the topic, the key word in the
+question, or the first step of the method does NOT give it away.
+
+Return JSON: {{"gives_away": true or false, "why": "<short reason>"}}"""
+    try:
+        d = tutor._parse_json(tutor._write_content(JUDGE_SYSTEM, prompt, 200, task="hint"))
+    except Exception as e:
+        logger.warning("hint check for Q%s failed: %s", q.pk, e)
+        return ""
+    if d.get("gives_away") is True or str(d.get("gives_away")).lower() == "true":
+        return "it describes the answer (" + str(d.get("why") or "")[:120] + ")"
+    return ""
+
+
 # ── writing a hint ──────────────────────────────────────────────────────────
 
 def _fallback(q) -> str:
@@ -167,11 +207,17 @@ THE ANSWER (for you only - NEVER reveal it, not even part of it): {answer}
 {('HOW STUDENTS GO WRONG HERE: ' + mistakes) if mistakes else ''}
 {again}
 Write ONE hint. Rules:
-- 1 or 2 short sentences, at most 35 words, pitched at Grade {q.topic.grade}.
-- Point the learner to the idea, the method, or what to look at in the question - so they can
-  work it out themselves.
+- 1 or 2 short sentences, at most 30 words, pitched at Grade {q.topic.grade}.
+- A hint is a NUDGE, not a clue to the answer: point to WHERE to look or HOW to think - the key
+  word in the question, the topic or process to recall, the first step of the method. Asking the
+  learner a guiding question is best (e.g. "Trace the path urine takes after it leaves the
+  kidneys - where does it go next?").
 - NEVER give the answer or any part of it: no correct word, number, option text or letter, and
   do not rule options in or out by letter.
+- NEVER DESCRIBE the answer either: do not state its job, its defining feature, a synonym or a
+  definition. BAD: "Think of the organ that stores urine until you go to the toilet." (that IS
+  the answer in other words). BAD: "It starts with B." BAD: "It is the largest one."
+- After reading the hint the learner must still have to RECALL or WORK OUT the answer themselves.
 - If students commonly go wrong here, aim the hint at that misunderstanding.
 - Never mention marks, marking schemes, KNEC or past papers.
 - Start straight with the hint: no greeting, no "my student", "dear learner", "Mpendwa wangu",
@@ -204,7 +250,7 @@ def _write(q) -> tuple[str, list, str]:
         except Exception as e:
             logger.warning("hint for Q%s failed: %s", q.pk, e)
             break
-        reason = leaks(hint, q)
+        reason = leaks(hint, q) or (tells(hint, q) if 8 <= len(hint) <= 400 else "")
         if not reason and 8 <= len(hint) <= 400:
             return hint, used, str(route)
         reason = reason or "it was empty or too long"
