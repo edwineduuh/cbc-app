@@ -86,6 +86,11 @@ export default function ClozeReview({ quizQ, partResults }) {
           </span>
         )}
       </p>
+      <p style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 10, lineHeight: 1.6 }}>
+        Your answers are written into the passage. <b style={{ color: "#3CCB8B" }}>Green</b> is right.{" "}
+        <b style={{ color: "#F07178" }}>Red</b> is wrong, with the right word beside it.{" "}
+        <b style={{ color: "var(--text)" }}>Tap any answer to see why.</b>
+      </p>
       {quizQ.passage.title && (
         <p style={{ fontSize: 15, fontWeight: 700, color: "var(--text)", marginBottom: 8 }}>{quizQ.passage.title}</p>
       )}
