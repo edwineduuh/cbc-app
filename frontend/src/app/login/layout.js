@@ -1,7 +1,7 @@
 export const metadata = {
-  title: "Log In - StadiSpace",
+  title: "Log In",
   description:
-    "Log in to your StadiSpace account and continue your CBE learning journey. Access your quizzes, progress, and performance tracking.",
+    "Log in to StadiSpace and carry on where you left off: your quizzes, tutor, flash cards, games and progress.",
   alternates: { canonical: "https://stadispace.co.ke/login" },
   openGraph: {
     title: "Log In - StadiSpace",

@@ -66,6 +66,10 @@ def generate_diagram(spec: dict, *, user=None) -> str | None:
     """
     if not spec or not (spec.get("subject") or "").strip():
         return None
+    # Model-drawn pictures are off: the tutor and the papers use the bank's
+    # own (questions/bank_pictures.py).
+    if not getattr(settings, "DRAW_DIAGRAMS", False):
+        return None
 
     # Same prompt, same picture: if we have drawn it before, hand back the
     # stored one and pay nothing.
@@ -397,7 +401,7 @@ def mark_image_pending(payload: dict) -> dict:
         spec = q.get("diagram")
         if not isinstance(spec, dict) or not spec.get("subject"):
             continue
-        if spec.get("url") or spec.get("pending"):
+        if "url" in spec or spec.get("pending"):
             continue
         q["diagram"] = {
             "pending": True,
@@ -468,6 +472,8 @@ def attach_diagrams(payload: dict, *, user=None) -> dict:
         if attach_plot(q):
             continue
         spec = q.get("diagram")
+        if isinstance(spec, dict) and "url" in spec:
+            continue                    # already has its picture
         if not isinstance(spec, dict) or not spec.get("subject"):
             q.pop("diagram", None)
             continue

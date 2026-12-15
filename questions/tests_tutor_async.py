@@ -6,7 +6,7 @@ from django.core.cache.backends.locmem import LocMemCache
 from rest_framework.test import APITestCase
 
 from questions import tutor
-from questions.models import Subject, Substrand, Topic
+from questions.models import Question, Subject, Substrand, Topic
 
 User = get_user_model()
 
@@ -96,26 +96,27 @@ class TutorFollowsKicd(TutorNeverBlocks):
         for text in ("separate mixtures by filtration", "filter muddy water", "How can we separate"):
             self.assertIn(text, block)
         sent = {}
+        pic = Question.objects.create(topic=self.topic, substrand=self.sub_a, question_type="structured",
+                                      question_text="Name the part labelled C on the filter funnel.",
+                                      correct_answer="Filter paper", question_image="question_images/funnel.png")
 
         def fake_ai(prompt, system="", **k):
             sent["prompt"] = prompt
             return ('{"heading": "Separating", "sections": ['
-                    '{"title": "Filtration", "body": "b", "diagram": {"subject": "a filter funnel", "labels": ["filter paper"]}},'
+                    '{"title": "Filtration", "body": "b", "diagram": {"picture": "P%d", "alt": "a filter funnel"}},' % pic.pk +
                     '{"title": "Graph", "body": "b", "plot": {"type": "number_line", "min": 0, "max": 5, "step": 1}},'
-                    '{"title": "Words", "body": "b"}]}')
+                    '{"title": "Words", "body": "b", "diagram": {"picture": "P999999", "alt": "made up"}}]}')
         with mock.patch("questions.generation.generate", fake_ai),                 mock.patch.object(tutor, "_call_claude", side_effect=AssertionError("no fallback expected")):
             lesson = tutor.generate_lesson(self.topic, substrand=self.sub_a)
         self.assertIn("Teach EVERY specific learning outcome", sent["prompt"])
         self.assertIn("explain evaporation", sent["prompt"])
         self.assertEqual(lesson["v"], tutor.LESSON_VERSION)
         secs = lesson["sections"]
-        self.assertTrue(secs[0]["diagram"]["pending"])               # picture: drawn next
+        self.assertIn(f"P{pic.pk}: used with", sent["prompt"])
+        self.assertIn("Filter paper", sent["prompt"])
+        self.assertEqual(secs[0]["diagram"], {"url": f"/api/diagrams/bank-{pic.pk}.png", "alt": "a filter funnel"})
         self.assertTrue(secs[1]["diagram"]["url"].endswith(".svg"))  # maths: drawn exactly, now
-        self.assertNotIn("diagram", secs[2])
-
-        with mock.patch("questions.diagrams.generate_diagram", return_value="/api/diagrams/abc.png"):
-            self.assertTrue(tutor.draw_lesson_diagrams(lesson))
-        self.assertEqual(secs[0]["diagram"], {"url": "/api/diagrams/abc.png", "alt": "a filter funnel"})
+        self.assertNotIn("diagram", secs[2])                         # a tag that was never offered
 
     def test_old_lessons_are_rewritten_but_shown_meanwhile(self):
         old = {"heading": "Old", "sections": []}
@@ -130,13 +131,32 @@ class TutorFollowsKicd(TutorNeverBlocks):
         self.assertEqual(tutor.unit_status("lesson", self.topic, self.sub_b), (old, "ready"))
         self.assertEqual(len(self.pool.jobs), 1)
 
-    def test_chat_diagrams_become_pictures(self):
-        reply = "A fibreglass sheet looks like this:\n[[diagram: a fibreglass sheet | glass fibres; resin]]\nSee?"
-        text, diagrams = tutor.extract_chat_diagrams(reply)
+    def test_chat_shows_only_the_banks_pictures(self):
+        q = Question.objects.create(topic=self.topic, question_type="structured", question_text="Name the apparatus.",
+                                    correct_answer="Funnel", question_image="question_images/funnel.png")
+        reply = f"It looks like this:\n[[picture: P{q.pk} | a filter funnel]]\n[[picture: P999999 | made up]]\nSee?"
+        text, diagrams = tutor.extract_chat_diagrams(reply, self.topic)
         self.assertNotIn("[[", text)
-        self.assertEqual(len(diagrams), 1)
-        self.assertRegex(diagrams[0]["url"], r"^/api/diagrams/[0-9a-f]{32}\.png$")
-        self.assertEqual(len(self.pool.jobs), 1)                     # drawing started
+        self.assertEqual(diagrams, [{"url": f"/api/diagrams/bank-{q.pk}.png", "alt": "a filter funnel"}])
+        with mock.patch("cloudinary_storage.storage.MediaCloudinaryStorage.url", lambda self, name: "https://img.test/" + name):
+            r = self.client.get(diagrams[0]["url"])
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("funnel", r["Location"])
+        self.assertEqual(self.client.get("/api/diagrams/bank-999999.png").status_code, 404)
+        self.assertEqual(self.pool.jobs, [])                         # nothing is drawn
+
+    def test_papers_use_the_banks_pictures(self):
+        from questions import assessments, bank_pictures
+        q = Question.objects.create(topic=self.topic, substrand=self.sub_a, question_type="mcq",
+                                    question_text="Name the apparatus below.", option_b="Funnel", correct_answer="B",
+                                    question_image="question_images/funnel.png")
+        self.assertIn(f"P{q.pk}: used with", assessments.build_prompt([self.sub_a], count=5, want_diagram=1))
+        self.assertIn("Answer: Funnel", bank_pictures.listing([q]))
+        paper = [{"diagram": {"picture": f"P{q.pk}", "alt": "a funnel"}},
+                 {"diagram": {"picture": "P999999", "alt": "made up"}}, {"diagram": {"url": "/kept.png"}}, {}]
+        bank_pictures.attach(paper, [q])
+        self.assertEqual([p.get("diagram", {}).get("url") for p in paper],
+                         [f"/api/diagrams/bank-{q.pk}.png", "", "/kept.png", None])
 
 
 class DiagramsAreSmall(TutorNeverBlocks):

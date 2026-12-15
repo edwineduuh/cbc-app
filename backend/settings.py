@@ -55,6 +55,7 @@ OPENROUTER_API_KEY = os.environ.get('OPENROUTER_API_KEY')
 DEEPSEEK_API_KEY = os.environ.get('DEEPSEEK_API_KEY')
 # One OpenRouter key opens many models; which one does what is set with the
 # AI_ROUTE_* / AI_FALLBACK settings, e.g. openrouter:google/gemini-3.6-flash.
+DRAW_DIAGRAMS = os.environ.get('DRAW_DIAGRAMS', '0') == '1'   # off: pictures come from the question bank
 OPENROUTER_SVG_MODEL = os.environ.get('OPENROUTER_SVG_MODEL', 'google/gemini-3.6-flash')   # backup line art
 OPENROUTER_IMAGE_MODEL = os.environ.get('OPENROUTER_IMAGE_MODEL', '')   # real pictures, about 4 US cents each: off unless set
 # Which model runs which service: see questions/ai_routing.py. Defaults keep

@@ -367,6 +367,12 @@ class Explanations(TestCase):
 @override_settings(ANTHROPIC_API_KEY="")
 class Tutor(TestCase):
     topic = SimpleNamespace(subject=SimpleNamespace(name="Mathematics"), grade=7, name="Fractions")
+
+    def setUp(self):
+        # The topic here is a stand-in, so there is no question bank to look in.
+        p = mock.patch("questions.bank_pictures.pictures", return_value=[])
+        p.start()
+        self.addCleanup(p.stop)
     pdf = {"name": "x.pdf", "media_type": "application/pdf", "data": "JVBERi0="}
 
     @override_settings(AI_TUTOR_PILOT=True)

@@ -11,6 +11,7 @@ SVG = ('<svg viewBox="0 0 800 600" onload="alert(1)"><script>alert(2)</script>'
        '<text x="10" y="20">nucleus</text></svg>')
 
 
+@override_settings(DRAW_DIAGRAMS=True)
 class DiagramFallback(TestCase):
     def test_clean_svg_strips_anything_that_runs(self):
         out = diagrams._clean_svg("Here you go:\n```svg\n" + SVG + "\n```").decode()

@@ -23,15 +23,15 @@ const cormorant = Cormorant_Garamond({
 export const metadata = {
   metadataBase: new URL(BASE_URL),
   title: {
-    default: "StadiSpace - CBE Quizzes & Learning for Kenyan Students",
+    default: "StadiSpace | CBE Quizzes, Tutor & Revision for Grades 4-11",
     template: "%s | StadiSpace",
   },
   description:
-    "StadiSpace helps Kenyan students in Grades 4-11 excel in CBE with interactive quizzes, instant marking of MCQ and structured questions, and detailed progress tracking. Start free today.",
+    "Practise CBE the fun way. Quizzes marked instantly with step-by-step feedback, a tutor for every topic, revision notes, videos, games and coding. Start free.",
   keywords: [
     "CBE Kenya",
     "Kenya online learning",
-    "Grade 4 5 6 7 8 9 10 quizzes",
+    "Grade 4 5 6 7 8 9 10 11 quizzes",
     "Kenya primary school quizzes",
     "junior secondary quizzes Kenya",
     "CBE revision Kenya",
@@ -51,9 +51,9 @@ export const metadata = {
     locale: "en_KE",
     url: BASE_URL,
     siteName: "StadiSpace",
-    title: "StadiSpace - CBE Quizzes & Learning for Kenyan Students",
+    title: "StadiSpace | CBE Quizzes, Tutor & Revision for Grades 4-11",
     description:
-      "Interactive quizzes, instant marking of MCQ and structured questions, and progress tracking for CBE students in Grades 4-11. Start free: your first 5 quizzes with everything open, then a quiz every day.",
+      "Quizzes marked instantly with step-by-step feedback, a tutor for every topic, revision notes, videos, games and coding. Your first 5 quizzes come with everything open, then one free quiz a day.",
     images: [
       {
         url: "/opengraph-image.png",
@@ -66,9 +66,9 @@ export const metadata = {
 
   twitter: {
     card: "summary_large_image",
-    title: "StadiSpace - CBE Quizzes for Kenyan Students",
+    title: "StadiSpace | CBE Quizzes, Tutor & Revision for Grades 4-11",
     description:
-      "Interactive quizzes, instant marking of MCQ and structured questions, and progress tracking for CBE students in Grades 4-11.",
+      "Practise CBE the fun way. Quizzes marked instantly with step-by-step feedback, a tutor for every topic, revision notes, videos, games and coding. Start free.",
     images: ["/opengraph-image.png"],
   },
 
@@ -88,6 +88,16 @@ export const metadata = {
   },
 };
 
+// Tells Google the name to show above our search results.
+const siteData = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "StadiSpace",
+  alternateName: "StadiSpace Kenya",
+  url: `${BASE_URL}/`,
+  inLanguage: "en-KE",
+};
+
 const structuredData = {
   "@context": "https://schema.org",
   "@type": "EducationalOrganization",
@@ -100,7 +110,7 @@ const structuredData = {
   logo: `${BASE_URL}/icon.png`,
   image: `${BASE_URL}/opengraph-image.png`,
   description:
-    "StadiSpace is a Kenyan online learning platform for CBE (Competency Based Education) students in Grades 4-11. It offers interactive quizzes with instant marking of MCQ and structured questions, a hand-crafted question bank, and detailed progress tracking. It is a Kenya-based education service and is not affiliated with any other organisation of the same name.",
+    "StadiSpace is a Kenyan online learning platform for CBE (Competency Based Education) learners in Grades 4-11, built on the KICD curriculum designs. Learners take quizzes that are marked instantly with step-by-step feedback, including written answers, and can use hints, a tutor for every topic, flash cards, revision notes, books and videos. StadiPlay adds learning games such as trivia, chess and sudoku, and StadiSpace Code teaches coding. Parents can follow progress by learning area, and teachers can create assessment papers with marking schemes. A new learner's first 5 quizzes, taken within 14 days, come with everything open, then there is one free quiz a day. Subscriptions are paid by M-Pesa; current prices are on the subscribe page. StadiSpace is based in Kenya and is not affiliated with any other organisation of the same name.",
   address: {
     "@type": "PostalAddress",
     addressCountry: "KE",
@@ -110,7 +120,7 @@ const structuredData = {
     "@type": "Place",
     address: { "@type": "PostalAddress", addressCountry: "KE" },
   },
-  educationalLevel: ["Grade 4", "Grade 5", "Grade 6", "Grade 7", "Grade 8", "Grade 9", "Grade 10"],
+  educationalLevel: ["Grade 4", "Grade 5", "Grade 6", "Grade 7", "Grade 8", "Grade 9", "Grade 10", "Grade 11"],
   teaches: "Competency Based Education (CBE), Kenya",
   knowsAbout: [
     "CBE Kenya",
@@ -135,7 +145,7 @@ export default function RootLayout({ children }) {
         />
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify([siteData, structuredData]) }}
         />
       </head>
       <body suppressHydrationWarning>

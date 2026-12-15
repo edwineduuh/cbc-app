@@ -513,8 +513,9 @@ structured question has its parts and a full "marking_scheme" whose marks add \
 up to the question's marks. Keep the question's "number". Keep its "sub" / \
 "substrand" unless told to change the topic. Use $...$ LaTeX for maths, plain \
 text otherwise (no markdown). A measurable figure is a "plot" (types \
-cartesian, number_line, geometry - see the paper for the shape), a picture of \
-a real thing is a "diagram" with "subject", "labels", "alt". A table is \
+cartesian, number_line, geometry - see the paper for the shape), a \
+"diagram" that has a "url" stays exactly as it is; a new one may only be a \
+picture from the PICTURES list: {"picture": "P956", "alt": "..."}. A table is \
 "table": {"headers": [...], "rows": [[...]]}.
 
 Return ONLY JSON: {"questions": [ the changed or new questions, complete ], \
@@ -548,6 +549,10 @@ def revise_paper(request, pk):
              "subject": getattr(out.subject, "name", ""), "questions": questions}
     prompt = (f"THE PAPER:\n{_json.dumps(paper, ensure_ascii=False, default=str)}\n\n"
               f"THE TEACHER'S INSTRUCTION:\n{instruction}")
+    from . import bank_pictures
+    pictures = bank_pictures.pictures_in(out.subject, out.grade) if out.subject_id else []
+    prompt += ("\n\nPICTURES (each with the question it came from and its answer):\n" + bank_pictures.listing(pictures)
+               if pictures else "\n\nPICTURES: none.")
     try:
         result = generate_json(prompt, REVISE_SYSTEM + "\n\n" + SYSTEM,
                                max_tokens=8000, task="assessment-revise",
@@ -578,7 +583,8 @@ def revise_paper(request, pk):
 
     payload["questions"] = merged
     payload = attach_plots(payload)          # maths figures: exact, instant
-    payload = mark_image_pending(payload)    # pictures: drawn in the background
+    bank_pictures.attach(merged, pictures)   # pictures: the bank's own
+    payload = mark_image_pending(payload)
     payload = tidy_paper(payload)
     payload["total_marks"] = sum(q["marks"] for q in merged)
 

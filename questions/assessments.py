@@ -154,8 +154,8 @@ tested, the context is decoration - rewrite the question so the local detail \
 is what the learner reasons about.
 
 - A FIGURE WHERE POSITION OR SIZE MATTERS IS A "plot", NEVER A "diagram". \
-A plot is drawn exactly from your numbers; a "diagram" goes to a picture \
-model that cannot draw to measure. So:
+A plot is drawn exactly from your numbers; a "diagram" is a ready picture \
+from the question bank that you cannot change. So:
   * a graph, straight line, inequality region or plotted points: plot type \
 "cartesian". A real-world graph ALWAYS names its axes with the quantity and \
 unit, e.g. "x_label": "Time (hours)", "y_label": "Distance (km)".
@@ -166,8 +166,9 @@ truss: plot type "geometry". Give each named point its coordinates (chosen \
 so the figure is in proportion), the segments to draw, side lengths in \
 "side_labels", angle sizes or letters in "angles", and right angles in \
 "right_angles". The labels must match the question exactly.
-  Use "diagram" only for a picture of a real thing that has no measurements \
-to read: a leaf section, an apparatus set-up, a circuit, a map, a tool.
+  Use "diagram" ONLY for a picture on the PICTURES list you are given, by \
+its tag. Nothing can be drawn for you, so never ask for a picture that is not \
+on the list.
 
 - A TABLE IS A "table", NEVER TEXT. Put any table in "table": {"headers": \
 [...], "rows": [[...], ...]} on the question and refer to "the table below". \
@@ -188,10 +189,10 @@ dollar signs - only the mathematics goes inside.
 
 - NEVER draw a diagram with text characters. No ASCII art, no boxes made of \
 pipes and dashes, no arrows made of hyphens, no tables of symbols. They look \
-broken on a printed paper. When a question uses a diagram, set "diagram" on \
-that question describing what to draw and which parts to label, and write \
-the question so it refers to "the diagram above" - the picture is drawn \
-separately and placed there.
+broken on a printed paper. When a question uses a picture from the PICTURES list, set \
+"diagram" on that question with its tag and write the question so it refers \
+to "the diagram below". Ask only about what that picture really shows, using \
+the letters and labels that are on it.
 
 - Plain text only inside the questions: no markdown, no ** for bold. A printed paper shows the asterisks.
 
@@ -231,9 +232,8 @@ SCHEMA = """{
    "outcome": "...",
    "bloom_level": "apply",
    "command_verb": "Explain",
-   "diagram": {"subject": "a transverse section of a leaf",
-               "labels": ["upper epidermis", "palisade mesophyll", "stoma"],
-               "alt": "one sentence describing it for a screen reader"}}
+   "diagram": {"picture": "P956",
+               "alt": "one sentence saying what the picture shows"}}
  ]
 }
 Only an extended writing task (composition, essay, insha) may omit "parts";
@@ -307,7 +307,17 @@ def figure_quota(description: str, ticked: bool, count: int) -> int:
 
 
 def _diagram_instruction(quota, substrand=None):
-    """The figure instruction for one writing call: exactly `quota` figures."""
+    """The figure instruction for one writing call: exactly `quota` figures,
+    and the bank's pictures it may use."""
+    from questions import bank_pictures
+    subs = _as_list(substrand)
+    found = bank_pictures.pictures(subs[0].topic, subs) if subs and quota else []
+    if found:
+        pictures = ("\n\nPICTURES (the only ones you may use, each with the question it came from and its answer, "
+                    "so you know what it shows; write a NEW question about it):\n" + bank_pictures.listing(found))
+    else:
+        pictures = ("\n\nPICTURES: none. Every figure must be a \"plot\" or a \"table\"; if this topic cannot use "
+                    "one sensibly, write the question without a figure.")
     if quota is True:                      # older callers passed a flag
         quota = 1
     if not quota:
@@ -321,7 +331,8 @@ def _diagram_instruction(quota, substrand=None):
         f"each so it refers to \"the diagram below\" or \"the graph below\". "
         f"Measurable figures are \"plot\" objects (geometry, cartesian, "
         f"number_line) so they are drawn exactly; \"diagram\" is only for a "
-        f"picture of a real thing.")
+        f"picture on the list below. If neither the list nor a plot suits a "
+        f"question, use fewer figures rather than a wrong one.{pictures}")
 
 
 def _bullets(items, limit=None, indent=""):
@@ -874,6 +885,8 @@ def generate_assessment(substrands, *, count=10, description="",
         from questions.diagrams import (attach_diagrams, attach_plots,
                                         mark_image_pending)
         data = attach_plots(data)
+        from questions import bank_pictures
+        bank_pictures.attach(data.get("questions") or [], bank_pictures.pictures(subs[0].topic, subs))
         if defer_images:
             data = mark_image_pending(data)
         else:

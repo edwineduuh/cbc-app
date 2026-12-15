@@ -5,7 +5,11 @@ import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
 const grotesk = Space_Grotesk({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-head", display: "swap" });
 const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-code", display: "swap" });
 
-export const metadata = { title: "StadiSpace Code" };
+export const metadata = {
+  title: "StadiSpace Code: Learn Coding Step by Step",
+  description: "Short coding lessons for Kenyan learners: puzzles and mazes, Python and web pages, with projects to build.",
+  alternates: { canonical: "https://stadispace.co.ke/code" },
+};
 
 export default function CodeLayout({ children }) {
   return (

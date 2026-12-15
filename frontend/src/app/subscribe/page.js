@@ -86,7 +86,6 @@ const PLAN_ORDER = ["monthly", "termly"];
 // Display-only fallback if /api/plans/ is briefly unreachable - the charge always
 // uses the DB value (via plan_id), so these never affect what a user is billed.
 const FALLBACK = {
-  weekly: { id: 2, price_kes: 349, duration_days: 7 },
   monthly: { id: 3, price_kes: 750, duration_days: 30 },
   termly: { id: 1, price_kes: 1850, duration_days: 90 },
 };
@@ -449,7 +448,7 @@ export default function SubscribePage() {
               },
               {
                 label: "StadiSpace",
-                cost: Number(plans.find((p) => p.slug === "termly")?.price ?? 2199).toLocaleString("en-KE"),
+                cost: plansReady ? Number(plans.find((p) => p.slug === "termly")?.price).toLocaleString("en-KE") : "…",
                 period: "/term",
                 color: "text-teal-600",
                 bg: "bg-teal-50",
@@ -473,7 +472,7 @@ export default function SubscribePage() {
                 {item.highlight && (
                   <div className="mt-3 inline-flex items-center gap-1.5 bg-teal-100 text-teal-700 px-2.5 py-1 rounded-md text-[11px] font-bold">
                     <Star className="w-3 h-3" />
-                    {Math.round((1 - Number(plans.find((p) => p.slug === "termly")?.price ?? 2199) / 8000) * 100)}% less than a coaching centre
+                    {Math.round((1 - Number(plans.find((p) => p.slug === "termly")?.price) / 8000) * 100)}% less than a coaching centre
                   </div>
                 )}
               </div>

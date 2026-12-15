@@ -243,6 +243,9 @@ THE KICD DESIGN ABOVE IS THE SYLLABUS. Follow it exactly:
         if kicd else ""
     )
 
+    from questions import bank_pictures
+    pictures = bank_pictures.pictures(topic, [substrand] if substrand else None)
+
     user = f"""Write a CBC/CBE lesson.
 
 Subject: {topic.subject.name}
@@ -261,9 +264,7 @@ Return ONLY this JSON shape:
       "title": "Sub-concept title",
       "body": "Clear explanation in 2-4 short paragraphs, grade-appropriate",
       "example": "A concrete worked example (use LaTeX for any maths)",
-      "diagram": {{"subject": "what to draw, e.g. a fibreglass sheet showing glass fibres inside resin",
-                   "labels": ["glass fibres", "resin"],
-                   "alt": "one sentence describing the picture"}}
+      "diagram": {{"picture": "P956", "alt": "one sentence saying what the picture shows"}}
     }}
   ],
   "key_terms": [{{"term": "word", "definition": "simple meaning"}}],
@@ -275,20 +276,21 @@ Aim for 3-6 sections (enough to cover every learning outcome). Tight and
 teachable, not a textbook dump.
 
 FIGURES: a learner understands structures, processes, tools, drawings and
-apparatus far better with a picture. Give a section a "diagram" whenever a
-picture genuinely helps - most lessons need two or three. Leave it out where
-words are enough. Never draw with text characters.
-- "diagram" is a labelled black-and-white textbook drawing: "subject" says
-  exactly what to draw, "labels" (up to 6) are the parts to label. The artist
-  draws exactly what you write, so describe it accurately: a mixture is
-  drawn mixed together (not in layers), parts are in their real positions.
+apparatus far better with a picture. Never draw with text characters.
+- "diagram" shows a ready picture from the PICTURES list below, by its tag.
+  Give a section one only when a picture on the list shows what that section
+  teaches; use each at most once, explain it in the body, and leave "diagram"
+  out everywhere else. Nothing can be drawn for you.
 - For a mathematical figure (a coordinate graph, a line, an inequality, a
   number line) use "plot" INSTEAD of "diagram" - it is drawn exactly:
   {{"type": "cartesian", "x_range": [-3, 3], "y_range": [-3, 5],
     "lines": [{{"equation": "y = 2x + 1"}}], "points": [{{"x": 1, "y": 3, "label": "A"}}],
     "alt": "..."}}
   or {{"type": "number_line", "min": -2, "max": 8, "step": 1,
-    "mark": [{{"at": 2, "closed": true}}], "shade": [{{"from": 2, "to": 6}}], "alt": "..."}}"""
+    "mark": [{{"at": 2, "closed": true}}], "shade": [{{"from": 2, "to": 6}}], "alt": "..."}}
+
+PICTURES (each with the question it came from and its answer, so you know what it shows):
+{bank_pictures.listing(pictures) or "none - use no diagram"}"""
 
     raw = _write_content(LESSON_SYSTEM, user, 5000, task="tutor-lesson")
     lesson = _parse_json(raw)
@@ -298,7 +300,7 @@ words are enough. Never draw with text characters.
         lesson["kb"] = stamp(topic, substrand)      # bank material it was written from
     except Exception:
         pass
-    _prepare_figures(lesson)
+    _prepare_figures(lesson, pictures)
     return lesson
 
 
@@ -307,9 +309,10 @@ words are enough. Never draw with text characters.
 LESSON_VERSION = 3          # 3: written from every note and past question filed under it
 
 
-def _prepare_figures(lesson: dict) -> None:
-    """Maths plots are drawn at once (exact and free). Pictures for the image
-    model are marked pending - draw_lesson_diagrams fills them in."""
+def _prepare_figures(lesson: dict, pictures=()) -> None:
+    """Maths plots are drawn at once (exact and free); pictures are the
+    question bank's own, by tag. Anything else is dropped."""
+    from questions import bank_pictures
     from questions.diagrams import attach_plot
     for sec in lesson.get("sections") or []:
         if not isinstance(sec, dict):
@@ -317,8 +320,9 @@ def _prepare_figures(lesson: dict) -> None:
         if attach_plot(sec):                 # sets sec["diagram"] = {url, alt, exact}
             continue
         spec = sec.get("diagram")
-        if isinstance(spec, dict) and str(spec.get("subject") or "").strip():
-            sec["diagram"] = {"spec": spec, "alt": spec.get("alt") or spec["subject"], "pending": True}
+        got = bank_pictures.pick(spec.get("picture"), pictures) if isinstance(spec, dict) else None
+        if got:
+            sec["diagram"] = {**got, "alt": str(spec.get("alt") or "")}
         else:
             sec.pop("diagram", None)
 
@@ -467,10 +471,12 @@ Rules:
 - Teach from the REFERENCE MATERIAL when it is given (real Kenyan class notes,
   past questions and the question bank) - use its terms and examples, in your
   own words.
-- When a picture would genuinely help (a structure, a tool, a process, a type
-  of drawing, apparatus), add it on its own line in exactly this form:
-  [[diagram: what to draw | label one; label two]]
-  At most two per reply. Never draw pictures with text characters."""
+- When a picture on the PICTURES list shows exactly what you are explaining,
+  add it on its own line in exactly this form, with its tag:
+  [[picture: P956 | one short sentence saying what it shows]]
+  At most two per reply, and only tags on the list. If nothing on the list
+  fits, explain in words and do not mention pictures. Never draw pictures with
+  text characters. Never give away the answer of the question listed with it."""
 
 
 SUPPORTED_IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
@@ -520,6 +526,8 @@ def tutor_chat(topic, history: list, attachment: dict = None, max_tokens: int = 
         context += _knowledge_block(topic, None, notes=4, questions=2, bank=2, max_chars=2600)
     except Exception:
         pass
+    from questions import bank_pictures
+    context += "\n\nPICTURES:\n" + (bank_pictures.listing(bank_pictures.pictures(topic)) or "none")
     system = f"{TUTOR_SYSTEM}\n\n{context}"
 
     # Sanitise to the roles/keys the API expects.
@@ -870,36 +878,23 @@ def unit_status(kind, topic, substrand=None, force=False, retry=False):
 # ─────────────────────────────────────────────────────────────
 #  DIAGRAMS IN CHAT
 # ─────────────────────────────────────────────────────────────
-_DIAGRAM_MARK = re.compile(r"^[ \t]*\[\[diagram:\s*(.+?)\]\][ \t]*$", re.M)
+_PICTURE_MARK = re.compile(r"^[ \t]*\[\[(?:picture|diagram):\s*(.+?)\]\][ \t]*$", re.M)
 
 
-def extract_chat_diagrams(reply: str):
-    """Pull [[diagram: subject | a; b]] markers out of a tutor reply.
+def extract_chat_diagrams(reply: str, topic=None):
+    """Pull [[picture: P956 | what it shows]] markers out of a tutor reply.
 
-    Returns (reply_without_markers, [{"url", "alt"}]). Each picture starts
-    drawing in the background; its URL is fixed up front (same prompt, same
-    key), so the page shows it as soon as it has been drawn."""
-    from questions.diagrams import diagram_key
+    Returns (reply_without_markers, [{"url", "alt"}]). Only pictures the
+    question bank has for this strand are shown."""
+    from questions import bank_pictures
+    marks = list(_PICTURE_MARK.finditer(reply or ""))
+    found = bank_pictures.pictures(topic) if marks and topic else []
     diagrams = []
-    for m in list(_DIAGRAM_MARK.finditer(reply or ""))[:2]:
-        subject, _, labels = m.group(1).partition("|")
-        spec = {"subject": subject.strip(),
-                "labels": [l.strip() for l in labels.split(";") if l.strip()][:6]}
-        if not spec["subject"]:
-            continue
-        spec["alt"] = spec["subject"]
-        diagrams.append({"url": f"/api/diagrams/{diagram_key(spec)}.png", "alt": spec["subject"]})
-        _GEN_POOL.submit(_draw_in_background, spec)
-    text = _DIAGRAM_MARK.sub("", reply or "")
+    for m in marks:
+        tag, _, alt = m.group(1).partition("|")
+        got = bank_pictures.pick(tag, found)
+        if got and len(diagrams) < 2 and got["url"] not in [d["url"] for d in diagrams]:
+            diagrams.append({**got, "alt": alt.strip()})
+    text = _PICTURE_MARK.sub("", reply or "")
     text = re.sub(r"\n{3,}", "\n\n", text)      # no gap where a marker was
     return text.strip(), diagrams
-
-
-def _draw_in_background(spec):
-    from django.db import close_old_connections, connection
-    from questions.diagrams import generate_diagram
-    close_old_connections()
-    try:
-        generate_diagram(spec)
-    finally:
-        connection.close()

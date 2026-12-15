@@ -1,10 +1,10 @@
 export const metadata = {
-  title: "Subscribe - Unlimited CBE Learning",
+  title: "Plans and Prices: Unlimited CBE Practice",
   description:
-    "Unlock unlimited quizzes, instant marking, and detailed progress tracking for your child. Pay via M-Pesa. Cancel anytime.",
+    "Unlimited CBE quizzes with instant marking, step-by-step feedback and progress tracking for your child. Monthly or termly, paid by M-Pesa.",
   alternates: { canonical: "https://stadispace.co.ke/subscribe" },
   openGraph: {
-    title: "Subscribe - Unlimited CBE Learning | StadiSpace",
+    title: "Plans and Prices | StadiSpace",
     description:
       "Unlimited quizzes and progress tracking, paid via M-Pesa. Best value for CBE students in Kenya.",
     url: "https://stadispace.co.ke/subscribe",

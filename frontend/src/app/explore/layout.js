@@ -1,7 +1,7 @@
 export const metadata = {
-  title: "Explore Quizzes - CBE Subjects & Strands",
+  title: "CBE Quizzes by Grade and Subject, Grades 4-11",
   description:
-    "Browse hundreds of CBE quizzes across all learning areas for Grades 4-11. Mathematics, English, Kiswahili, Science, Social Studies and more. Start learning free.",
+    "Pick a grade, pick a subject and start. CBE quizzes in Mathematics, English, Kiswahili, Science, Social Studies and more, marked instantly with clear feedback.",
   alternates: { canonical: "https://stadispace.co.ke/explore" },
   openGraph: {
     title: "Explore CBE Quizzes - StadiSpace",

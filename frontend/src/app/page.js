@@ -27,6 +27,9 @@ import {
   Clock,
   ShieldCheck,
   Users,
+  MessageCircle,
+  Gamepad2,
+  Code2,
 } from "lucide-react";
 
 function FadeIn({ children, delay = 0, direction = "up", className = "" }) {
@@ -141,6 +144,34 @@ export default function LandingPage() {
       accent: "#E8B65B",
       bg: "rgba(232,182,91,0.12)",
     },
+    {
+      icon: MessageCircle,
+      title: "A Tutor for Every Topic",
+      desc: "Stuck on something? The tutor explains the topic step by step, answers questions and checks that it made sense.",
+      accent: "#4D8DDA",
+      bg: "rgba(77,141,218,0.12)",
+    },
+    {
+      icon: BookOpen,
+      title: "Notes, Books and Videos",
+      desc: "Revision notes, practice papers, books, video lessons and flash cards, sorted by grade and learning area.",
+      accent: "#20B8A6",
+      bg: "rgba(32,184,166,0.12)",
+    },
+    {
+      icon: Gamepad2,
+      title: "StadiPlay Games",
+      desc: "Trivia, chess, draughts, sudoku and crosswords. Screen time that still keeps the mind working.",
+      accent: "#E8B65B",
+      bg: "rgba(232,182,91,0.12)",
+    },
+    {
+      icon: Code2,
+      title: "StadiSpace Code",
+      desc: "Learn to code from the very first step: puzzles and mazes, then Python and web pages, then projects to build.",
+      accent: "#3CCB8B",
+      bg: "rgba(60,203,139,0.12)",
+    },
   ];
 
   const steps = [
@@ -172,7 +203,7 @@ export default function LandingPage() {
     },
     {
       q: "Which grades are covered?",
-      a: "StadiSpace currently covers Grade 4 through Grade 10 across core CBE learning areas. Grades 11 and 12 are coming.",
+      a: "StadiSpace currently covers Grade 4 through Grade 11 across core CBE learning areas. Grade 12 is coming.",
     },
     {
       q: "How does payment work?",

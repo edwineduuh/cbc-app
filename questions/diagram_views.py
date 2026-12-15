@@ -12,7 +12,7 @@ filesystem on every deploy.
 import logging
 import re
 
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, HttpResponseRedirect
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_safe
 
@@ -24,12 +24,23 @@ logger = logging.getLogger("generation")
 ONE_YEAR = 60 * 60 * 24 * 365
 
 
+def _bank_picture(question_id):
+    """A question's own picture (questions/bank_pictures.py), on our address."""
+    from .models import Question
+    q = Question.objects.only("question_image").filter(pk=question_id).first() if question_id.isdigit() else None
+    if not q or not q.question_image:
+        raise Http404("No such picture")
+    return HttpResponseRedirect(q.question_image.url)
+
+
 @require_safe
 @cache_control(public=True, max_age=ONE_YEAR, immutable=True)
 def diagram_file(request, name):
     # ".png" or ".svg" is only there so the URL looks like a picture. What it
     # actually is comes from the stored content type.
     key = re.sub(r"\.(png|svg)$", "", name, flags=re.I)
+    if key.startswith("bank-"):
+        return _bank_picture(key[5:])
     try:
         d = Diagram.objects.only("data", "content_type", "key").get(key=key)
     except Diagram.DoesNotExist:
