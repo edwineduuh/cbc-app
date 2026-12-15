@@ -70,6 +70,7 @@ export function texToHtml(tex, display) {
 export function tidyFeedback(text, { hasWorkedSolution = false } = {}) {
   if (!text) return "";
   let s = String(text).replace(/\\r\\n|\\n/g, "\n").replace(/\r\n/g, "\n");
+  if (teaches(s)) s = s.replace(SCHEME_RE, "\n").trim();
   // Older servers paste the teacher's raw notes under the feedback
   // ("…\n\nExplanation: …"). When a worked solution is on the page - in the
   // feedback itself or shown separately - the pasted copy only repeats it
@@ -219,4 +220,41 @@ export function renderMathHtml(text) {
       return texToHtml(tex, display) ?? latexToText(tex);
     })
     .replace(LADDER_RE, (whole, kind, nums) => ladderHtml(kind, nums) ?? "");
+}
+
+// "Marking scheme:" and the points under it.
+const SCHEME_RE = /(?:^|\n)[ \t]*(?:Marking scheme|Mpango wa alama)[ \t]*:[ \t]*(?:\n+[ \t]*•[^\n]*)+/gi;
+
+/** The feedback already explains the answer (two points or more), so a
+ *  marking key or scheme next to it would only say the same things again. */
+export function teaches(feedback) {
+  const s = String(feedback || "").replace(/\\n/g, "\n").replace(SCHEME_RE, "\n");
+  return s.split("\n").filter((l) => /^\s*(?:\([a-z]\)\s*)?•\s*\S.{19,}/.test(l)).length >= 2;
+}
+
+/** Formulas pasted from a web page arrive one letter per line, twice
+ *  ("C / O / 2 / CO / 2"). Put them, and the sentence around them, back. */
+export function joinPastedLines(text) {
+  const out = [];
+  let run = [], glue = false;
+  const flush = () => {
+    if (!run.length) return "";
+    const all = run.join("");
+    run = [];
+    const half = all.slice(0, all.length / 2);
+    return half && half + half === all ? half : all;
+  };
+  for (const raw of String(text || "").replace(/\r/g, "").split("\n")) {
+    const l = raw.replace(/[\u200b-\u200d\u2060\ufeff]/g, "").trim();
+    if (!l) continue;
+    if (/^\d+[.)]$/.test(l)) { const f = flush(); if (f && out.length) out[out.length - 1] += ` ${f}`; out.push(l); glue = true; continue; }
+    if (l.length <= 3 && out.length && !glue) { run.push(l); continue; }
+    const f = flush();
+    if (glue) { out[out.length - 1] += ` ${l}`; glue = false; continue; }
+    if (f) out[out.length - 1] += (l.startsWith(f) ? "" : ` ${f}`) + (/^[,.;:)]/.test(l) ? l : ` ${l}`);
+    else out.push(l);
+  }
+  const f = flush();
+  if (f) out[out.length - 1] += ` ${f}`;
+  return out.join("\n");
 }

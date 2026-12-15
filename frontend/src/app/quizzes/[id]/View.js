@@ -26,7 +26,7 @@ import "katex/dist/katex.min.css";
 import { renderMathHtml, tidyFeedback, answerHtml } from "@/lib/math";
 import AnswerOption, { optionTex, correctLetterOf } from "@/components/quiz/AnswerOption";
 import { celebrateXp } from "@/components/xp/XpChip";
-import { statusOf, partResultsOf, PartFeedbackDropdown, tipLabel, stripTipPrefix, isLongKey, keyHtml } from "@/components/quiz/WorkedFeedback";
+import { statusOf, partResultsOf, PartFeedbackDropdown, tipLabel, stripTipPrefix, isLongKey, showKey, keyHtml } from "@/components/quiz/WorkedFeedback";
 import ExplanationVideos from "@/components/quiz/ExplanationVideos";
 import { notify } from "@/lib/notify";
 
@@ -2984,7 +2984,7 @@ export default function QuizTakePage() {
               <div
                 style={{
                   pointerEvents: practiceLocked ? "none" : "auto",
-                  opacity: practiceLocked ? 0.7 : 1,
+                  opacity: practiceLocked && !(currentQ.parts || []).length ? 0.7 : 1, // parts hold their own feedback: keep it bright
                   transition: "opacity 0.15s ease",
                 }}
                 aria-disabled={practiceLocked}
@@ -3597,7 +3597,7 @@ export default function QuizTakePage() {
                     {fb.marks_awarded}/{fb.max_marks}
                   </span>
                 </div>
-                {f.correct_answer && !full && currentQ.question_type !== "mcq" && isLongKey(f.correct_answer) && (
+                {f.correct_answer && !full && currentQ.question_type !== "mcq" && isLongKey(f.correct_answer) && showKey(f.correct_answer, f.feedback) && (
                   <div style={{ fontSize: 13.5, color: "var(--text)", marginBottom: 10, lineHeight: 1.7 }}>
                     <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#3CCB8B", marginBottom: 6 }}>
                       Marking key

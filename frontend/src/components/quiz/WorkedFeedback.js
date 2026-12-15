@@ -1,6 +1,6 @@
 "use client";
 
-import { renderMathHtml, tidyFeedback, answerHtml } from "@/lib/math";
+import { renderMathHtml, tidyFeedback, answerHtml, teaches, joinPastedLines } from "@/lib/math";
 
 /**
  * Feedback for one answer (a whole question or one part), laid out the same
@@ -46,13 +46,15 @@ export function tipLabel(text) {
 
 /** Is this answer key a written (several-point) key rather than a short answer? */
 export const isLongKey = (a) => String(a || "").trim().length > 80;
+/** A long key is only for feedback too thin to teach from; never both. */
+export const showKey = (key, feedback) => !!key && !(isLongKey(key) && teaches(feedback));
 
 /**
  * A teacher's marking key, one point per line: "Point one: ... . Point two: ..."
  * becomes separate lines, so a long key reads as a list, not a wall of text.
  */
 export function keyHtml(answer) {
-  const raw = String(answer || "").replace(/\\n/g, "\n")
+  const raw = joinPastedLines(String(answer || "").replace(/\\n/g, "\n"))
     .replace(/([.;])\s+(?=[A-Z][\w/()' -]{1,40}:\s)/g, "$1\n");
   return answerHtml(raw).replace(/\n+/g, "<br/>");
 }
@@ -133,7 +135,7 @@ export function PartFeedbackDropdown({ result, showCorrect = true, renderAnswer 
           padding: "12px 16px",
         }}
       >
-        {showCorrect && st.key !== "full" && result.correct_answer ? (
+        {showCorrect && st.key !== "full" && showKey(result.correct_answer, result.feedback) ? (
           isLongKey(result.correct_answer) ? (
             <div style={{ fontSize: 13.5, color: "var(--text)", marginBottom: 12, lineHeight: 1.7 }}>
               <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#3CCB8B", marginBottom: 6 }}>
