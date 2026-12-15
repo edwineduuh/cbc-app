@@ -372,7 +372,7 @@ def _attempt(prov, mdl, thinking, system, prompt, max_tokens, want_json, images,
             raise GenerationError(f"{prov}/{mdl} returned an empty response")
         return text
     except Exception as e:
-        err = f"{type(e).__name__}: {e}"[:400]
+        err = f"{type(e).__name__}: {e}"[:1500]
         logger.error("generation failed task=%s %s/%s: %s", task, prov, mdl, err)
         raise
     finally:
