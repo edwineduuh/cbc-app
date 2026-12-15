@@ -627,7 +627,7 @@ def _openrouter_chat(system, messages, max_tokens, route):
             raise RuntimeError("OpenRouter returned an empty reply")
         return text
     except Exception as e:
-        err = str(e)[:300]
+        err = str(e)[:1500]
         raise
     finally:
         _log_call(task="tutor", provider="openrouter", model=route.model, user=None, tokens_in=tin,
@@ -691,7 +691,7 @@ def _gemini_chat(system, messages, max_tokens, route):
             raise RuntimeError("Gemini returned an empty reply")
         return text
     except Exception as e:
-        err = str(e)[:300]
+        err = str(e)[:1500]
         raise
     finally:
         _log_call(task="tutor", provider="gemini", model=route.model, user=None, tokens_in=tin,
