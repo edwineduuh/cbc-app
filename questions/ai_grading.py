@@ -1658,10 +1658,10 @@ To earn method marks from the photo:
             "NAKILI maelezo ya mwalimu NENO KWA NENO kutoka sehemu ya TEACHER'S EXPLANATION FOR STUDENT - "
             "usibadilishe chochote, usiongeze neno, usiondoe neno. Hiyo ndiyo study_tip yako."
             if (has_passage and not is_cloze) else
-            "Kidokezo kimoja kipya cha kukumbuka - mbinu rahisi au kidokezo cha mtihani. "
+            "Mbinu MOJA ya kukumbuka ukweli wa jibu hili: neno au sentensi ya kuchekesha ambayo herufi zake za kwanza zinalingana na pointi, au mfananisho na kitu ambacho kila mtoto anakijua. Ushauri wa jinsi ya kujibu swali ni HARAMU. "
             "HARAMU KABISA: Usiseme mwanafunzi aandike majibu zaidi kuliko yaliyohitajika kama 'akiba' - "
             "katika mtihani wa CBC Kenya, majibu ya KWANZA tu yanachaguliwa (k.m. kama swali linahitaji 3, majibu 4-5 HAYATAZINGATIWA). "
-            "Kidokezo kiwe kuhusu MADA HII au aina hii ya swali; vidokezo vya jumla kama 'hesabu pointi zako' au 'soma swali kwa makini' ni HARAMU. "
+            "Kidokezo kiwe kuhusu MADA HII; vidokezo vya jumla kama 'hesabu pointi zako' au 'soma swali kwa makini' ni HARAMU. "
             "Ikiwa huna uhakika wa 100%, acha tupu ''. USIBUNIWE ukweli wako mwenyewe."
         )
         prompt += f"""
@@ -1670,7 +1670,7 @@ ALAMA ZA JUU: {max_marks}
 
 {{
   "marks_awarded": <nambari kamili kati ya 0 na {max_marks}>,
-  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 2-3 zinazompeleka MBELE zaidi ya jibu lake, bila kuhamia wazo jingine; ikiwa jibu linalotarajiwa au maelezo ya mwalimu yanatoa MAJINA MENGINE ya kitu hicho hicho, yataje; ongeza UKWELI ambao mwalimu angeandika kando ya pointi moja au mbili (inafanya nini au kwa nini inajibu swali); HARAMU maneno matupu kama 'ni muhimu maishani', kisha ongeza JAMBO MOJA hakuandika linaloongeza uelewa, kutoka KICD DESIGN au MAREJELEO yakitolewa; kurudia maneno yake ni HARAMU ('Umetaja sifa nne' ni HARAMU); malizia kwa 'Majibu mengine sahihi:' na pointi nyingine kutoka maelezo ya mwalimu, mpango wa alama, maelezo au KICD tu, kwa maneno rahisi. (b) SEHEMU au SIFURI - sentensi 3-7 kama mwalimu bora: sema hasa alichopata sawa; kwa kila pointi isiyo sahihi au dhaifu, eleza pointi yake INAMAANISHA nini hasa na KWA NINI haijibu swali hili au haitoshi; kisha FUNDISHA alichokosa - kwa KILA alama aliyokosa, taja pointi MOJA sahihi mahususi na uieleze pamoja na sababu yake kwa maneno yako mwenyewe (tumia MAREJELEO yakitolewa). Usiseme tu 'toa sababu nne' bila kutaja pointi iliyokosekana. Malizia kwa kidokezo kimoja cha jinsi ya kujibu swali la aina hii kupata alama zote. USITAJE KNEC wala mpango wa alama. Weka KILA wazo kwenye MSTARI WAKE MWENYEWE - pointi fupi, si aya ndefu; usirudie jambo. HARAMU: kunakili mpango wa alama neno kwa neno; maneno kama 'na nyingine zozote zinazofaa';. MWISHONI, ikiwa maelezo ya mwalimu, mpango wa alama, MAREJELEO au KICD DESIGN yanatoa pointi nyingine sahihi ambazo mwanafunzi hakuandika, ongeza mstari 'Majibu mengine sahihi:' na kila moja kwenye mstari wake kwa maneno rahisi (kutoka vyanzo hivyo tu, usibuni). Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
+  "feedback": "<KWA KISWAHILI SANIFU, zikitenganishwa na \\n. UREFU hutegemea alama: (a) ALAMA ZOTE - sentensi 2-3 zinazompeleka MBELE zaidi ya jibu lake, bila kuhamia wazo jingine; ikiwa jibu linalotarajiwa au maelezo ya mwalimu yanatoa MAJINA MENGINE ya kitu hicho hicho, yataje; ongeza UKWELI ambao mwalimu angeandika kando ya pointi moja au mbili (inafanya nini au kwa nini inajibu swali); HARAMU maneno matupu kama 'ni muhimu maishani', kisha ongeza JAMBO MOJA hakuandika linaloongeza uelewa, kutoka KICD DESIGN au MAREJELEO yakitolewa; kurudia maneno yake ni HARAMU ('Umetaja sifa nne' ni HARAMU); malizia kwa 'Majibu mengine sahihi:' na pointi nyingine kutoka maelezo ya mwalimu, mpango wa alama, maelezo au KICD tu, kwa maneno rahisi. (b) SEHEMU au SIFURI - sentensi 3-7 kama mwalimu bora: sema hasa alichopata sawa; kwa kila pointi isiyo sahihi au dhaifu, eleza pointi yake INAMAANISHA nini hasa na KWA NINI haijibu swali hili au haitoshi; kisha FUNDISHA alichokosa - kwa KILA alama aliyokosa, taja pointi MOJA sahihi mahususi na uieleze pamoja na sababu yake kwa maneno yako mwenyewe (tumia MAREJELEO yakitolewa). Usiseme tu 'toa sababu nne' bila kutaja pointi iliyokosekana. HARAMU: ushauri wa jinsi ya kujibu aina ya swali. USITAJE KNEC wala mpango wa alama. Weka KILA wazo kwenye MSTARI WAKE MWENYEWE - pointi fupi, si aya ndefu; usirudie jambo. HARAMU: kunakili mpango wa alama neno kwa neno; maneno kama 'na nyingine zozote zinazofaa';. MWISHONI, ikiwa maelezo ya mwalimu, mpango wa alama, MAREJELEO au KICD DESIGN yanatoa pointi nyingine sahihi ambazo mwanafunzi hakuandika, ongeza mstari 'Majibu mengine sahihi:' na kila moja kwenye mstari wake kwa maneno rahisi (kutoka vyanzo hivyo tu, usibuni). Usiseme sentensi ya muhtasari mwishoni. Moja kwa moja.>",
   "personalized_message": "<sentensi moja fupi ya kuhamasisha KWA KISWAHILI SANIFU>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<pointi sahihi kwa Kiswahili Sanifu>"],
@@ -1682,10 +1682,11 @@ ALAMA ZA JUU: {max_marks}
             "Copy the TEACHER'S EXPLANATION FOR STUDENT field WORD FOR WORD into this field - "
             "do not change, shorten, or paraphrase it. That is your entire study_tip."
             if (has_passage and not is_cloze) else
-            "One NEW memory trick or exam tip the student can use next time. "
+            "One clever MEMORY TRICK for the facts of this answer: a word or funny sentence whose first letters match the key "
+            "points, or a vivid comparison with something every child knows. It must be true and worth remembering for years. "
+            "Advice on how to answer a question ('For an explain question...', 'link each step') is BANNED. "
             "CRITICAL: Do NOT copy, repeat, or paraphrase the explanation or feedback text - "
-            "the student already sees that. The tip must be about THIS topic or THIS question type "
-            "(e.g. 'For characteristics, use one word that describes the person, like hardworking.'). "
+            "the student already sees that. "
             "Generic advice like 'count your points', 'read the question carefully', 'use the clues in the question' "
             "or 'check your work' is BANNED. "
             "If you cannot think of a genuinely new, specific tip, use ''. "
@@ -1700,7 +1701,7 @@ MAX MARKS: {max_marks}
 {{
   "marks_awarded": <integer between 0 and {max_marks}>,
   "is_correct": <true if marks_awarded == {max_marks}, else false>,
-  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - 2 to 3 sentences that take the student FURTHER than their answer, staying on the SAME idea the question asks about (never drift to a different process or topic from the notes). First link their answer to the clues in the question (e.g. 'Raindrops hitting bare soil and leaving tiny craters is exactly what spatter erosion does.'). If the expected answer, the TEACHER'S EXPLANATION or the notes give OTHER NAMES for the same thing, tell the student those names (e.g. 'It is also called splash or raindrop erosion.'). For list answers, add the FACT a teacher would write beside one or two of their points - what it does, how it works or why it answers the question (e.g. 'The kidneys filter urea out of the blood; the lungs breathe out carbon dioxide.'). Every sentence must be a fact about the question: BANNED filler like 'keeping your body healthy helps', 'this is important in daily life', 'which is good', and add ONE thing they did not write that deepens understanding, drawn from the KICD DESIGN or REFERENCE MATERIAL when given (a link between their points, a real Kenyan example, or what the design wants learners to be able to do with this). Repeating or relabelling the student's own words is BANNED ('You have named four characteristics', 'Infrastructure is also a valid factor', 'X covers X'). Do NOT teach the whole topic. If the teacher's explanation, scheme, notes or KICD design give other correct points the student did not need to write, end with 'Other correct answers:' and each one on its own line in simple words (only from those sources, never invented). (b) PARTIAL or ZERO - write like a great Kenyan teacher talking to THIS student, 3 to 7 short sentences: say specifically what they got right; for each point that is wrong or weak, say what the student's point actually MEANS (e.g. 'Leadership is guiding and inspiring a group towards a goal') and WHY it does not answer this question or falls short (too general, missing the reason, a different idea); then TEACH what they missed - for EVERY mark they did not get, name ONE specific correct point and explain it with its reason, in your own words (e.g. 'Another reason is that raw materials are found nearby, which keeps costs low.'), using the REFERENCE MATERIAL when given. Never just say 'give four reasons' or 'one mark remains' without naming the missing point. Add an everyday Kenyan example only when it truly helps; end with one short tip on how to answer this kind of question for full marks next time (e.g. what 'explain' asks for). NEVER mention KNEC, marking schemes, 'the expected answer' or 'the teacher's answer'. Put EACH idea on its OWN LINE separated by \\n - short points, never one long paragraph; never say the same thing twice. BANNED: pasting the marking scheme word for word; phrases like 'and any other relevant point', 'accept any', 'sample answers', 'any of the following';. AFTER the teaching, if the TEACHER'S EXPLANATION, marking scheme, REFERENCE MATERIAL or KICD DESIGN gives other correct points the student did not write, add a line 'Other correct answers:' followed by each one on its own line, rewritten in simple words a Grade learner understands (short, clean, no scheme jargon, no mark counts). Only points from those sources - never invent one. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
+  "feedback": "<Start with EXACTLY one opener: 'Correct!' if marks_awarded equals {max_marks}; 'Partially correct.' if marks_awarded is between 1 and {max_marks}-1 (they got some but not all); or 'Not quite.' only if marks_awarded is 0. NEVER say 'Not quite.' when the student earned some marks. LENGTH DEPENDS ON THE SCORE: (a) FULL MARKS - 2 to 3 sentences that take the student FURTHER than their answer, staying on the SAME idea the question asks about (never drift to a different process or topic from the notes). First link their answer to the clues in the question (e.g. 'Raindrops hitting bare soil and leaving tiny craters is exactly what spatter erosion does.'). If the expected answer, the TEACHER'S EXPLANATION or the notes give OTHER NAMES for the same thing, tell the student those names (e.g. 'It is also called splash or raindrop erosion.'). For list answers, add the FACT a teacher would write beside one or two of their points - what it does, how it works or why it answers the question (e.g. 'The kidneys filter urea out of the blood; the lungs breathe out carbon dioxide.'). Every sentence must be a fact about the question: BANNED filler like 'keeping your body healthy helps', 'this is important in daily life', 'which is good', and add ONE thing they did not write that deepens understanding, drawn from the KICD DESIGN or REFERENCE MATERIAL when given (a link between their points, a real Kenyan example, or what the design wants learners to be able to do with this). Repeating or relabelling the student's own words is BANNED ('You have named four characteristics', 'Infrastructure is also a valid factor', 'X covers X'). Do NOT teach the whole topic. If the teacher's explanation, scheme, notes or KICD design give other correct points the student did not need to write, end with 'Other correct answers:' and each one on its own line in simple words (only from those sources, never invented). (b) PARTIAL or ZERO - write like a great Kenyan teacher talking to THIS student, 3 to 7 short sentences: say specifically what they got right; for each point that is wrong or weak, say what the student's point actually MEANS (e.g. 'Leadership is guiding and inspiring a group towards a goal') and WHY it does not answer this question or falls short (too general, missing the reason, a different idea); then TEACH what they missed - for EVERY mark they did not get, name ONE specific correct point and explain it with its reason, in your own words (e.g. 'Another reason is that raw materials are found nearby, which keeps costs low.'), using the REFERENCE MATERIAL when given. Never just say 'give four reasons' or 'one mark remains' without naming the missing point. Add an everyday Kenyan example only when it truly helps. NEVER add advice on how to answer this kind of question ('For an explain question, ...' is BANNED). NEVER mention KNEC, marking schemes, 'the expected answer' or 'the teacher's answer'. Put EACH idea on its OWN LINE separated by \\n - short points, never one long paragraph; never say the same thing twice. BANNED: pasting the marking scheme word for word; phrases like 'and any other relevant point', 'accept any', 'sample answers', 'any of the following';. AFTER the teaching, if the TEACHER'S EXPLANATION, marking scheme, REFERENCE MATERIAL or KICD DESIGN gives other correct points the student did not write, add a line 'Other correct answers:' followed by each one on its own line, rewritten in simple words a Grade learner understands (short, clean, no scheme jargon, no mark counts). Only points from those sources - never invent one. Do NOT add a closing summary sentence. Do NOT use em dashes or en dashes (— or –); use a plain hyphen. ALWAYS wrap any maths in dollar signs: inline as $x = 4$ and display as $$\\frac{{1}}{{2}}bh$$. NEVER write bare LaTeX without dollar signs.>",
   "study_tip": "<{study_tip_instruction}>",
   "points_earned": ["<what student got right. Wrap any math in $...$>"],
   "points_missed": ["<what student missed. Wrap any math in $...$>"]
@@ -4287,28 +4288,43 @@ def without_videos(text):
 
 
 def _join_pasted_lines(text: str) -> str:
-    """Formulas pasted from a web page arrive in pieces ("causing the / p / H /
-    pH to drop (usually to around / 4.0 / 4.0 or lower)"): put the sentence
-    back together."""
-    out = []
+    """Formulas pasted from a web page arrive in pieces, twice ("concentration
+    of / C / O / 2 / CO / 2 / within the leaf"): put the sentence back together."""
+    out, run, number = [], [], False
+
+    def formula():
+        s = "".join(run)
+        run.clear()
+        half = s[:len(s) // 2]
+        return half if half and half * 2 == s else s
+
     for l in str(text or "").replace("\\n", "\n").replace("\r", "").split("\n"):
-        l = l.strip()
-        # The formula is pasted once in pieces, then again in full.
-        for n in (3, 2, 1):
-            tail = out[-n:]
-            if l and len(tail) == n and all(tail) and len("".join(tail)) <= 12 and len(l) > len("".join(tail)) \
-                    and l.startswith("".join(tail)):
-                del out[-n:]
-                break
+        l = re.sub(r"[\u200b-\u200d\u2060\ufeff]", "", l).strip()
+        if not l:
+            if not run:
+                out.append("")
+            continue
         prev = out[-1] if out else ""
-        if l and len(prev) > 60 and not re.search(r"[.:;!?]$", prev) \
-                and re.match(r"[a-z(]|\d+(?![.)]\s|\d)", l) and len(l) > 1:
-            head, _, last = prev.rpartition(" ")
-            if re.search(r"\d", last) and re.match(re.escape(last) + r"(?:\s|$)", l):
-                prev = head                  # "around 4.0" + "4.0 or lower"
-            out[-1] = f"{prev} {l}"
+        open_line = len(prev) > 30 and not re.search(r"[.:;!?]$", prev)
+        if re.fullmatch(r"\d+[.)]", l):                 # a list number alone on its line
+            if run:
+                out[-1] += " " + formula()
+            out.append(l)
+            number = True
+        elif number:
+            out[-1] += " " + l
+            number = False
+        elif len(l) <= 3 and (run or open_line):
+            run.append(l)
+        elif run:
+            f = formula()
+            out[-1] += ("" if l.startswith(f) else " " + f) + ("" if re.match(r"[,.;:)]", l) else " ") + l
+        elif open_line and len(prev) > 60 and re.match(r"[a-z(]", l):
+            out[-1] += " " + l
         else:
             out.append(l)
+    if run:
+        out[-1] += " " + formula()
     return "\n".join(out)
 
 
@@ -4423,7 +4439,7 @@ def scheme_for_learner(text: str, part_label=None) -> list:
             continue                         # a lead-in, not a point
         if 3 <= len(x) and not _looks_like_scheme_machinery(x):
             clean.append(x)
-    return clean[:8]
+    return clean[:12]
 
 
 SCHEME_POINT_MAX = 110          # letters: what a learner reads at a glance
@@ -4444,43 +4460,79 @@ def _trim_point(point: str) -> str:
     return title.group(1).strip() if title else first
 
 
-def _short_scheme(question, points: list, sw: bool) -> list:
-    """The scheme as a few short points. Long notes are shortened once per
-    question and kept; Kiswahili keeps the teacher's own words."""
-    if all(len(p) <= SCHEME_POINT_MAX for p in points):
-        return points
+# "For an explain question, link each step ...": advice about questions, which
+# teaches nothing about this one.
+_HOWTO_RE = re.compile(
+    r"^(?:tip\s*:|kidokezo\s*:)"
+    r"|^(?:for|in|when answering|to answer|with)\s+(?:an?|any|the|these|such|questions?)?\s*[\"']?(?:explain|explanation|describe|description|"
+    r"state|list|outline|compare|comparison|discuss|give|name|identify|steps?)\b[^.]{0,25}(?:questions?\b|,)"
+    r"|^for (?:a|any) questions?\b|^(?:kwa|katika) (?:swali|maswali) (?:la|ya)\b", re.I)
+
+
+def _drop_howto(text: str) -> str:
+    return "\n".join(l for l in str(text or "").split("\n") if not _HOWTO_RE.search(l.strip().lstrip("•-* ").strip())).strip()
+
+
+def _memory_trick(data: dict) -> str:
+    """The question's memory trick. A letter trick is shown only when its
+    letters really match the points, so it can never teach a wrong one."""
+    keys = [str(k).strip(" .") for k in (data.get("keys") or []) if str(k).strip(" .")]
+    trick = str(data.get("trick") or "").strip(" .\"'")
+    words = re.findall(r"[^\W\d_][\w'’]*", trick)
+    letters = list(trick.upper()) if len(words) == 1 else [w[0].upper() for w in words]
+    if 3 <= len(keys) <= 8 and letters == [k[0].upper() for k in keys]:
+        if len(words) > 1 or re.search(r"[AEIOU]", trick.upper()):
+            shown = trick.upper() if len(words) == 1 else f"\"{trick}\""
+            return f"{shown}: {', '.join(keys)}."
+    picture = str(data.get("picture") or "").strip()
+    return picture if 15 <= len(picture) <= 220 and not _HOWTO_RE.search(picture) else ""
+
+
+def _learner_notes(question, points: list, sw: bool) -> tuple:
+    """(every scheme point in short clean words, a memory trick). Written once
+    per question and kept for every learner; Kiswahili points keep the
+    teacher's own words."""
     trimmed = [_trim_point(p) for p in points]
-    if sw:
-        return trimmed
     src = "\n".join(points)
-    key = "short_scheme:1:" + hashlib.sha256(f"{question.question_text}\n{src}".encode("utf-8")).hexdigest()[:32]
+    key = "learner_notes:1:" + hashlib.sha256(f"{question.question_text}\n{src}\n{sw}".encode("utf-8")).hexdigest()[:32]
     try:
         saved = grade_cache.get(key)
     except Exception:
         saved = None
     if saved:
-        return saved
+        return saved["points"], saved["tip"]
+    short_already = sw or all(len(p) <= SCHEME_POINT_MAX for p in points)
     try:
-        raw = _call_ai(
-            "Shorten this marking scheme for a school learner.\n"
+        data = _parse_json_response(_call_ai(
+            "Turn a marking scheme into notes a school learner copies into their book, with a memory trick.\n"
             f"QUESTION ({question.max_marks} marks): {_strip_html(str(question.question_text))[:800]}\n"
-            f"TEACHER'S NOTES:\n{src[:3000]}\n\n"
-            "Write one point per line, at most 6 points. Each point is one plain sentence of at most 14 words "
-            "that would earn a mark. Keep the teacher's facts, key terms and numbers; add nothing new. "
-            "No introduction, headings, numbering, bullets or bold. Only the points.",
-            None, max_tokens=500)
-        short = [re.sub(r"^(?:[-*•]+|\d+[.)])\s+", "", l.strip().replace("**", "")).strip() for l in raw.splitlines()]
-        short = [l for l in short if len(l) > 2][:6]
-        if short and all(len(l) <= SCHEME_POINT_MAX + 40 and not l.endswith(":")
-                         and not _looks_like_scheme_machinery(l) for l in short):
+            f"TEACHER'S NOTES:\n{src[:4000]}\n\n"
+            "points: EVERY different point in the notes, even when the question asks for fewer; leave none out. Each is one "
+            "clear, complete sentence of at most 20 words: name the point, then say what it does or why. Simple words; keep "
+            "the teacher's facts, key terms and numbers; add nothing new.\n"
+            "The memory trick must make a learner smile and remember the answer for years, anywhere, in any exam. Give both:\n"
+            "1. trick + keys: a real everyday word (like PEARS) or a short funny sentence whose words start with the same letters "
+            "as the keys, in order. keys are 3 to 7 short key ideas (1 to 3 words each) from the points. One letter per key: "
+            "check each letter. Leave both empty if no natural one exists; never force an ugly word.\n"
+            "2. picture: one vivid sentence, at most 25 words, comparing the idea to something every child knows, that is "
+            "scientifically true (like 'Guard cells are two bean-shaped balloons: fill them with water and they bend apart').\n"
+            "Never give advice about how to answer questions or study. No emojis."
+            + (" Write everything in Kiswahili sanifu." if sw else "")
+            + '\nReply with JSON only: {"points": ["..."], "trick": "...", "keys": ["..."], "picture": "..."}',
+            None, max_tokens=1600, kiswahili=sw))
+        short = [str(l).replace("**", "").strip().lstrip("•- ").strip() for l in (data.get("points") or [])]
+        short = [l for l in short if len(l) > 2][:12]
+        ok = short and all(len(l) <= SCHEME_POINT_MAX + 90 and not _looks_like_scheme_machinery(l) for l in short)
+        out = {"points": points if short_already else (short if ok else trimmed), "tip": _memory_trick(data)}
+        if ok:
             try:
-                grade_cache.set(key, short, GRADE_CACHE_TTL)
+                grade_cache.set(key, out, GRADE_CACHE_TTL)
             except Exception:
                 pass
-            return short
+        return out["points"], out["tip"]
     except Exception as e:
-        _log.warning(f"short scheme skipped: {e}")
-    return trimmed
+        _log.warning(f"learner notes skipped: {e}")
+    return (points if short_already else trimmed), ""
 
 
 def _stems(text: str) -> set:
@@ -4488,19 +4540,19 @@ def _stems(text: str) -> set:
                                                                          "which", "into", "such", "have", "kwa", "katik"}
 
 
-def _already_taught(feedback: str, points: list) -> bool:
-    """The feedback already teaches most of the scheme's points."""
+def _not_taught(feedback: str, points: list) -> list:
+    """The scheme's points the feedback has not said yet."""
     said = _stems(feedback)
-    if len(said) < 8 or not points:
-        return False
-    hit = 0
+    out = []
     for p in points:
         words = _stems(p)
-        hit += bool(words) and len(words & said) >= 0.4 * len(words)
-    return hit >= 0.6 * len(points)
+        if not words or len(words & said) < 0.5 * len(words):
+            out.append(p)
+    return out
 
 
-_SCHEME_BLOCK = re.compile(r"\n?^(?:marking scheme|mpango wa alama)\s*:[ \t]*\n(?:[ \t]*•[^\n]*(?:\n|\Z))+", re.I | re.M)
+_SCHEME_HEADS = r"^(?:marking scheme|mpango wa alama|more points that earn marks|hoja zaidi zinazopata alama)"
+_SCHEME_BLOCK = re.compile(r"\n?" + _SCHEME_HEADS + r"\s*:[ \t]*\n(?:[ \t]*•[^\n]*(?:\n|\Z))+", re.I | re.M)
 
 
 def _with_scheme(question, result: dict) -> dict:
@@ -4508,9 +4560,11 @@ def _with_scheme(question, result: dict) -> dict:
     try:
         if result.get("unmarked") or question.question_type not in ("structured", "essay") or _is_maths(question):
             return result
-        fb = str(result.get("feedback") or "").replace("\\n", "\n").strip()
+        fb = _drop_howto(str(result.get("feedback") or "").replace("\\n", "\n").strip())
+        result["feedback"] = fb
+        result["study_tip"] = _drop_howto(result.get("study_tip"))
         after = ""
-        if re.search(r"^(marking scheme|mpango wa alama)\s*:", fb, re.I | re.M):
+        if re.search(_SCHEME_HEADS + r"\s*:", fb, re.I | re.M):
             old = _SCHEME_BLOCK.search(fb)
             if not old:
                 return result
@@ -4518,21 +4572,27 @@ def _with_scheme(question, result: dict) -> dict:
             fb, after = fb[:old.start()].strip(), fb[old.end():].strip()
         label = getattr(question, "part_label", None) if getattr(question, "_is_part", False) else None
         points = (scheme_for_learner(getattr(question, "explanation", ""), label)
-                  or [d for d, _ in (_extract_scheme_points(question) or [])][:8])
+                  or scheme_for_learner(getattr(question, "correct_answer", ""), label)
+                  or [d for d, _ in (_extract_scheme_points(question) or [])][:12])
         if not points:
             return result
         # The scheme replaces the marker's own "Other correct answers:" list
         # (the same points again, in other words).
         fb = re.sub(r"\n?(?:other correct answers|majibu mengine sahihi)\s*:.*\Z", "", fb, flags=re.I | re.S).strip()
         sw = _is_kiswahili(question)
-        if not _already_taught(fb, [_trim_point(p) for p in points]):
-            points = _short_scheme(question, points, sw)
-        if _already_taught(fb, points):
-            # The feedback says the same things: never make a learner read them twice.
-            result["feedback"] = fb + (f"\n{after}" if after else "")
-            return result
-        head = "Mpango wa alama:" if sw else "Marking scheme:"
-        result["feedback"] = f"{fb}\n{head}\n" + "\n".join(f"• {p}" for p in points) + (f"\n{after}" if after else "")
+        points, tip = _learner_notes(question, points, sw)
+        if tip and not getattr(question, "passage", None):
+            result["study_tip"] = tip
+        # Every point in the scheme reaches the learner, each said once: the
+        # feedback teaches some, the rest are listed under it.
+        taught = len(re.findall(r"^\s*•", fb, re.M)) >= 2
+        if taught:
+            points = _not_taught(fb, points)
+            head = "Hoja zaidi zinazopata alama:" if sw else "More points that earn marks:"
+        else:
+            head = "Mpango wa alama:" if sw else "Marking scheme:"
+        block = f"\n{head}\n" + "\n".join(f"• {p}" for p in points) if points else ""
+        result["feedback"] = fb + block + (f"\n{after}" if after else "")
     except Exception as e:
         _log.warning(f"scheme for learner skipped: {e}")
     return result
@@ -4659,7 +4719,7 @@ def _explain_cached(question, cached, student_answer, parts):
                 part = by_id.get(pr.get("part_id"))
                 _ensure_lost_marks_reason(pr, _PartProxy(part) if part else None,
                                           pr.get("student_answer", ""), sw)
-                if part and part.question_type != "math" and _SCHEME_BLOCK.search(str(pr.get("feedback") or "")):
+                if part and part.question_type != "math":
                     _with_scheme(_PartProxy(part), pr)
                 changed = changed or pr.get("feedback") != before
             if changed:

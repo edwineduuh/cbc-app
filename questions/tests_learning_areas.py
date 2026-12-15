@@ -299,6 +299,11 @@ class SchemeServedClean(TestCase):
         self.assertEqual(again["feedback"].count("Marking scheme:"), 1)
 
 
+def notes(points, **kw):
+    import json
+    return json.dumps({"points": points, "trick": "", "keys": [], "picture": "", **kw})
+
+
 class ShortSchemeAndVideos(TestCase):
     SILAGE = ("Silage making is a brilliant application of biology that helps farmers feed livestock in dry seasons. "
               "Here is how the process works:\r\n\r\nHarvesting and Compaction\r\nThe green forage (such as maize, sorghum, "
@@ -330,7 +335,7 @@ class ShortSchemeAndVideos(TestCase):
         from questions.ai_grading import _with_scheme
         base = {"marks_awarded": 0, "max_marks": 3, "feedback": "A grenade is a weapon."}
         with mock.patch("questions.ai_grading._call_ai",
-                        return_value="Forage is chopped and packed tightly.\nAcid lowers the pH to about 4.0.") as ai:
+                        return_value=notes(["Forage is chopped and packed tightly.", "Acid lowers the pH to about 4.0."])) as ai:
             r = _with_scheme(self.q(self.SILAGE), dict(base))
             _with_scheme(self.q(self.SILAGE), dict(base))
         self.assertEqual(ai.call_count, 1)
@@ -369,8 +374,44 @@ class ShortSchemeAndVideos(TestCase):
               "to keep out air.\n• Without oxygen, bacteria ferment sugars in the forage and produce lactic acid.\n"
               "• The acid stops spoilage microorganisms from growing, preserving the forage.")
         with mock.patch("questions.ai_grading._call_ai",
-                        return_value="Forage is chopped and packed tightly.\nBacteria ferment sugars into lactic acid.\n"
-                                     "The acid lowers the pH to about 4.0.\nLow pH stops spoilage microorganisms."):
+                        return_value=notes(["Forage is chopped and packed tightly.", "Bacteria ferment sugars into lactic acid.",
+                                            "The acid lowers the pH to about 4.0.", "Low pH stops spoilage microorganisms."])):
             r = _with_scheme(self.q(self.SILAGE), {"marks_awarded": 0, "max_marks": 3,
                                                    "feedback": fb + "\nMarking scheme:\n• " + "x" * 240})
-        self.assertEqual(r["feedback"], fb)
+        self.assertEqual(r["feedback"], fb + "\nMore points that earn marks:\n• The acid lowers the pH to about 4.0.")
+
+    def test_every_scheme_point_reaches_the_learner_once(self):
+        from questions.ai_grading import _with_scheme, scheme_for_learner
+        fb = ("• X does not give a structural adaptation of guard cells.\n• Guard cells have thick inner walls and thin outer "
+              "walls, so they curve and open the pore when water enters.\n• Their kidney shape helps them bow outward when "
+              "they become turgid, opening the pore.")
+        scheme = ["Thick inner walls and thin outer walls cause cells to curve, opening stomata.",
+                  "Kidney-shaped guard cells bow outward when turgid, opening the stoma.",
+                  "Chloroplasts produce glucose for regulating osmotic pressure needed for movement.",
+                  "Large vacuoles store water and solutes, allowing rapid turgidity changes through osmosis."]
+        with mock.patch("questions.ai_grading._call_ai", return_value=notes(scheme)):
+            r = _with_scheme(self.q(self.SILAGE), {"marks_awarded": 0, "max_marks": 2, "feedback": fb})
+            want = fb + "\nMore points that earn marks:\n• " + scheme[2] + "\n• " + scheme[3]
+            self.assertEqual(r["feedback"], want)
+            self.assertEqual(_with_scheme(self.q(self.SILAGE), dict(r))["feedback"], want)
+        pts = scheme_for_learner("Closure happens through the following steps:\n1.\nAccumulation of gas: This leads to an "
+                                 "increase in the concentration of\nC\nO\n2\nCO\n2\n\u200b\nwithin the leaf.\n2.\nDecrease in pH: "
+                                 "The gas reacts with water.")
+        self.assertEqual(pts, ["Accumulation of gas: This leads to an increase in the concentration of CO2 within the leaf",
+                               "Decrease in pH: The gas reacts with water"])
+
+    def test_memory_trick_is_real_and_howto_advice_is_dropped(self):
+        from questions.ai_grading import _drop_howto, _memory_trick, _with_scheme
+        keys = ["Pack", "Air out", "Lactic acid", "Spoilage stops"]
+        self.assertEqual(_memory_trick({"trick": "pals", "keys": keys}), "PALS: Pack, Air out, Lactic acid, Spoilage stops.")
+        self.assertEqual(_memory_trick({"trick": "Pink Ants Love Sugar", "keys": keys}),
+                         '"Pink Ants Love Sugar": Pack, Air out, Lactic acid, Spoilage stops.')
+        pic = "Guard cells are two bean-shaped balloons: fill them and they bend apart."
+        self.assertEqual(_memory_trick({"trick": "PEAR", "keys": keys, "picture": pic}), pic)
+        self.assertEqual(_drop_howto("• Acid stops rot.\n• For an explain question, link each step.\n• Tip: For an explanation, "
+                                     "link each change.\n• For a describe question, give each feature.\n• In the steps above air is out."),
+                         "• Acid stops rot.\n• In the steps above air is out.")
+        with mock.patch("questions.ai_grading._call_ai", return_value=notes(["Pack it tightly."], trick="PALS", keys=keys)):
+            r = _with_scheme(self.q(self.SILAGE), {"marks_awarded": 0, "max_marks": 3, "feedback": "No.",
+                                                   "study_tip": "For an explain question, link each stage."})
+        self.assertTrue(r["study_tip"].startswith("PALS: "))
