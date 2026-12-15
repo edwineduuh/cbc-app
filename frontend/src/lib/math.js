@@ -20,14 +20,6 @@ const MATH_RE =
   // unbalanced dollars from swallowing ordinary sentences.
   /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)([^$\n]*?[^\s$])\$(?!\d)/g;
 
-function patchSvg(html) {
-  return html.replace(/<svg([^>]*)>/g, (_, attrs) =>
-    attrs.includes('style="')
-      ? "<svg" + attrs.replace('style="', 'style="display:inline;') + ">"
-      : '<svg style="display:inline;"' + attrs + ">",
-  );
-}
-
 /** LaTeX as plain readable text, for fragments KaTeX can't render. */
 export function latexToText(s) {
   return String(s)
@@ -58,14 +50,12 @@ export function texToHtml(tex, display) {
   if (missing > 0) clean += "}".repeat(missing);
   if (!clean) return null;
   try {
-    return patchSvg(
-      katex.renderToString(clean, {
+    return katex.renderToString(clean, {
         displayMode: display,
         throwOnError: true,
         strict: false,
         output: "html",
-      }),
-    );
+      });
   } catch {
     return null;
   }

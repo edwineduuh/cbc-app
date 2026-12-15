@@ -87,13 +87,13 @@ select:disabled {
   cursor: not-allowed;
 }
 
-/* Tailwind v4 preflight sets svg { display: block } globally, which breaks
-   KaTeX's \sqrt radical sign (rendered as an inline SVG in KaTeX 0.16+).
-   Restore inline behaviour for all KaTeX SVGs. */
-.katex svg,
-.katex-display svg {
-  display: inline !important;
-  overflow: visible !important;
+/* KaTeX draws the square root sign as an absolutely placed SVG. It must stay
+   display:block at left:0: as "inline" it follows text-align, so in centred
+   maths the root sign landed on top of the number. */
+.katex svg {
+  display: block !important;
+  left: 0;
+  max-width: none;
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -256,12 +256,6 @@ a:hover > .ss-nav-row, button:hover > .ss-nav-row { background: rgba(255,255,255
   padding: 10px 12px; font-size: 14px; font-weight: 500; color: var(--text-muted);
 }
 .ss-menu-row:hover { background: rgba(255,255,255,0.05); color: var(--text); }
-
-.katex .sqrt-sign svg,
-.katex .sqrt-line {
-  display: inline !important;
-  overflow: visible !important;
-}
 
 /* ═══════════════════════════════════════════════════════════════════
    GLOBAL DARK MODE

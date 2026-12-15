@@ -13,19 +13,9 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { renderMathHtml } from "@/lib/math";
 
-function _patchKatexSvg(html) {
-  return html.replace(/<svg([^>]*)>/g, (_, attrs) => {
-    if (attrs.includes('style="')) {
-      return '<svg' + attrs.replace('style="', 'style="display:inline;') + '>';
-    }
-    return '<svg style="display:inline;"' + attrs + '>';
-  });
-}
 function _katex(expr, display) {
   try {
-    return _patchKatexSvg(
-      katex.renderToString(expr.trim(), { displayMode: display, throwOnError: false })
-    );
+    return katex.renderToString(expr.trim(), { displayMode: display, throwOnError: false });
   } catch {
     return expr;
   }

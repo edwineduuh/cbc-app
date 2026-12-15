@@ -31,14 +31,6 @@ import { notify } from "@/lib/notify";
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
   "https://cbc-backend-production-0fd4.up.railway.app/api";
-function _patchKatexSvg(html) {
-  return html.replace(/<svg([^>]*)>/g, (_, attrs) => {
-    if (attrs.includes('style="')) {
-      return "<svg" + attrs.replace('style="', 'style="display:inline;') + ">";
-    }
-    return '<svg style="display:inline;"' + attrs + ">";
-  });
-}
 // Turn LaTeX into readable plain text - used when KaTeX can't render it,
 // so users never see raw "\mathrm{\text{...}}" or red KaTeX error messages.
 function _latexToText(s) {
@@ -61,12 +53,10 @@ function _latexToText(s) {
 function _katex(expr, display) {
   const clean = expr.trim();
   try {
-    return _patchKatexSvg(
-      katex.renderToString(clean, {
+    return katex.renderToString(clean, {
         displayMode: display,
         throwOnError: true, // throw → fall back to readable text below
-      }),
-    );
+      });
   } catch {
     return _latexToText(clean);
   }

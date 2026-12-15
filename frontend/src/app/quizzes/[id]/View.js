@@ -91,26 +91,12 @@ function cldOptimize(url, width = 900) {
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
   "https://cbc-backend-production-0fd4.up.railway.app/api";
-function _patchKatexSvg(html) {
-  // KaTeX 0.16+ draws \sqrt with SVGs. Tailwind v4 sets svg{display:block}
-  // globally which hides them. We must inject display:inline INTO the existing
-  // style attribute - adding a second style attribute is invalid and browsers
-  // ignore it, so we merge instead.
-  return html.replace(/<svg([^>]*)>/g, (_, attrs) => {
-    if (attrs.includes('style="')) {
-      return "<svg" + attrs.replace('style="', 'style="display:inline;') + ">";
-    }
-    return '<svg style="display:inline;"' + attrs + ">";
-  });
-}
 function _katex(expr, display) {
   try {
-    return _patchKatexSvg(
-      katex.renderToString(expr.trim(), {
+    return katex.renderToString(expr.trim(), {
         displayMode: display,
         throwOnError: false,
-      }),
-    );
+      });
   } catch {
     return expr;
   }
