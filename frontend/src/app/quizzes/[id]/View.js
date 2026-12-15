@@ -42,7 +42,8 @@ function HintBox({ questionId, text, onLoaded, sw }) {
       const r = await fetchWithAuth(`${API}/quizzes/questions/${questionId}/hint/`, { method: "POST", body: "{}" });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || (sw ? "Kidokezo hakipatikani sasa." : "The hint isn't available right now."));
-      onLoaded(d.hint);
+      onLoaded(d.hint || "");
+      if (!d.hint) return;                  // no good hint: the button goes, no XP lost
       // The hint halves what this question can earn (10 -> 5): show it.
       celebrateXp(-5, { label: sw ? "kidokezo" : "hint used", preview: true });
     } catch (e) {
@@ -51,6 +52,7 @@ function HintBox({ questionId, text, onLoaded, sw }) {
       setLoading(false);
     }
   };
+  if (text === "") return null;
   if (text) {
     return (
       <div role="note" style={{ margin: "-10px 0 22px", padding: "14px 16px", borderRadius: 14,
@@ -336,82 +338,6 @@ function PassageContent({
     >
       {renderWithBlanks(content)}
     </p>
-  );
-}
-
-// ─── Math Input ───────────────────────────────────────────────────────────────
-function MathInput({ value, onChange }) {
-  const mfRef = useRef(null);
-  const valueRef = useRef(value);
-  useEffect(() => {
-    valueRef.current = value;
-  }, [value]);
-
-  useEffect(() => {
-    import("mathlive").then((ML) => {
-      try {
-        if (ML.default)
-          ML.default.fontsDirectory =
-            "https://unpkg.com/mathlive@0.109.0/dist/fonts/";
-        if (window.MathfieldElement)
-          window.MathfieldElement.fontsDirectory =
-            "https://unpkg.com/mathlive@0.109.0/dist/fonts/";
-      } catch (err) {
-        console.error("MathLive init failed:", err);
-      }
-    });
-  }, []);
-
-  useEffect(() => {
-    const el = mfRef.current;
-    if (!el || value === undefined) return;
-    if (el.value !== value) el.value = value;
-  }, [value]);
-
-  const readValue = useCallback(() => {
-    const el = mfRef.current;
-    if (!el) return;
-    const currentValue = el.value?.trim() || "";
-    if (currentValue && currentValue !== "\\placeholder{}")
-      onChange(currentValue);
-  }, [onChange]);
-
-  useEffect(() => {
-    const el = mfRef.current;
-    if (!el) return;
-    const events = ["input", "change", "blur", "keyup", "keydown"];
-    events.forEach((event) => el.addEventListener(event, readValue));
-    const timeout = setTimeout(readValue, 300);
-    return () => {
-      events.forEach((event) => el.removeEventListener(event, readValue));
-      clearTimeout(timeout);
-    };
-  }, [readValue]);
-
-  return (
-    <div
-      style={{
-        border: "2px solid var(--border)",
-        borderRadius: 16,
-        overflow: "hidden",
-        background: "var(--bg-card)",
-        boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
-        minHeight: "68px",
-      }}
-    >
-      <math-field
-        ref={mfRef}
-        style={{
-          width: "100%",
-          padding: "16px 18px",
-          fontSize: "18px",
-          display: "block",
-          minHeight: "68px",
-        }}
-        virtual-keyboard-mode="onfocus"
-        fonts-directory="https://unpkg.com/mathlive@0.109.0/dist/fonts/"
-      />
-    </div>
   );
 }
 
@@ -1984,6 +1910,8 @@ export default function QuizTakePage() {
   const [feedbacks, setFeedbacks] = useState({}); // index -> grade-one response
   const [hints, setHints] = useState({});         // question id -> its one hint, once opened
   const [checkErrors, setCheckErrors] = useState({}); // index -> why a check failed
+  const [modelAnswers, setModelAnswers] = useState({}); // index -> the saved answer, when nothing could mark it
+  const unmarkedRef = useRef({});
   const [checking, setChecking] = useState(false);
 
   // Unfinished quizzes are saved on this device and offered back on return.
@@ -2285,7 +2213,10 @@ export default function QuizTakePage() {
       // Retry anything that isn't a real "no" from the server (4xx).
       if (!r.ok && (r.status === 0 || r.status >= 500)) r = await once();
       if (r.ok) setFeedbacks((p) => ({ ...p, [idx]: r.d }));
-      else
+      else unmarkedRef.current[idx] = !!r.d?.unmarked;
+      if (!r.ok)
+        setModelAnswers((p) => ({ ...p, [idx]: r.d?.unmarked ? r.d.model_answer || "" : "" }));
+      if (!r.ok)
         setCheckErrors((p) => ({
           ...p,
           [idx]: r.status === 0
@@ -3569,8 +3500,25 @@ export default function QuizTakePage() {
           >
             <span style={{ fontSize: 14, color: "var(--text)", flex: 1, minWidth: 200 }}>
               <b style={{ color: "#F07178" }}>Not checked. </b>
-              {checkErrors[currentIdx]}{/answer is saved/i.test(checkErrors[currentIdx] || "") ? "" : " Your answer is saved."}
+              {checkErrors[currentIdx]}{unmarkedRef.current[currentIdx] ? "" : " Your answer is saved."}
             </span>
+            {modelAnswers[currentIdx] && (
+              <div style={{ width: "100%", fontSize: 15, lineHeight: 1.7, color: "var(--text)" }}>
+                <b>Compare your answer with this one:</b>
+                <div style={{ whiteSpace: "pre-line" }}
+                  dangerouslySetInnerHTML={{ __html: renderMath(modelAnswers[currentIdx]) }} />
+              </div>
+            )}
+            {unmarkedRef.current[currentIdx] && currentIdx < totalQ - 1 && (
+              <button
+                type="button"
+                onClick={() => goToQuestion(currentIdx + 1)}
+                style={{ padding: "8px 16px", borderRadius: 10, border: "none", background: "#0E7490",
+                  color: "#fff", fontWeight: 700, cursor: "pointer" }}
+              >
+                Next question
+              </button>
+            )}
             <button
               type="button"
               onClick={checkAnswer}

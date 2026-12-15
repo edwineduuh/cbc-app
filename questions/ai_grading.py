@@ -874,7 +874,8 @@ def _call_generation_marking(prompt, working_image, max_tokens, route, service):
     text = prompt.replace(_CACHE_BREAK, "")
     if working_image:
         images = [base64.b64decode(_extract_base64_payload(working_image))]
-        text += "\n\nThe student has shared a photo of their working above."
+        if "[QUESTION PICTURE]" not in text:
+            text += "\n\nThe student has shared a photo of their working above."
     # Low reasoning effort on OpenAI: a learner is waiting on every mark.
     out = generate(text, "", max_tokens=max_tokens, provider=route.provider, model=route.model,
                    thinking=route.thinking, task=service, images=images, reasoning_effort="low")
@@ -2256,6 +2257,67 @@ def _studentize_explanation(question, admin_expl: str, sw: bool) -> str:
     return shown
 
 
+_NOT_FOR_LEARNERS = re.compile(
+    r"\bapi\b|accept_any|accept(?:ed|able)[ _]concepts?|override|\bdatabase\b|marking (?:scheme|pool|guide)|"
+    r"award \d|parsing engine|^\s*[{\[]", re.I)
+
+
+def _saved_explanation(question) -> str:
+    """The teacher's own explanation, ready to show. Used whenever no marker
+    can write one: a learner must never get a bare verdict while the
+    explanation is sitting in the bank. "" when it was written for the marker."""
+    raw = re.sub(r"<(?:br|/p|/div|/li)[^>]*>", "\n", str(getattr(question, "explanation", "") or ""), flags=re.I)
+    t = _strip_html(raw).strip()
+    if not t or _NOT_FOR_LEARNERS.search(t):
+        return ""
+    t = re.sub(r"^\s*detailed working\s*:\s*", "", t, flags=re.I)
+    return re.sub(r"\n\s*\n+", "\n", _clean_explanation_text(t).replace("\r\n", "\n")).strip()
+
+
+def saved_answer_for(question) -> str:
+    """What to show when no marker could mark the answer: the scheme, the
+    saved explanation or the stored answer."""
+    out = []
+    for it in (list(question.parts.all()) or [question]):
+        label = getattr(it, "part_label", "") or ""
+        raw = str(getattr(it, "explanation", "") or "")
+        points = scheme_for_learner(raw, label or None)
+        text = "\n".join(f"• {p}" for p in points) if points else _saved_explanation(it)
+        text = text or _clean_correct_answer(str(getattr(it, "correct_answer", "") or ""))
+        if text and not _NOT_FOR_LEARNERS.search(text):
+            out.append(f"({label}) {text}" if label else text)
+    return "\n".join(out)[:2500]
+
+
+def _question_picture(question) -> str | None:
+    """The question's own picture as a data URL, so working is never written
+    for a picture nobody looked at. None when there is none or it won't load."""
+    img = getattr(question, "question_image", None)
+    if not img:
+        return None
+    try:
+        import base64
+        import io
+
+        import requests
+        from PIL import Image
+        r = requests.get(img.url, timeout=8)
+        r.raise_for_status()
+        pic = Image.open(io.BytesIO(r.content)).convert("RGB")
+        pic.thumbnail((900, 900))
+        buf = io.BytesIO()
+        pic.save(buf, "PNG")
+        return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+    except Exception as e:
+        _log.warning(f"question picture for Q{getattr(question, 'id', '?')} not loaded: {e}")
+        return None
+
+
+_PICTURE_NOTE = ("\n\n[QUESTION PICTURE] The question's own picture is attached. Read it carefully: the "
+                 "working must use the numbers and labels in the picture, never made-up ones.")
+_HACK_LINE = re.compile(r"\n?\s*Hack\s*:.*\Z", re.I | re.S)
+
+
 def _mcq_det_result(question, is_correct, correct_display, sw, admin_expl):
     """Deterministic MCQ result with NO AI. Serves the teacher's explanation
     (cleaned, never reworded) if one exists. Works for cloze/multipart parts too
@@ -2292,13 +2354,26 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
     the cost is per question (at most four calls), not per learner. Kiswahili
     with no teacher explanation gets none: the AI must not invent grammar.
     Runs on the marking route (DeepSeek; Kiswahili on OpenAI Terra)."""
+    text = _written_choice_explanation(question, chosen_letter, chosen_text, correct_letter, correct_text,
+                                       options_map, sw, right)
+    if _is_maths(question):
+        text = _HACK_LINE.sub("", text).strip()
+    return text or _saved_explanation(question)
+
+
+def _written_choice_explanation(question, chosen_letter, chosen_text, correct_letter, correct_text,
+                                options_map, sw, right=None) -> str:
     import hashlib
 
     teacher = _strip_html(str(getattr(question, "explanation", "") or "")).strip()
     maths = _is_maths(question)
     if sw and not teacher and not maths:
         return ""
-    src = hashlib.sha1(json.dumps(["teach-m1" if maths else ("teach-v6-en" if "english" in str(getattr(getattr(getattr(question, "topic", None), "subject", None), "name", "")).lower() else "teach-v5"), question.question_text, options_map, correct_letter, correct_text, teacher],
+    # A spelling question is taught by showing how every wrong choice is spelt.
+    spelling = bool(options_map) and not maths and not sw and bool(
+        re.search(r"\b(?:mis)?spel(?:l|t)", str(question.question_text or ""), re.I))
+    picture = bool(getattr(question, "question_image", None)) and maths
+    src = hashlib.sha1(json.dumps(["teach-sp1" if spelling else "teach-m2pic" if picture else "teach-m1" if maths else ("teach-v6-en" if "english" in str(getattr(getattr(getattr(question, "topic", None), "subject", None), "name", "")).lower() else "teach-v5"), question.question_text, options_map, correct_letter, correct_text, teacher],
                                   ensure_ascii=False, default=str).encode("utf-8")).hexdigest()[:16]
     key = chosen_letter or _normalise(chosen_text)[:60] or "none"
     cache = getattr(question, "cached_ai_explanation", None)
@@ -2326,8 +2401,7 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
             f"You are a Kenyan maths teacher. A Grade {grade} learner answered this question.\n\n"
             f"Question: {question.question_text}\n\nCorrect answer: {correct_text}\n\n{teacher_src}"
             "Show the WORKING to the correct answer as short numbered steps (at most 5), one step per "
-            "line, maths in $...$ LaTeX. Then, ONLY if there is a genuine quick shortcut or trick for "
-            "this kind of question, add one final line starting 'Hack:'. Otherwise no hack line. "
+            "line, ALL maths in $...$ LaTeX. "
             "Do NOT mention, compare or explain any other option or the learner's choice. No praise, "
             "no real-life facts, no padding. Do not start with 'Correct' or 'Not quite'."
             + (" Write in simple standard Kiswahili." if sw else "")
@@ -2373,7 +2447,13 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
                if teacher else " Do not invent facts.")
             + f" Simple words for Grade {grade}. Write each sentence as one short point; never say the "
               "same thing twice. Do not start with 'Correct' or 'Not quite' - that is added separately.")
-        english = "english" in str(getattr(getattr(getattr(question, "topic", None), "subject", None), "name", "")).lower()
+        english = not spelling and "english" in str(getattr(getattr(getattr(question, "topic", None), "subject", None), "name", "")).lower()
+        if spelling:
+            prompt += (
+                "\n\nTHIS IS A SPELLING QUESTION. Do not explain what the words mean. Say how the learner's "
+                "choice is spelt correctly if it is misspelt, pointing at the exact letters (e.g. "
+                "'\"Abreviation\" is missing a b: Abbreviation.'). For EACH other misspelt choice, \"why\" is "
+                "its correct spelling in the same way.")
         if english:
             prompt += (
                 "\n\nTHIS IS AN ENGLISH LANGUAGE QUESTION: teach with REAL SENTENCES, not grammar labels. "
@@ -2399,7 +2479,12 @@ def _choice_explanation(question, chosen_letter, chosen_text, correct_letter, co
         else:
             prompt += "\n\nJSON: {\"explanation\": \"...\"}"
     try:
-        data = _parse_json_response(_call_ai(prompt, None, 700 if others else 500, kiswahili=sw)) or {}
+        shown_picture = _question_picture(question) if picture else None
+        if picture and not shown_picture and not teacher:
+            return ""                        # working for a picture nobody saw would be invented
+        if shown_picture:
+            prompt += _PICTURE_NOTE
+        data = _parse_json_response(_call_ai(prompt, shown_picture, 700 if others else 500, kiswahili=sw)) or {}
         text = _drop_filler(str(data.get("explanation") or "").replace("\\n", "\n").strip())
     except Exception as e:
         _log.warning(f"⚠ choice explanation failed for Q{getattr(question, 'id', '?')}: {e}")
@@ -2495,6 +2580,24 @@ def _wrap_math(s: str) -> str:
     return f"${s}$"
 
 
+_SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁻", "0123456789-")
+
+
+def _typed_maths(s: str) -> str:
+    """Maths typed on a phone keyboard (2√3, x², 3 × 4, 5π) as the LaTeX the
+    checks below read. Plain numbers, words and LaTeX are left alone."""
+    if "\\" in s or not re.search(r"[⁰¹²³⁴⁵⁶⁷⁸⁹⁻√∛×÷π≤≥≠±]", s):
+        return s
+    s = re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+", lambda m: "^{" + m.group().translate(_SUPERSCRIPTS) + "}", s)
+    for sign, cmd in (("∛", r"\sqrt[3]"), ("√", r"\sqrt")):
+        s = re.sub(sign + r"\s*(?:\(([^()]*)\)|(\d+(?:\.\d+)?|[A-Za-z]))",
+                   lambda m: cmd + "{" + (m.group(1) or m.group(2)) + "}", s)
+    for ch, cmd in (("×", r"\times "), ("÷", r"\div "), ("π", r"\pi "), ("≤", r"\le "), ("≥", r"\ge "),
+                    ("≠", r"\ne "), ("±", r"\pm ")):
+        s = s.replace(ch, cmd)
+    return s.strip()
+
+
 def _short_numeric_correct(question, student_answer: str) -> bool:
     """True if the student wrote a plain NUMBER + optional unit - including
     LaTeX unit markup like "60\\min" or "18\\operatorname{\\mathrm{cm}}" -
@@ -2543,6 +2646,11 @@ def _short_numeric_correct(question, student_answer: str) -> bool:
     return False
 
 
+def _teacher_working(question) -> str:
+    saved = _saved_explanation(question)
+    return f"\n\nTEACHER'S WORKING (follow this method):\n{saved[:1500]}" if saved else ""
+
+
 def _math_working(question, correct_str: str, grade, sw: bool) -> str:
     """The worked solution shown with a right (or nearly right) answer. It
     depends only on the question, so it is written once and reused for every
@@ -2555,8 +2663,11 @@ def _math_working(question, correct_str: str, grade, sw: bool) -> str:
         cached = None
     if cached:
         return cached
+    picture = _question_picture(question)
     working = _call_ai(
-        _build_math_working_prompt(question, correct_str, grade),
+        _build_math_working_prompt(question, correct_str, grade) + _teacher_working(question)
+        + (_PICTURE_NOTE if picture else ""),
+        picture,
         max_tokens=1200,
         kiswahili=sw,
     ).strip().replace("```", "").replace("**", "")
@@ -2591,7 +2702,7 @@ def _grade_math(question, student_answer: str, working_image: str | None = None)
 
     sw          = _is_kiswahili(question)
     grade       = getattr(getattr(question, "topic", None), "grade", 7)
-    student_str = str(student_answer).strip()
+    student_str = _typed_maths(str(student_answer).strip())
     correct_str = _balance_braces(str(question.correct_answer).strip())
 
     # Build list of all accepted correct answers
@@ -2638,26 +2749,23 @@ def _grade_math(question, student_answer: str, working_image: str | None = None)
 
     def _on_correct(display_value):
         praise = _praise(sw)
+        soft = False
         try:
             working = _math_working(question, correct_str, grade, sw)
             feedback = f"{praise} Let me show you the correct working:\n{working}"
             tip = working
         except Exception:
-            # The mark is certain; don't make the learner wait on a second
-            # AI call just for a tip.
-            tip = (
-                "Endelea kufanya mazoezi ya matatizo kama haya!"
-                if sw else
-                "Keep practising similar problems to get even faster!"
-            )
-            feedback = f"{praise} {tip}"
-        return _correct_result(
+            # No marker to write the working: the teacher's own is in the bank.
+            tip = _saved_explanation(question)
+            feedback = f"{praise}\n{tip}" if tip else praise
+            soft = True
+        return {**_correct_result(
             max_marks     = question.max_marks,
             feedback      = feedback,
             message       = _encourage(sw),
             study_tip     = tip,
             points_earned = [str(display_value)],
-        )
+        ), **({"soft": True} if soft else {})}
 
     # Strip 'x = ' prefix from both sides so "1" matches "x = 1" and vice versa.
     student_bare = _strip_assignment(student_str)
@@ -2746,10 +2854,12 @@ def _grade_math(question, student_answer: str, working_image: str | None = None)
         _build_fill_blank_ai_prompt(question, student_str, correct_str, sw),
         working_image, MAX_TOKENS_DEFAULT, sw,
     )
+    picture = None if working_image else _question_picture(question)
     solution_job = pool.submit(
         _call_ai,
-        _build_math_solution_prompt(question, student_str, correct_str, grade),
-        working_image, 1200, sw,
+        _build_math_solution_prompt(question, student_str, correct_str, grade) + _teacher_working(question)
+        + (_PICTURE_NOTE if picture else ""),
+        working_image or picture, 1200, sw,
     )
     pool.shutdown(wait=False)
     if verdict_job is not None:
@@ -2765,12 +2875,10 @@ def _grade_math(question, student_answer: str, working_image: str | None = None)
     # Incorrect - step-by-step solution
     try:
         solution = solution_job.result().strip().replace("```", "").replace("**", "")
+        soft = False
     except Exception:
-        solution = (
-            f"Jibu sahihi ni {correct_str}. Angalia hatua zako na ujaribu tena."
-            if sw else
-            f"The correct answer is {correct_str}. Check your steps and try again."
-        )
+        solution = _saved_explanation(question)      # the teacher's own working, never "check your steps"
+        soft = True
 
     return {
         "marks_awarded":        0,
@@ -2782,6 +2890,7 @@ def _grade_math(question, student_answer: str, working_image: str | None = None)
         "is_correct":           False,
         "personalized_message": _near_miss(sw),
         "study_tip":            solution,
+        "soft":                 soft,
         "points_earned":        [],
         "points_missed":        [
             f"Jibu sahihi: {correct_str}" if sw else f"Correct answer: {_wrap_math(correct_str)}"
@@ -4181,9 +4290,11 @@ def _json_scheme_points(text, part_label=None):
     if not s.startswith(("{", "[")):
         return None
     try:
-        data = json.loads(s)
+        # raw_decode: notes to the marker often follow the JSON.
+        data = json.JSONDecoder().raw_decode(s)[0]
     except Exception:
-        return None
+        # Broken JSON is never shown as points; "[Any 3] ..." is not JSON at all.
+        return [] if re.match(r'[{\[]\s*["{\[]', s) else None
     if isinstance(data, dict) and part_label:
         lab = str(part_label).strip("() ").lower()
         for k in (f"part_{lab}", f"part{lab}", lab, f"({lab})"):
@@ -4250,6 +4361,9 @@ def scheme_for_learner(text: str, part_label=None) -> list:
     for x in out:
         x = re.sub(r"\b(?:the )?API\b[^.]*\.?", "", x).strip(" .;:-")
         x = x.replace("—", "-").replace("–", "-")
+        x = re.sub(r"\bExplanation\s*:\s*", "", x).strip()
+        if re.search(r"(?:here are (?:the|some) \w+|in the following ways?|to break (?:that|it) down|zikiwemo)\W*$", x, re.I):
+            continue                         # a lead-in, not a point
         if 3 <= len(x) and not _looks_like_scheme_machinery(x):
             clean.append(x[:240])
     return clean[:8]
@@ -4414,6 +4528,21 @@ def _explain_cached(question, cached, student_answer, parts):
     return cached
 
 
+_SOFT_RE = re.compile(r"Check your steps and try again|Keep practising similar problems|"
+                      r"Angalia hatua zako na ujaribu tena|Endelea kufanya mazoezi ya matatizo")
+
+
+def _is_soft(question, result) -> bool:
+    """The mark is right but its explanation could not be written. Not kept,
+    so the next learner gets the full one."""
+    if not isinstance(result, dict):
+        return False
+    if result.get("soft") or _SOFT_RE.search(f"{result.get('feedback')} {result.get('study_tip')}"):
+        return True
+    return (question.question_type == "mcq" and "explanation" in result and not result["explanation"]
+            and not _is_kiswahili(question))
+
+
 def grade_answer(
     question,
     student_answer,
@@ -4453,6 +4582,8 @@ def grade_answer(
             cached = grade_cache.get(cache_key)
         except Exception:
             cached = None  # e.g. cache table not yet created - grade normally
+        if cached and _is_soft(question, cached):
+            cached = None                    # marked while no marker could explain it: write it properly now
         if cached:
             _log.info(f"✅ Cache hit for Q{question.id}")
             return _explain_cached(question, cached, student_answer, parts)
@@ -4490,7 +4621,7 @@ def grade_answer(
 
     # Cache the result (persistent, shared across workers) - but never a
     # result the marker couldn't decide, or it would stick for everyone.
-    if cache_key and not result.get("unmarked"):
+    if cache_key and not result.get("unmarked") and not _is_soft(question, result):
         try:
             grade_cache.set(cache_key, result, GRADE_CACHE_TTL)
         except Exception:

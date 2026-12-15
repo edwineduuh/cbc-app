@@ -350,7 +350,7 @@ class HintWriting(QuestionBase):
         with mock.patch("questions.tutor._write_content", return_value=bad) as w:
             text = hints.hint_for(self.mcq)
         self.assertEqual(w.call_count, 2)                  # one rewrite
-        self.assertEqual(hints.leaks(text, self.mcq), "")  # the fallback is safe
+        self.assertEqual(text, "")                    # no filler line: no hint at all
         self.assertFalse(QuestionHint.objects.exists())    # and not stored
 
     def test_editing_the_question_rewrites_the_hint(self):

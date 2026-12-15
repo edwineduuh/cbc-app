@@ -7,8 +7,8 @@ for free. Editing the question rewrites it.
 
 Every hint is checked before it is stored: if it contains the answer (the
 right option's text or letter, an accepted answer, a run of the model
-answer), it is rewritten once, and if it still leaks a safe general hint is
-shown instead and nothing is stored.
+answer), it is rewritten once, and if it still leaks there is no hint for now
+(a general filler line helps nobody) and nothing is stored.
 
 Using a hint never changes marks. It halves the XP for that question.
 """
@@ -161,23 +161,6 @@ Return JSON: {{"gives_away": true or false, "why": "<short reason>"}}"""
 
 # ── writing a hint ──────────────────────────────────────────────────────────
 
-def _fallback(q) -> str:
-    from questions.ai_grading import _is_kiswahili
-    area = q.substrand.name if q.substrand_id else q.topic.name
-    verb = (q.command_verb or "").lower()
-    if _is_kiswahili(q):
-        return f"Soma swali tena polepole na upigie mstari neno kuu. Kumbuka ulichojifunza kuhusu {area}."
-    if q.question_type in ("math",) or verb in ("calculate", "work out", "find", "evaluate", "solve"):
-        return (f"Write down what the question gives you and what it asks for, then think about which "
-                f"method from {area} links them. Work one step at a time.")
-    if q.question_type == "mcq":
-        return (f"Read every option carefully. Think about what you learnt in {area} and rule out "
-                f"the options that do not fit what the question describes.")
-    if verb in ("explain", "give reasons", "account for", "describe"):
-        return f"Do not just name the idea - say why or how. Think about what you learnt in {area}."
-    return f"Find the key word in the question, then recall what you learnt about it in {area}."
-
-
 def _prompt(q, ref, kicd, mistakes, reject_reason="") -> str:
     from questions.ai_grading import _is_kiswahili
     opts = ""
@@ -228,7 +211,7 @@ Return JSON: {{"hint": "..."}}"""
 
 
 def _write(q) -> tuple[str, list, str]:
-    """(hint, chunk ids, model) - a fallback hint has model "fallback"."""
+    """(hint, chunk ids, model). No good hint: ("", [], "")."""
     from questions import knowledge, tutor
     from questions.ai_routing import CURRENT, route_for, usable
 
@@ -254,11 +237,11 @@ def _write(q) -> tuple[str, list, str]:
         if not reason and 8 <= len(hint) <= 400:
             return hint, used, str(route)
         reason = reason or "it was empty or too long"
-    return _fallback(q), [], "fallback"
+    return "", [], ""
 
 
 def hint_for(q) -> str:
-    """The stored hint, writing it the first time. Always returns a safe hint."""
+    """The stored hint, writing it the first time. "" when there is no good one."""
     from django.db import IntegrityError
     from questions.models import QuestionHint
 
@@ -267,8 +250,8 @@ def hint_for(q) -> str:
     if stored and stored.content_version == ver and not leaks(stored.text, q):
         return _clean(stored.text)
     text, used, model = _write(q)
-    if model == "fallback":
-        return text                         # not stored: a real hint is tried next time
+    if not text:
+        return ""                           # nothing stored: a real hint is tried next time
     try:
         QuestionHint.objects.update_or_create(
             question=q, defaults={"text": text, "content_version": ver, "sources": used, "model_used": model})

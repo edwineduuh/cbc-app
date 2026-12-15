@@ -90,6 +90,10 @@ export function tidyFeedback(text, { hasWorkedSolution = false } = {}) {
   const prose = (t) =>
     t
       .replace(/([a-z)])\.([A-Z])/g, "$1. $2")
+      // Maths commands left outside dollar signs ("\\square = 15 - 6").
+      .replace(/\\(?:square|Box)\b/g, "□")
+      .replace(/\\times\b/g, "×")
+      .replace(/\\div\b/g, "÷")
       .replace(/[ \t]*\n?[ \t]*(?=\b(?:Step|Hatua(?: ya)?) \d+\s*[:.)])/g, (hit, off) => (off === 0 ? "" : "\n\n"));
   while ((m = re.exec(s)) !== null) {
     // A maths block written over several lines (\[ … \], $$ … $$) stays one

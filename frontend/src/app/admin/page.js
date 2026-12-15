@@ -31,6 +31,7 @@ import {
 import Button from "@/components/ui/Button";
 import Toast from "@/components/ui/Toast";
 import AdminPaymentsPanel from "@/components/AdminPaymentsPanel";
+import MarkerStatus from "@/components/MarkerStatus";
 import AdminGradingPanel from "@/components/AdminGradingPanel";
 import AdminNavigation from "@/components/AdminNavigation";
 const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
@@ -1220,6 +1221,7 @@ export default function AdminPage() {
       </header>
       <AdminNavigation />
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+        <MarkerStatus />
         {/* ── Stats ── */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard

@@ -47,6 +47,7 @@ PRICES = {
     "gemini-3.1-flash-lite": (0.25 / 1e6, 1.50 / 1e6),
     "gemini-2.5-flash":    (0.30 / 1e6, 2.50 / 1e6),
     # OpenRouter (its own model names)
+    "openai/gpt-6.1-terra": (1.00 / 1e6, 5.00 / 1e6),
     "google/gemini-3.8-flash": (0.825 / 1e6, 4.125 / 1e6),
     "google/gemini-3.6-flash": (0.75 / 1e6, 3.75 / 1e6),
     "google/gemini-3.5-flash-lite": (0.30 / 1e6, 2.50 / 1e6),
@@ -265,11 +266,14 @@ def openrouter_chat(body: dict) -> dict:
     """POST one chat request to OpenRouter and return its JSON."""
     import requests
 
+    if not str(body.get("model", "")).startswith("google/"):
+        # The backup must not depend on Google, which the main marker runs on.
+        body = {**body, "provider": {"ignore": ["google-vertex", "google-ai-studio"], **(body.get("provider") or {})}}
     r = requests.post("https://openrouter.ai/api/v1/chat/completions",
                       headers={"Authorization": f"Bearer {settings.OPENROUTER_API_KEY}"},
                       json=body, timeout=90)
     if r.status_code != 200:
-        raise GenerationError(f"OpenRouter HTTP {r.status_code}: {r.text[:200]}")
+        raise GenerationError(f"OpenRouter HTTP {r.status_code}: {r.text[:600]}")
     d = r.json()
     if not d.get("choices"):            # an error can come back with a 200
         raise GenerationError(f"OpenRouter: {str(d.get('error') or d)[:200]}")
@@ -459,3 +463,5 @@ def _log_call(*, task, provider, model, user, tokens_in, tokens_out, error, ms):
         )
     except Exception:
         logger.exception("could not record ApiCall (task=%s)", task)
+    from questions import marker_alerts
+    marker_alerts.note(provider, error)

@@ -36,6 +36,8 @@ def question_hint(request, pk):
         return Response({"error": "That's a lot of hints for one hour - try the question yourself first."},
                         status=429)
     text = hints.hint_for(q)
+    if not text:                            # no good hint: nothing shown, no XP lost
+        return Response({"question_id": q.pk, "hint": ""})
     HintUse.objects.create(user=request.user, question=q)
     return Response({"question_id": q.pk, "hint": text,
                      "note": "Using the hint never changes your marks. It halves the XP for this question."})

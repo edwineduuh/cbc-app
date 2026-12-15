@@ -126,6 +126,7 @@ from .views import (
     check_guest_quota,
     generate_quiz_questions,
     admin_grading_health,
+    admin_marker_status,
     admin_grading_health_clear,
     admin_grading_cost,
     admin_prematch_mode,
@@ -203,6 +204,7 @@ urlpatterns = [
     path('admin/question-sets/<int:pk>/', QuestionSetDetailView.as_view(), name='question-set-detail'),
 
     # ── Admin - Payments ──────────────────────────────────────────
+    path('admin/marker-status/', admin_marker_status, name='admin-marker-status'),
     path('admin/grading-health/', admin_grading_health, name='admin-grading-health'),
     path('admin/grading-health/clear/', admin_grading_health_clear, name='admin-grading-health-clear'),
     path('admin/grading-cost/', admin_grading_cost, name='admin-grading-cost'),

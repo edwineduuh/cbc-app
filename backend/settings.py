@@ -63,6 +63,9 @@ OPENROUTER_IMAGE_MODEL = os.environ.get('OPENROUTER_IMAGE_MODEL', '')   # real p
 AI_PROFILE = os.environ.get('AI_PROFILE', '')
 AI_TUTOR_PILOT = os.environ.get('AI_TUTOR_PILOT', 'false').lower() == 'true'
 AI_FALLBACK = os.environ.get('AI_FALLBACK', '')
+# Who is emailed when a marker runs out or refuses (questions/marker_alerts.py).
+MARKER_ALERT_EMAIL = os.environ.get('MARKER_ALERT_EMAIL', '')
+MARKER_LOW_BALANCE = float(os.environ.get('MARKER_LOW_BALANCE', '2'))
 MARKING_STRICT = os.environ.get('MARKING_STRICT', '0') == '1'   # mark to the teacher's scheme like a KCSE examiner
 AI_ROUTE_OVERRIDES = {s: os.environ.get(f'AI_ROUTE_{s.upper()}', '') for s in (
     'scheme', 'lesson_plan', 'assessment', 'pdf', 'marking', 'marking_kiswahili', 'tutor',

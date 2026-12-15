@@ -971,7 +971,7 @@ def _run_grading_task(attempt_id, quiz_id, questions, answers, working_images,
         results = grade_quiz_fast(questions, answers, working_images=working_images)
 
         total_marks_awarded = sum(r['marks_awarded'] for r in results)
-        total_max_marks     = sum(r['max_marks']     for r in results)
+        total_max_marks     = sum(r['max_marks']     for r in results if not r.get('unmarked'))
         score_pct = (total_marks_awarded / total_max_marks * 100) if total_max_marks > 0 else 0
         correct   = sum(1 for r in results if r['is_correct'])
 
@@ -1096,10 +1096,11 @@ def grade_one(request):
     except Exception as exc:
         return Response({'error': f'Grading failed: {type(exc).__name__}'}, status=502)
     if result.get('unmarked'):
-        # The AI didn't answer in time - not a verdict. The learner retries;
-        # nothing was cached, so the next try marks it fresh.
-        return Response({'error': "The marker is busy right now. Your answer is saved - tap Try again.",
-                         'unmarked': True}, status=503)
+        # No marker answered - not a verdict. The learner sees the saved answer
+        # and moves on; the question is left out of the score.
+        from questions.ai_grading import saved_answer_for
+        return Response({'error': "This one couldn't be marked, so it won't count against your score.",
+                         'model_answer': saved_answer_for(question), 'unmarked': True}, status=503)
 
     wi = {str(question.id): working_image} if working_image else {}
     fb = _build_detailed_feedback([question], [result], {str(question.id): answer}, wi)
@@ -1183,7 +1184,7 @@ def submit_quiz(request):
         results = grade_quiz_fast(questions, answers, working_images=working_images)
         
         total_marks_awarded = sum(r['marks_awarded'] for r in results)
-        total_max_marks = sum(r['max_marks'] for r in results)
+        total_max_marks = sum(r['max_marks'] for r in results if not r.get('unmarked'))
         score_percentage = (total_marks_awarded / total_max_marks * 100) if total_max_marks > 0 else 0
         
         # Build feedback
@@ -1608,6 +1609,14 @@ _GRADING_PRICES = {  # USD per token (input, output); cache write 1.25x in, read
     'claude-haiku-4-5':  (1 / 1e6, 5 / 1e6),
     'claude-fable-5':    (10 / 1e6, 50 / 1e6),
 }
+
+
+@api_view(['GET'])
+@permission_classes([IsAdminUser])
+def admin_marker_status(request):
+    """Backup balance and any marker that has run out or is refusing."""
+    from .marker_alerts import status as marker_status
+    return Response(marker_status())
 
 
 @api_view(['GET'])
