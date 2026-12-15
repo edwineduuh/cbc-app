@@ -222,7 +222,12 @@ export function renderMathHtml(text) {
       }
       const html = texToHtml(tex, display);
       if (html == null) return latexToText(tex);
-      return display ? `\u0001${html}\u0001` : html;
+      if (display) return `\u0001${html}\u0001`;
+      // How wide it looks: commands count as one sign, a fraction as its longer half.
+      const seen = tex.replace(/\\d?frac\{([^{}]*)\}\{([^{}]*)\}/g, (w, a, b) => (a.length > b.length ? a : b))
+        .replace(/\\[a-zA-Z]+/g, "x").replace(/[{}^_\s\\]/g, "");
+      if (/\\text\{[^}]{25,}\}/.test(tex)) return `<span class="ss-math-words">${html}</span>`;
+      return seen.length > 22 ? `<span class="ss-math-long">${html}</span>` : html;
     })
     // An equation on its own line has its own spacing: no blank lines around it.
     .replace(/\s*\u0001\s*/g, "")
