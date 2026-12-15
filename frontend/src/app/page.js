@@ -438,7 +438,7 @@ export default function LandingPage() {
                   maxWidth: 520,
                 }}
               >
-                Curriculum practice for Grades 4 to 10, set by Kenyan teachers,
+                Curriculum practice for Grades 4 to 11, set by Kenyan teachers,
                 with instant marking and clear explanations. Plus revision resources
                 and StadiSpace Trivia - quick, fun rounds to challenge your brain.
               </motion.p>
@@ -824,7 +824,7 @@ export default function LandingPage() {
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
           {[
-            { value: "Grade 4-10", label: "Fully Covered" },
+            { value: "Grade 4-11", label: "Fully Covered" },
             { value: "1,000+", label: "Expert Questions" },
             { value: "Instant", label: "Feedback, Every Time" },
             { value: "24/7", label: "Always Available" },
@@ -1320,7 +1320,7 @@ export default function LandingPage() {
               <em style={{ color: "var(--accent)" }}>tutor session.</em>
             </h2>
             <p style={{ color: "var(--text)", fontSize: 15 }}>
-              All learning areas. Grades 4 to 10. Unlimited practice.
+              All learning areas. Grades 4 to 11. Unlimited practice.
             </p>
           </FadeIn>
 

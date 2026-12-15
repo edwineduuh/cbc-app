@@ -16,7 +16,7 @@ export default function TermsPage() {
       <section>
         <h2>1. What StadiSpace is</h2>
         <p>
-          StadiSpace is a learning website for the Kenyan Competency Based Curriculum (CBC), Grades 4 to 10.
+          StadiSpace is a learning website for the Kenyan Competency Based Curriculum (CBC), Grades 4 to 11.
           Learners practise with quizzes that are marked straight away, read revision notes, play StadiSpace
           Trivia and can book live lessons. Teachers (facilitators) use it to prepare assessments, schemes of
           work, lesson plans and records of work.

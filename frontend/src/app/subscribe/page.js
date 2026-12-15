@@ -256,7 +256,7 @@ export default function SubscribePage() {
           </h1>
 
           <p className="text-lg text-gray-500 max-w-lg mx-auto mb-2">
-            CBE quizzes for Grades 4-10. Instant marking. Pick a plan and start now.
+            CBE quizzes for Grades 4-11. Instant marking. Pick a plan and start now.
           </p>
         </motion.div>
       </div>

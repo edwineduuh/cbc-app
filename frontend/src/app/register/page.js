@@ -115,7 +115,7 @@ function RegisterPage() {
 
   const perks = [
     "A free quiz every day - no card needed",
-    "All CBE learning areas, Grades 4-10",
+    "All CBE learning areas, Grades 4-11",
     "Instant marking with detailed feedback",
     "Pay via M-Pesa when ready",
   ];

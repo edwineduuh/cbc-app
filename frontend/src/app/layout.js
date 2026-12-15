@@ -27,7 +27,7 @@ export const metadata = {
     template: "%s | StadiSpace",
   },
   description:
-    "StadiSpace helps Kenyan students in Grades 4-10 excel in CBE with interactive quizzes, instant marking of MCQ and structured questions, and detailed progress tracking. Start free today.",
+    "StadiSpace helps Kenyan students in Grades 4-11 excel in CBE with interactive quizzes, instant marking of MCQ and structured questions, and detailed progress tracking. Start free today.",
   keywords: [
     "CBE Kenya",
     "Kenya online learning",
@@ -53,7 +53,7 @@ export const metadata = {
     siteName: "StadiSpace",
     title: "StadiSpace - CBE Quizzes & Learning for Kenyan Students",
     description:
-      "Interactive quizzes, instant marking of MCQ and structured questions, and progress tracking for CBE students in Grades 4-10. Start free with a quiz every day.",
+      "Interactive quizzes, instant marking of MCQ and structured questions, and progress tracking for CBE students in Grades 4-11. Start free with a quiz every day.",
     images: [
       {
         url: "/opengraph-image.png",
@@ -68,7 +68,7 @@ export const metadata = {
     card: "summary_large_image",
     title: "StadiSpace - CBE Quizzes for Kenyan Students",
     description:
-      "Interactive quizzes, instant marking of MCQ and structured questions, and progress tracking for CBE students in Grades 4-10.",
+      "Interactive quizzes, instant marking of MCQ and structured questions, and progress tracking for CBE students in Grades 4-11.",
     images: ["/opengraph-image.png"],
   },
 
@@ -100,7 +100,7 @@ const structuredData = {
   logo: `${BASE_URL}/icon.png`,
   image: `${BASE_URL}/opengraph-image.png`,
   description:
-    "StadiSpace is a Kenyan online learning platform for CBE (Competency Based Education) students in Grades 4-10. It offers interactive quizzes with instant marking of MCQ and structured questions, a hand-crafted question bank, and detailed progress tracking. It is a Kenya-based education service and is not affiliated with any other organisation of the same name.",
+    "StadiSpace is a Kenyan online learning platform for CBE (Competency Based Education) students in Grades 4-11. It offers interactive quizzes with instant marking of MCQ and structured questions, a hand-crafted question bank, and detailed progress tracking. It is a Kenya-based education service and is not affiliated with any other organisation of the same name.",
   address: {
     "@type": "PostalAddress",
     addressCountry: "KE",
@@ -116,7 +116,7 @@ const structuredData = {
     "CBE Kenya",
     "Kenya primary school revision",
     "Kenya junior secondary quizzes",
-    "Grades 4-10 practice quizzes",
+    "Grades 4-11 practice quizzes",
   ],
   inLanguage: "en-KE",
   // TODO: add sameAs with the official StadiSpace Kenya social profile URLs -
