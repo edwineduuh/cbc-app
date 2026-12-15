@@ -6,6 +6,7 @@ Deterministic (temperature=0), prompt-injection hardened, with answer caching.
 """
 
 import base64
+import copy
 import hashlib
 import json
 import os
@@ -2266,7 +2267,8 @@ def _saved_explanation(question) -> str:
     """The teacher's own explanation, ready to show. Used whenever no marker
     can write one: a learner must never get a bare verdict while the
     explanation is sitting in the bank. "" when it was written for the marker."""
-    raw = re.sub(r"<(?:br|/p|/div|/li)[^>]*>", "\n", str(getattr(question, "explanation", "") or ""), flags=re.I)
+    raw = re.sub(r"<(?:br|/p|/div|/li)[^>]*>", "\n",
+                 str(without_videos(getattr(question, "explanation", "")) or ""), flags=re.I)
     t = _strip_html(raw).strip()
     if not t or _NOT_FOR_LEARNERS.search(t):
         return ""
@@ -2282,7 +2284,7 @@ def saved_answer_for(question) -> str:
         label = getattr(it, "part_label", "") or ""
         raw = str(getattr(it, "explanation", "") or "")
         points = scheme_for_learner(raw, label or None)
-        text = "\n".join(f"• {p}" for p in points) if points else _saved_explanation(it)
+        text = "\n".join(f"• {_trim_point(p)}" for p in points) if points else _saved_explanation(it)
         text = text or _clean_correct_answer(str(getattr(it, "correct_answer", "") or ""))
         if text and not _NOT_FOR_LEARNERS.search(text):
             out.append(f"({label}) {text}" if label else text)
@@ -4055,7 +4057,7 @@ class _PartProxy:
         self.correct_answers      = []   # _grade_math / _grade_fill_blank need this
         self.max_marks            = part.max_marks
         self.marking_scheme       = part.marking_scheme or parent.marking_scheme
-        self.explanation          = part.explanation or parent.explanation
+        self.explanation          = without_videos(part.explanation) or without_videos(parent.explanation)
         self.option_a             = part.option_a
         self.option_b             = part.option_b
         self.option_c             = part.option_c
@@ -4258,17 +4260,71 @@ _INSTRUCTION_LINE = re.compile(
     r"|^here (?:are|is)\b", re.I)
 
 
+_LEAD_IN = re.compile(r"\b(?:here(?:'s| is| are)|the following|as follows|these are)\b[^.:]*:$", re.I)
+
+_VIDEO_RE = re.compile(r"(?:https?://)?(?:www\.|m\.)?(?:youtube(?:-nocookie)?\.com/(?:watch\?(?:[^\s<>\"']*&)?v=|embed/|shorts/|live/)"
+                       r"|youtu\.be/)([\w-]{11})[^\s<>\"')\]]*", re.I)
+
+
+def video_ids(*texts) -> list:
+    """YouTube videos a teacher linked in an explanation, in order."""
+    out = []
+    for t in texts:
+        for v in _VIDEO_RE.findall(str(t or "")):
+            if v not in out:
+                out.append(v)
+    return out[:3]
+
+
+def without_videos(text):
+    """The explanation without its video links or the "Watch this video:" line
+    above them. The links are shown as videos, never read by the marker."""
+    if not text or not _VIDEO_RE.search(str(text)):
+        return text
+    t = _VIDEO_RE.sub("\x00", str(text))
+    t = re.sub(r"(?:(?<=\n)|(?<=[.!?] )|^)[^\n.!?\x00]{0,60}\b(?:video|watch|youtube|link)\b[^\n.!?\x00]{0,30}[:.]?\s*\x00", "", t, flags=re.I)
+    return t.replace("\x00", "").strip()
+
+
+def _join_pasted_lines(text: str) -> str:
+    """Formulas pasted from a web page arrive in pieces ("causing the / p / H /
+    pH to drop (usually to around / 4.0 / 4.0 or lower)"): put the sentence
+    back together."""
+    out = []
+    for l in str(text or "").replace("\\n", "\n").replace("\r", "").split("\n"):
+        l = l.strip()
+        # The formula is pasted once in pieces, then again in full.
+        for n in (3, 2, 1):
+            tail = out[-n:]
+            if l and len(tail) == n and all(tail) and len("".join(tail)) <= 12 and len(l) > len("".join(tail)) \
+                    and l.startswith("".join(tail)):
+                del out[-n:]
+                break
+        prev = out[-1] if out else ""
+        if l and len(prev) > 60 and not re.search(r"[.:;!?]$", prev) \
+                and re.match(r"[a-z(]|\d+(?![.)]\s|\d)", l) and len(l) > 1:
+            head, _, last = prev.rpartition(" ")
+            if re.search(r"\d", last) and re.match(re.escape(last) + r"(?:\s|$)", l):
+                prev = head                  # "around 4.0" + "4.0 or lower"
+            out[-1] = f"{prev} {l}"
+        else:
+            out.append(l)
+    return "\n".join(out)
+
+
 def _scheme_lines(text: str) -> list:
     """A scheme written one point per line ('Any 3 (1 mark each):' then the
     points; or markdown '**1. Title**' followed by its explanation)."""
     lines = [l.strip() for l in str(text or "").replace("\\n", "\n").splitlines()]
     out, title = [], ""
     for l in lines:
-        l = re.sub(r"^[-*•]+\s*|^\d+[.)]\s*", "", l.replace("**", "").strip()).strip()
+        l = re.sub(r"^[-*•]+\s*|^\d+[.)](?!\d)\s*", "", l.replace("**", "").strip()).strip()
         if not l or re.fullmatch(r"[-_=*]{2,}", l):
             continue
         if l.endswith(":") and _INSTRUCTION_LINE.search(l):
             continue                     # an instruction to the marker, e.g. "Any 3 (1 mark each):"
+        if _LEAD_IN.search(l):
+            continue                     # "... Here is how the process works:"
         is_title = bool(re.match(r"^[A-Z][^.:]{2,60}$", l)) and len(l.split()) <= 8
         if is_title:
             if title:
@@ -4334,7 +4390,8 @@ def scheme_for_learner(text: str, part_label=None) -> list:
     API should accept ... from this database: Category 1: ... Acceptable
     Concepts: ..."). The instructions to the marker are dropped and what earns
     the marks is kept, one point per line. [] when nothing clean comes out."""
-    t = re.sub(r"\s+", " ", str(text or "")).strip()
+    text = _join_pasted_lines(without_videos(text))
+    t = re.sub(r"\s+", " ", text).strip()
     if not t:
         return []
     out = []
@@ -4365,8 +4422,68 @@ def scheme_for_learner(text: str, part_label=None) -> list:
         if re.search(r"(?:here are (?:the|some) \w+|in the following ways?|to break (?:that|it) down|zikiwemo)\W*$", x, re.I):
             continue                         # a lead-in, not a point
         if 3 <= len(x) and not _looks_like_scheme_machinery(x):
-            clean.append(x[:240])
+            clean.append(x)
     return clean[:8]
+
+
+SCHEME_POINT_MAX = 110          # letters: what a learner reads at a glance
+
+
+def _trim_point(point: str) -> str:
+    """One point, short, always ending on a whole word."""
+    p = str(point).strip()
+    if len(p) <= SCHEME_POINT_MAX:
+        return p
+    first = re.split(r"(?<=[.!?])\s+(?=[A-Z])", p)[0].strip(" .;:-")
+    if len(first) <= SCHEME_POINT_MAX + 40:
+        return first
+    title = re.match(r"([^.:]{8,60}):\s", first)
+    for cut in re.finditer(r",\s|;\s|\s\(|\s(?:which|because|so that|such as)\s", first):
+        if 40 <= cut.start() <= SCHEME_POINT_MAX + 20:
+            return first[:cut.start()].strip(" .;:-,")
+    return title.group(1).strip() if title else first
+
+
+def _short_scheme(question, points: list, sw: bool) -> list:
+    """The scheme as a few short points. Long notes are shortened once per
+    question and kept; Kiswahili keeps the teacher's own words."""
+    if all(len(p) <= SCHEME_POINT_MAX for p in points):
+        return points
+    trimmed = [_trim_point(p) for p in points]
+    if sw:
+        return trimmed
+    src = "\n".join(points)
+    key = "short_scheme:1:" + hashlib.sha256(f"{question.question_text}\n{src}".encode("utf-8")).hexdigest()[:32]
+    try:
+        saved = grade_cache.get(key)
+    except Exception:
+        saved = None
+    if saved:
+        return saved
+    try:
+        raw = _call_ai(
+            "Shorten this marking scheme for a school learner.\n"
+            f"QUESTION ({question.max_marks} marks): {_strip_html(str(question.question_text))[:800]}\n"
+            f"TEACHER'S NOTES:\n{src[:3000]}\n\n"
+            "Write one point per line, at most 6 points. Each point is one plain sentence of at most 14 words "
+            "that would earn a mark. Keep the teacher's facts, key terms and numbers; add nothing new. "
+            "No introduction, headings, numbering, bullets or bold. Only the points.",
+            None, max_tokens=500)
+        short = [re.sub(r"^(?:[-*•]+|\d+[.)])\s+", "", l.strip().replace("**", "")).strip() for l in raw.splitlines()]
+        short = [l for l in short if len(l) > 2][:6]
+        if short and all(len(l) <= SCHEME_POINT_MAX + 40 and not l.endswith(":")
+                         and not _looks_like_scheme_machinery(l) for l in short):
+            try:
+                grade_cache.set(key, short, GRADE_CACHE_TTL)
+            except Exception:
+                pass
+            return short
+    except Exception as e:
+        _log.warning(f"short scheme skipped: {e}")
+    return trimmed
+
+
+_SCHEME_BLOCK = re.compile(r"\n?^(?:marking scheme|mpango wa alama)\s*:[ \t]*\n(?:[ \t]*•[^\n]*(?:\n|\Z))+", re.I | re.M)
 
 
 def _with_scheme(question, result: dict) -> dict:
@@ -4375,8 +4492,13 @@ def _with_scheme(question, result: dict) -> dict:
         if result.get("unmarked") or question.question_type not in ("structured", "essay") or _is_maths(question):
             return result
         fb = str(result.get("feedback") or "").replace("\\n", "\n").strip()
+        after = ""
         if re.search(r"^(marking scheme|mpango wa alama)\s*:", fb, re.I | re.M):
-            return result
+            old = _SCHEME_BLOCK.search(fb)
+            # Marked before schemes were kept short: write it again.
+            if not old or all(len(l) <= SCHEME_POINT_MAX + 42 for l in old.group(0).splitlines()):
+                return result
+            fb, after = fb[:old.start()].strip(), fb[old.end():].strip()
         label = getattr(question, "part_label", None) if getattr(question, "_is_part", False) else None
         points = (scheme_for_learner(getattr(question, "explanation", ""), label)
                   or [d for d, _ in (_extract_scheme_points(question) or [])][:8])
@@ -4386,8 +4508,9 @@ def _with_scheme(question, result: dict) -> dict:
         # (the same points again, in other words).
         fb = re.sub(r"\n?(?:other correct answers|majibu mengine sahihi)\s*:.*\Z", "", fb, flags=re.I | re.S).strip()
         sw = _is_kiswahili(question)
+        points = _short_scheme(question, points, sw)
         head = "Mpango wa alama:" if sw else "Marking scheme:"
-        result["feedback"] = f"{fb}\n{head}\n" + "\n".join(f"• {p}" for p in points)
+        result["feedback"] = f"{fb}\n{head}\n" + "\n".join(f"• {p}" for p in points) + (f"\n{after}" if after else "")
     except Exception as e:
         _log.warning(f"scheme for learner skipped: {e}")
     return result
@@ -4514,6 +4637,8 @@ def _explain_cached(question, cached, student_answer, parts):
                 part = by_id.get(pr.get("part_id"))
                 _ensure_lost_marks_reason(pr, _PartProxy(part) if part else None,
                                           pr.get("student_answer", ""), sw)
+                if part and part.question_type != "math" and _SCHEME_BLOCK.search(str(pr.get("feedback") or "")):
+                    _with_scheme(_PartProxy(part), pr)
                 changed = changed or pr.get("feedback") != before
             if changed:
                 cached["feedback"] = "\n\n".join(
@@ -4543,7 +4668,21 @@ def _is_soft(question, result) -> bool:
             and not _is_kiswahili(question))
 
 
-def grade_answer(
+def grade_answer(question, student_answer, working_image: str | None = None) -> dict:
+    """Mark an answer (see _grade_answer). YouTube links in the teacher's
+    explanation are kept from the marker and returned as result["videos"]."""
+    own = getattr(question, "explanation", "")
+    videos = video_ids(own, *(p.explanation for p in question.parts.all()))
+    if video_ids(own):
+        question = copy.copy(question)       # never change the caller's question: it could be saved
+        question.explanation = without_videos(own)
+    result = _grade_answer(question, student_answer, working_image)
+    if videos and isinstance(result, dict):
+        result = {**result, "videos": videos}
+    return result
+
+
+def _grade_answer(
     question,
     student_answer,
     working_image: str | None = None,

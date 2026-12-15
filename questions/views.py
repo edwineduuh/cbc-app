@@ -956,6 +956,7 @@ def _build_detailed_feedback(questions, results, answers, working_images):
             'points_missed':        result.get('points_missed', []),
             'personalized_message': result.get('personalized_message', ''),
             'study_tip':            result.get('study_tip', ''),
+            'videos':               result.get('videos', []),
         }
     return detailed_feedback
 
@@ -1300,6 +1301,7 @@ def submit_quiz(request):
                 'points_missed': result.get('points_missed', []),
                 'personalized_message': result.get('personalized_message', ''),
                 'study_tip': result.get('study_tip', ''),
+                'videos': result.get('videos', []),
             }
 
         # Guest counter already incremented atomically above

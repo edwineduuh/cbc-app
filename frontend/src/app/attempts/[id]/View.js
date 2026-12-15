@@ -23,6 +23,7 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { renderMathHtml, tidyFeedback, answerHtml } from "@/lib/math";
 import { PartFeedbackDropdown, partResultsOf, tipLabel, stripTipPrefix } from "@/components/quiz/WorkedFeedback";
+import ExplanationVideos from "@/components/quiz/ExplanationVideos";
 import ClozeReview, { isCloze } from "@/components/quiz/ClozeReview";
 import TrialCard from "@/components/TrialCard";
 import { celebrateXp } from "@/components/xp/XpChip";
@@ -2326,6 +2327,11 @@ export default function AttemptResultsPage() {
                         </>
                       )}
 
+                    {typeof item.student_answer === "object" && item.student_answer !== null &&
+                      (results.quiz?.questions?.find((q) => String(q.id) === String(qId))?.parts || []).length > 0 && (
+                        <ExplanationVideos ids={item.videos} />
+                      )}
+
                     {/* ── Feedback + study tip + points - shown for all non-multipart types ── */}
                     {item.question_type !== "multipart" &&
                       // Questions with parts show each part's feedback above - not again here.
@@ -2409,6 +2415,8 @@ export default function AttemptResultsPage() {
                               </div>
                             );
                           })()}
+
+                          <ExplanationVideos ids={item.videos} />
 
                           {/* Explanation diagram (optional, set by the teacher) */}
                           {item.explanation_image_url && (

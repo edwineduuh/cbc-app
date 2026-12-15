@@ -27,6 +27,7 @@ import { renderMathHtml, tidyFeedback, answerHtml } from "@/lib/math";
 import AnswerOption, { optionTex, correctLetterOf } from "@/components/quiz/AnswerOption";
 import { celebrateXp } from "@/components/xp/XpChip";
 import { statusOf, partResultsOf, PartFeedbackDropdown, tipLabel, stripTipPrefix, isLongKey, keyHtml } from "@/components/quiz/WorkedFeedback";
+import ExplanationVideos from "@/components/quiz/ExplanationVideos";
 import { notify } from "@/lib/notify";
 
 
@@ -3636,6 +3637,7 @@ export default function QuizTakePage() {
                     />
                   </div>
                 )}
+                <ExplanationVideos ids={f.videos} />
                 {f.explanation_image_url && (
                   <img
                     src={f.explanation_image_url}

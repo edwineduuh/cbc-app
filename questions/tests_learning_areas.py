@@ -297,3 +297,68 @@ class SchemeServedClean(TestCase):
         self.assertNotIn("API", r["feedback"])
         again = _with_scheme(self.q(self.CAT), dict(r))
         self.assertEqual(again["feedback"].count("Marking scheme:"), 1)
+
+
+class ShortSchemeAndVideos(TestCase):
+    SILAGE = ("Silage making is a brilliant application of biology that helps farmers feed livestock in dry seasons. "
+              "Here is how the process works:\r\n\r\nHarvesting and Compaction\r\nThe green forage (such as maize, sorghum, "
+              "or napier grass) is harvested while still succulent and chopped into small pieces. It is then packed very "
+              "tightly into a silo or a silage pit.\r\n\r\nLowering of pH\r\nAs lactic acid accumulates, the acidity of the "
+              "forage increases, causing the \r\np\r\nH\r\npH to drop (usually to around \r\n4.0\r\n4.0 or lower).\r\n\r\n"
+              "Preservation\r\nThe highly acidic environment acts as a preservative. It inhibits the growth of "
+              "spoilage-causing microorganisms, such as putrefactive bacteria and fungi, which cannot survive.")
+    VIDEO = "Draw the box first.\r\nCheck out this video \r\nhttps://www.youtube.com/watch?v=-Xsi-vK6vYk"
+
+    def setUp(self):
+        from questions.ai_grading import grade_cache
+        grade_cache.clear()
+        s = Subject.objects.create(name="Biology", slug="bio-s")
+        self.t = Topic.objects.create(subject=s, grade=10, name="Respiration")
+
+    def q(self, expl):
+        return Question.objects.create(topic=self.t, question_text="Explain silage.", question_type="structured",
+                                       max_marks=3, explanation=expl)
+
+    def test_points_are_whole(self):
+        from questions.ai_grading import scheme_for_learner
+        pts = scheme_for_learner(self.SILAGE)
+        self.assertEqual(len(pts), 3)
+        self.assertTrue(pts[0].startswith("Harvesting and Compaction: "))
+        self.assertIn("causing the pH to drop (usually to around 4.0 or lower)", pts[1])
+
+    def test_short_version_is_written_once(self):
+        from questions.ai_grading import _with_scheme
+        base = {"marks_awarded": 0, "max_marks": 3, "feedback": "A grenade is a weapon."}
+        with mock.patch("questions.ai_grading._call_ai",
+                        return_value="Forage is chopped and packed tightly.\nAcid lowers the pH to about 4.0.") as ai:
+            r = _with_scheme(self.q(self.SILAGE), dict(base))
+            _with_scheme(self.q(self.SILAGE), dict(base))
+        self.assertEqual(ai.call_count, 1)
+        self.assertTrue(r["feedback"].endswith("Marking scheme:\n• Forage is chopped and packed tightly.\n"
+                                               "• Acid lowers the pH to about 4.0."))
+
+    def test_no_marker_still_short_and_old_results_rewritten(self):
+        from questions.ai_grading import _with_scheme
+        old = {"marks_awarded": 0, "max_marks": 3,
+               "feedback": "No.\nMarking scheme:\n• " + "x" * 240 + "\n• 0 or lower)\nSpelling: 'a' is 'b'."}
+        with mock.patch("questions.ai_grading._call_ai", side_effect=RuntimeError("down")):
+            fb = _with_scheme(self.q(self.SILAGE), old)["feedback"]
+        self.assertNotIn("xxx", fb)
+        self.assertNotIn("brilliant", fb)
+        self.assertTrue(fb.endswith("Spelling: 'a' is 'b'."))
+        self.assertTrue(all(len(l) <= 160 for l in fb.splitlines()), fb)
+
+    def test_video_links(self):
+        from questions.ai_grading import grade_answer, video_ids, without_videos
+        self.assertEqual(without_videos(self.VIDEO), "Draw the box first.")
+        self.assertEqual(without_videos("Use YouTube to advertise."), "Use YouTube to advertise.")
+        self.assertEqual(video_ids("https://youtu.be/abcdefghijk?si=1 https://m.youtube.com/shorts/ABCDEFGHIJK"),
+                         ["abcdefghijk", "ABCDEFGHIJK"])
+        q = self.q(self.VIDEO)
+        seen = []
+        with mock.patch("questions.ai_grading._grade_answer",
+                        side_effect=lambda x, *a: seen.append(x.explanation) or {"feedback": "ok"}):
+            r = grade_answer(q, "x")
+        self.assertEqual(r["videos"], ["-Xsi-vK6vYk"])
+        self.assertEqual(seen, ["Draw the box first."])
+        self.assertEqual(q.explanation, self.VIDEO)
