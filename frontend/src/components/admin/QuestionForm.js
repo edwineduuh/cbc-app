@@ -24,11 +24,11 @@ const MATH_FORMATS = [["open", "Open answer"], ["mcq", "Multiple choice"], ["tab
 const LETTERS = ["a", "b", "c", "d"];
 const DRAFT = "ss-question-draft";
 const PLACE = "ss-question-place";
-const PLACE_KEYS = ["subject", "grade", "topic", "substrand", "difficulty", "question_type", "math_format"];
+const PLACE_KEYS = ["subject", "grade", "topic", "substrand", "difficulty", "question_type", "math_format", "hint_on"];
 
 const EMPTY = {
   subject: "", grade: "", topic: "", substrand: "", passage_id: "", question_text: "", question_type: "mcq",
-  math_format: "open", option_a: "", option_b: "", option_c: "", option_d: "", correct_answer: "", explanation: "", hint: "",
+  math_format: "open", option_a: "", option_b: "", option_c: "", option_d: "", correct_answer: "", explanation: "", hint: "", hint_on: true,
   difficulty: "medium", max_marks: 1, table_data: null, parts: [], statement_subtype: "", marking_scheme: null,
 };
 
@@ -45,6 +45,7 @@ function ready(q) {
   const f = formatOf(q);
   return {
     ...q,
+    hint_on: q.hint_on !== false,
     parts: f === "multipart" && !q.parts.length ? [makeDefaultPart(0)] : q.parts,
     table_data: f === "table" && !q.table_data ? makeDefaultTable() : q.table_data,
   };
@@ -310,7 +311,7 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
   const format = formatOf(q);
   const missing = needed(q, images);
   const right = format === "mcq" ? str(q[`option_${str(q.correct_answer).trim().toLowerCase()}`]) : format === "multipart" ? "" : str(q.correct_answer);
-  const tellsAnswer = right.trim().length > 2 && str(q.hint).toLowerCase().includes(right.trim().toLowerCase());
+  const tellsAnswer = q.hint_on && right.trim().length > 2 && str(q.hint).toLowerCase().includes(right.trim().toLowerCase());
   const partsTotal = q.parts.reduce((s, p) => s + (Number(p.max_marks) || 1), 0);
   const unfinished = format === "multipart" ? q.parts.filter((p) => missingIn(p).length).length : 0;
   const shownPassages = useMemo(
@@ -348,6 +349,7 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
     put("difficulty", q.difficulty);
     put("explanation", str(q.explanation).trim());
     put("hint", str(q.hint).trim());
+    put("hint_on", q.hint_on ? "true" : "false");
     put("max_marks", format === "multipart" ? partsTotal : Math.max(1, parseInt(q.max_marks, 10) || 1));
     LETTERS.forEach((l) => put(`option_${l}`, format === "mcq" ? str(q[`option_${l}`]).trim() : ""));
     if (format === "mcq") put("correct_answer", str(q.correct_answer).trim().toUpperCase());
@@ -540,11 +542,27 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
                 <span className="mt-1 block text-xs text-gray-500">For a video, paste the YouTube link on its own line at the end.</span>
               </label>
 
-              <label className="block">
-                <span className={caption}>Hint (optional)</span>
-                <textarea rows={2} className={box} {...typing("hint")} placeholder="Point the way without giving the answer" />
-                {tellsAnswer && <span className="mt-1 block text-xs font-medium text-red-600">This hint contains the answer.</span>}
-              </label>
+              <div className="rounded-lg border border-gray-200 p-3">
+                <button type="button" role="switch" aria-checked={!!q.hint_on} onClick={() => set({ hint_on: !q.hint_on })}
+                  className="flex min-h-[44px] w-full items-center justify-between gap-3 text-left">
+                  <span>
+                    <span className="block text-sm font-semibold text-gray-800">Hint for learners</span>
+                    <span className="block text-xs text-gray-500">
+                      {q.hint_on ? "On: learners see the Hint button on this question." : "Off: no Hint button on this question."}
+                    </span>
+                  </span>
+                  <span aria-hidden="true" className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${q.hint_on ? "bg-indigo-600" : "bg-gray-400"}`}>
+                    <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${q.hint_on ? "translate-x-5" : ""}`} />
+                  </span>
+                </button>
+                {q.hint_on && (
+                  <label className="mt-2 block">
+                    <span className={caption}>Your hint (leave empty for an automatic one)</span>
+                    <textarea rows={2} className={box} {...typing("hint")} placeholder="Point the way without giving the answer" />
+                    {tellsAnswer && <span className="mt-1 block text-xs font-medium text-red-600">This hint contains the answer.</span>}
+                  </label>
+                )}
+              </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <PictureBox label="Question picture" hint="Choose or paste a picture" picture={images.question_image}

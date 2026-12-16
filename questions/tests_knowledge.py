@@ -353,6 +353,41 @@ class HintWriting(QuestionBase):
         self.assertFalse(QuestionHint.objects.exists())
         self.assertEqual(QuestionDetailSerializer(Question.objects.get(pk=self.mcq.pk)).data["hint"], "")
 
+    def test_the_hint_switch(self):
+        from django.contrib.auth import get_user_model
+        from questions.models import Question
+        from questions.serializers import QuestionSerializer
+        User = get_user_model()
+        boss = User.objects.create_superuser(username="hintboss", email="hintboss@test.com", password="x")
+        admin, learner = APIClient(), APIClient()
+        admin.force_authenticate(boss)
+        learner.force_authenticate(self.student)
+        hints.save_typed(self.mcq, {"hint": "Look at the filter paper."})
+        url, hint_url = f"/api/admin/questions/{self.mcq.id}/", f"/api/quizzes/questions/{self.mcq.id}/hint/"
+        form = {"topic": self.mcq.topic_id, "question_text": self.mcq.question_text, "question_type": "mcq",
+                "option_a": "Filtration", "option_b": "Decanting", "correct_answer": "A"}
+
+        def saved(**more):
+            r = admin.put(url, {**form, **more}, format="multipart")
+            self.assertEqual(r.status_code, 200, r.content)
+            return Question.objects.get(pk=self.mcq.pk)
+
+        self.assertTrue(saved().hint_on)                                    # a form without the switch
+        q = saved(hint_on="false")
+        self.assertFalse(q.hint_on)
+        self.assertFalse(QuestionSerializer(q).data["hint_on"])
+        with mock.patch("questions.tutor._write_content") as w:
+            self.assertEqual(learner.post(hint_url).json()["hint"], "")
+        w.assert_not_called()
+        self.assertFalse(HintUse.objects.exists())                          # no XP lost
+        self.assertFalse(saved().hint_on)
+        self.assertTrue(saved(hint_on="true").hint_on)
+        self.assertEqual(learner.post(hint_url).json()["hint"], "Look at the filter paper.")   # typed hint kept
+        for value, want in ((None, True), ("false", False)):
+            r = admin.post("/api/admin/questions/create/", {**form, **({"hint_on": value} if value else {})}, format="multipart")
+            self.assertEqual(r.status_code, 201, r.content)
+            self.assertEqual(Question.objects.get(pk=r.json()["id"]).hint_on, want)
+
     def test_a_hint_that_describes_the_answer_is_rewritten(self):
         telling = json.dumps({"hint": "Think of the process that uses a paper to hold back solids."})
         nudge = json.dumps({"hint": "Look at what happens to the solid and the liquid in the diagram."})

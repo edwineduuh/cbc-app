@@ -27,7 +27,7 @@ class Command(BaseCommand):
         done = seen = 0
         looked = set()
         for quiz in Quiz.objects.annotate(n=Count("attempts")).order_by("-n", "-id"):
-            for q in quiz.questions.select_related("topic__subject", "substrand").prefetch_related("parts"):
+            for q in quiz.questions.filter(hint_on=True).select_related("topic__subject", "substrand").prefetch_related("parts"):
                 if q.pk in looked:
                     continue
                 looked.add(q.pk)

@@ -242,7 +242,7 @@ class QuestionSerializer(serializers.ModelSerializer):
             'question_text',
             'option_a', 'option_b', 'option_c', 'option_d',
             'correct_answer',
-            'difficulty', 'question_type', 'max_marks',
+            'difficulty', 'question_type', 'max_marks', 'hint_on',
             'bloom_level', 'command_verb',
             'question_image_url',
             'passage',
@@ -333,6 +333,8 @@ class QuestionDetailSerializer(serializers.ModelSerializer):
 
     def validate(self, data):
         data = super().validate(data)
+        if 'hint_on' not in self.initial_data:
+            data.pop('hint_on', None)          # a form without the switch reads as False: leave it as it was
         topic = data.get('topic', getattr(self.instance, 'topic', None))
         sub = data.get('substrand', getattr(self.instance, 'substrand', None))
         if 'topic' in data and 'substrand' not in data and sub is not None and topic is not None                 and sub.topic_id != topic.pk:
@@ -361,7 +363,7 @@ class QuestionDetailSerializer(serializers.ModelSerializer):
             'statement_subtype',
             'passage', 'passage_id',
             'parts',
-            'in_quizzes', 'hint',
+            'in_quizzes', 'hint', 'hint_on',
         ]
         read_only_fields = [
             'id', 'subject', 'subject_name', 'topic_name', 'grade',

@@ -3020,7 +3020,7 @@ export default function QuizTakePage() {
               </div>
 
               {/* One hint per question - never the answer. Marks never change; XP halves. */}
-              {user && !feedbacks[currentIdx] && (
+              {user && currentQ.hint_on !== false && !feedbacks[currentIdx] && (
                 <HintBox
                   key={currentQ.id}
                   questionId={currentQ.id}

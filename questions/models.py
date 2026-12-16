@@ -277,6 +277,8 @@ class Question(models.Model):
     worked_solution = models.JSONField(null=True, blank=True, default=None, help_text="Step-by-step solution with LaTeX")   
     cached_ai_explanation = models.JSONField(null=True, blank=True, default=None, help_text="Cached AI explanation for MCQ - avoids repeat API calls")
     difficulty = models.CharField(max_length=10, choices=DIFFICULTY_CHOICES, default='medium')
+    hint_on = models.BooleanField(default=True, db_default=True,
+                                  help_text="Learners see the Hint button on this question")
 
     # KICD TAGGING - lets us balance a quiz across Bloom levels and report
     # which command verbs a learner is weak on. Derived from question_text by

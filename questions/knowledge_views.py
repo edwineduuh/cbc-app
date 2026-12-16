@@ -32,6 +32,8 @@ def question_hint(request, pk):
          .filter(pk=pk).first())
     if q is None:
         return Response({"error": "Question not found."}, status=404)
+    if not q.hint_on:                       # switched off in the question form
+        return Response({"question_id": q.pk, "hint": ""})
     if not _rate_ok(request.user):
         return Response({"error": "That's a lot of hints for one hour - try the question yourself first."},
                         status=429)
