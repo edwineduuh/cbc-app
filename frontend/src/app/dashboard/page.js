@@ -1,6 +1,7 @@
 "use client";
 
 import TrialCard from "@/components/TrialCard";
+import ReferCard from "@/components/ReferCard";
 import ParentEmailCard from "@/components/ParentEmailCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
@@ -440,7 +441,7 @@ export default function DashboardPage() {
       `}</style>
 
       {/* Free trial: quizzes left, or the results to show a parent */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4"><TrialCard /><ParentEmailCard nudge /></div>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4"><TrialCard /><ParentEmailCard nudge /><ReferCard /></div>
 
       {/* Email verification banner */}
       {user && user.email_verified === false && (
