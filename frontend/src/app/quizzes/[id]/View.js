@@ -1911,6 +1911,7 @@ export default function QuizTakePage() {
   const [modelAnswers, setModelAnswers] = useState({}); // index -> the saved answer, when nothing could mark it
   const unmarkedRef = useRef({});
   const [checking, setChecking] = useState(false);
+  const [verdicts, setVerdicts] = useState({}); // index -> right/wrong, shown while the working is written
 
   // Unfinished quizzes are saved on this device and offered back on return.
   const [resumeOffer, setResumeOffer] = useState(null); // saved draft awaiting a choice
@@ -2213,6 +2214,13 @@ export default function QuizTakePage() {
       answer: ans ?? "",
       working_image: workingImages[idx] || undefined,
     });
+    setVerdicts((p) => ({ ...p, [idx]: null }));
+    if (!hasImg && typeof ans === "string" && ["mcq", "math", "fill_blank"].includes(currentQ.question_type))
+      fetchWithAuth(`${API}/quizzes/grade-one/`, {
+        method: "POST", body: JSON.stringify({ question_id: currentQ.id, answer: ans, quick: true }),
+      }).then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d?.verdict) setVerdicts((p) => ({ ...p, [idx]: d.verdict })); })
+        .catch(() => {});
     const once = async () => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 130000);
@@ -3618,6 +3626,27 @@ export default function QuizTakePage() {
           </div>
         </div>
       )}
+
+          {/* Right or wrong is known at once; the working follows */}
+      {checking && !feedbacks[currentIdx] && verdicts[currentIdx] &&
+        (() => {
+          const v = verdicts[currentIdx];
+          const full = v.marks_awarded >= v.max_marks;
+          const color = full ? "#3CCB8B" : v.marks_awarded <= 0 ? "#F07178" : "#E8B65B";
+          return (
+            <div role="status" style={{ maxWidth: 680, margin: "16px auto 110px", padding: "0 16px" }}>
+              <div style={{ background: "var(--bg-card)", border: `1.5px solid ${color}44`, borderRadius: 16, padding: 16 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 800, color, fontSize: 15 }}>
+                  <span>{full ? "Correct!" : v.marks_awarded <= 0 ? "Not quite" : "Partially correct"}</span>
+                  <span>{v.marks_awarded}/{v.max_marks}</span>
+                </div>
+                <p style={{ margin: "8px 0 0", fontSize: 14, color: "var(--text)" }}>
+                  {currentQ.question_type === "math" ? "Writing the working..." : "Writing the explanation..."}
+                </p>
+              </div>
+            </div>
+          );
+        })()}
 
           {/* Immediate feedback */}
       {feedbacks[currentIdx] &&

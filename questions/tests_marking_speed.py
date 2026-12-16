@@ -140,3 +140,46 @@ class MathSpeed(SimpleTestCase):
             r = ag._grade_math(_q("math", "2x + 3", text="Simplify x + x + 3"), "x squared")
             time.sleep(0.2)                                # let the abandoned call settle
         self.assertTrue(r["unmarked"])
+
+
+class QuickVerdict(SimpleTestCase):
+    """Right or wrong at once from the key alone, and never a call to a marker."""
+
+    def v(self, qt, key, answer, **k):
+        q = _q(qt, key, **k)
+        q.parts = SimpleNamespace(exists=lambda: False)
+        q.option_a, q.option_b, q.option_c, q.option_d = "Ruler", "GPS", "Clock", "Map"
+        boom = mock.Mock(side_effect=AssertionError("marker called"))
+        with mock.patch.object(ag, "_call_marker", boom), mock.patch.object(ag.grade_cache, "get", return_value=None):
+            out = ag.quick_verdict(q, answer)
+        boom.assert_not_called()
+        return out and (out["marks_awarded"], out["is_correct"])
+
+    def test_numbers(self):
+        self.assertEqual(self.v("math", "28", "28", marks=2), (2, True))
+        self.assertEqual(self.v("math", "28", "32", marks=2), (0, False))
+
+    def test_unsure_says_nothing(self):
+        self.assertIsNone(self.v("math", "2x + 3", "x squared"))
+        self.assertIsNone(self.v("fill_blank", "evaporation", "when water dries up"))
+        self.assertIsNone(self.v("structured", "Photosynthesis", "photosynthesis"))
+
+    def test_letters_and_words(self):
+        self.assertEqual(self.v("mcq", "B", "B"), (1, True))
+        self.assertEqual(self.v("mcq", "B", "A"), (0, False))
+        self.assertEqual(self.v("fill_blank", "evaporation", "Evaporation"), (1, True))
+
+    def test_the_marker_works_again_afterwards(self):
+        self.v("math", "28", "32")
+        with mock.patch.object(ag, "_call_ai_now", Counter(reply="MAIN")):
+            self.assertEqual(ag._call_ai("hi"), "MAIN")
+
+    def test_a_failed_main_marker_brings_the_backup_in_at_once_and_once(self):
+        def boom(*a, **k):
+            raise RuntimeError("503")
+        backup = Counter(reply="BACKUP")
+        with mock.patch.object(ag, "_call_ai_now", boom), mock.patch.object(ag, "_call_marker", backup):
+            t = time.time()
+            self.assertEqual(ag._call_ai("hi"), "BACKUP")
+        self.assertLess(time.time() - t, 1.5)
+        self.assertEqual(len(backup.calls), 1)

@@ -1069,6 +1069,12 @@ def grade_one(request):
     except Question.DoesNotExist:
         return Response({'error': 'Question not found'}, status=404)
 
+    if request.data.get('quick'):
+        # Right or wrong at once, when the key alone settles it; the full
+        # feedback comes from the normal request sent at the same time.
+        from questions.ai_grading import quick_verdict
+        return Response({'verdict': None if working_image else quick_verdict(question, answer)})
+
     try:
         result = grade_answer(question, answer, working_image)
     except Exception as exc:

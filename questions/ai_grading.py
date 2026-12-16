@@ -13,6 +13,7 @@ import os
 import random
 import re
 import time
+import threading
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError, as_completed
 
 import anthropic
@@ -720,8 +721,39 @@ class MarkingTimeout(Exception):
 # nothing answers within AI_HARD_LIMIT, does the call give up.
 AI_DEADLINE_SHORT = 8       # head start for short replies (verdicts, explanations)
 AI_DEADLINE_LONG = 10       # head start for long ones (worked solutions, essays)
-AI_DEADLINE_PAID = 25       # a paid backup waits longer: a slow free answer costs nothing
+AI_DEADLINE_PAID = 6        # with the paid backup set: most answers are back by now, the rest are raced
+AI_DEADLINE_KISWAHILI = 25  # Kiswahili stays with its own marker unless that one fails
 AI_HARD_LIMIT = 100         # absolute cap, well inside gunicorn's 300s
+
+
+_QUICK = threading.local()
+
+
+def _no_ai_in_quick():
+    """quick_verdict() only says what the app can tell by itself."""
+    if getattr(_QUICK, "on", False):
+        raise MarkingTimeout("quick check: no marker")
+
+
+def quick_verdict(question, student_answer):
+    """{marks_awarded, max_marks, is_correct} when the key alone settles the
+    mark (a letter, a number, a short word), else None. Runs the real grader
+    with the marker switched off, so it can never disagree with it."""
+    if (question.question_type not in ("mcq", "math", "fill_blank")
+            or not isinstance(student_answer, str) or not student_answer.strip()
+            or not str(question.correct_answer or "").strip() or question.parts.exists()):
+        return None
+    _QUICK.on = True
+    try:
+        r = _route(question, student_answer)
+    except Exception:
+        return None
+    finally:
+        _QUICK.on = False
+    if not isinstance(r, dict) or r.get("unmarked"):
+        return None
+    return {"marks_awarded": r.get("marks_awarded", 0), "max_marks": r.get("max_marks", question.max_marks),
+            "is_correct": bool(r.get("is_correct"))}
 
 
 def _marking_service(kiswahili: bool) -> str:
@@ -763,9 +795,10 @@ def _call_ai(
     marker failed or nothing answered within AI_HARD_LIMIT seconds."""
     import threading
     import time
+    _no_ai_in_quick()
     head_start = deadline or (AI_DEADLINE_LONG if max_tokens >= 1000 else AI_DEADLINE_SHORT)
     if _backup_marker(kiswahili)[0].provider == "openrouter":
-        head_start = max(head_start, AI_DEADLINE_PAID)
+        head_start = max(head_start, AI_DEADLINE_KISWAHILI) if kiswahili else min(head_start, AI_DEADLINE_PAID)
     done = threading.Event()
     lock = threading.Lock()
     box = {"errors": [], "running": 0}
@@ -825,17 +858,17 @@ def _call_ai_now(
     kiswahili: bool = False,
 ) -> str:
     """
-    Mark on the service's route (questions/ai_routing.py) - Kiswahili on its
-    own route - and retry once on the routing fallback. NO Gemini.
-    Returns the raw text response.
+    Mark on the service's own route (questions/ai_routing.py), once. When it
+    fails, _call_ai starts the backup at once - never twice for one answer.
     """
     service = _marking_service(kiswahili)
-    return _call_with_fallback(prompt, working_image, max_tokens, _marking_route(service), service)
+    return _call_marker(prompt, working_image, max_tokens, _marking_route(service), service)
 
 
 def _call_with_fallback(prompt, working_image, max_tokens, route, service, task=None):
     """One route, then (never leave a learner without a mark) its fallback."""
     from questions import ai_routing
+    _no_ai_in_quick()
     route = _route_for_image(route, working_image)
     try:
         return _call_marker(prompt, working_image, max_tokens, route, task or service)
@@ -2851,6 +2884,10 @@ def _grade_math(question, student_answer: str, working_image: str | None = None)
     # above - it is simply wrong; no AI verdict needed.
     plainly_wrong = (not working_image and s_val is not None
                      and all(_num_value(ca) is not None for ca in all_correct_bare))
+    if getattr(_QUICK, "on", False):
+        if not plainly_wrong:
+            return _unmarked_result(question.max_marks, sw)
+        return {"marks_awarded": 0, "max_marks": question.max_marks, "is_correct": False}
     pool = ThreadPoolExecutor(max_workers=2)
     verdict_job = None if plainly_wrong else pool.submit(
         _call_ai,

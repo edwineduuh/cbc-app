@@ -204,7 +204,8 @@ def _call_anthropic(system, prompt, model, max_tokens, want_json, images=None, t
     return text, r.usage.input_tokens, r.usage.output_tokens
 
 
-def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thinking=False, temperature=0.4):
+def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thinking=False, temperature=0.4,
+                 waiting=False):
     from google import genai
     from google.genai import types
 
@@ -236,7 +237,8 @@ def _call_gemini(system, prompt, model, max_tokens, want_json, images=None, thin
     from questions.ai_routing import set_backup
     backup = set_backup()
     if backup:
-        tries = [(model, 0), (model, 2)]
+        # A learner waiting for a mark goes straight to the backup instead.
+        tries = [(model, 0)] if waiting else [(model, 0), (model, 2)]
     for i, (m, wait) in enumerate(tries):
         time.sleep(wait)
         try:
@@ -364,6 +366,8 @@ def _attempt(prov, mdl, thinking, system, prompt, max_tokens, want_json, images,
         kw["reasoning_effort"] = reasoning_effort
     if prov in ("gemini", "openrouter") and task.startswith("marking"):
         kw["temperature"] = 0           # the same answer must always get the same mark
+    if prov == "gemini" and task.startswith("marking"):
+        kw["waiting"] = True
     started = time.time()
     text, tin, tout, err = "", 0, 0, ""
     try:
