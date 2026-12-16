@@ -12,6 +12,7 @@ import TableBuilder, { makeDefaultTable } from "./TableBuilder";
 import PartsBuilder, { makeDefaultPart, missingIn, STATEMENT_TYPES } from "./PartsBuilder";
 import { GRADES, strandLabel, subLabel, useKicdStrands, useList, useSubstrands } from "./kicd";
 import { splitPastedMcq } from "./pastedMcq";
+import { joinPictures } from "./joinPictures";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "https://cbc-backend-production-c82c8087.up.railway.app/api";
 
@@ -106,12 +107,12 @@ function Select({ label, value, onChange, options, empty, disabled }) {
   );
 }
 
-function FilePick({ label, onPick, children, className }) {
+function FilePick({ label, onPick, children, className, many }) {
   return (
     <label className={className} title={label}>
       {children}
-      <input type="file" accept="image/*" className="hidden" aria-label={label}
-        onChange={(e) => { onPick(e.target.files?.[0]); e.target.value = ""; }} />
+      <input type="file" accept="image/*" multiple={!!many} className="hidden" aria-label={label}
+        onChange={(e) => { onPick(many ? [...e.target.files] : e.target.files?.[0]); e.target.value = ""; }} />
     </label>
   );
 }
@@ -127,16 +128,22 @@ function Picture({ url, label, onClear, className }) {
   );
 }
 
-function PictureBox({ label, hint, picture, onPick, onClear }) {
+function PictureBox({ label, hint, picture, onPick, onClear, busy }) {
+  const shown = picture?.list?.map((x) => x.url) || (picture?.url ? [picture.url] : []);
   return (
     <div className="min-w-0">
-      <span className={caption}>{label}</span>
-      {picture?.url ? <Picture url={picture.url} label={label} onClear={onClear} className="max-h-36" /> : (
-        <FilePick label={label} onPick={onPick}
-          className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-gray-300 px-3 py-3 text-sm text-gray-500">
-          <Upload className="h-4 w-4 shrink-0" /> {hint}
-        </FilePick>
+      <span className={caption}>{label}s</span>
+      {shown.length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-4 pt-2">
+          {shown.map((url, i) => <Picture key={url} url={url} label={`${label} ${i + 1}`} onClear={() => onClear(i)} className="max-h-28" />)}
+        </div>
       )}
+      <FilePick many label={label} onPick={onPick}
+        className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-dashed border-gray-300 px-3 py-3 text-sm text-gray-500">
+        {busy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Upload className="h-4 w-4 shrink-0" />}
+        {shown.length ? "Add another picture" : hint}
+      </FilePick>
+      {shown.length > 1 && <span className="mt-1 block text-xs text-gray-500">Learners see them one under the other, in this order.</span>}
     </div>
   );
 }
@@ -273,6 +280,33 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
     onFocus: (e) => { boxRef.current = e.target; setField(name); },
   });
 
+  // Question and explanation pictures: any number, joined into one.
+  const [joining, setJoining] = useState("");
+  const setPictures = async (name, list) => {
+    setDirty(true);
+    setError("");
+    if (!list.length) { unpick(name); return; }
+    if (list.length === 1) {
+      setImages((p) => ({ ...p, [name]: { url: list[0].url, ...(list[0].file ? { file: list[0].file } : {}) } }));
+      return;
+    }
+    setJoining(name);
+    try {
+      const file = await joinPictures(list.map((x) => x.file || x.url));
+      setImages((p) => ({ ...p, [name]: { file, url: URL.createObjectURL(file), list } }));
+    } catch (e) { setError(e.message); } finally { setJoining(""); }
+  };
+  const listOf = (name) => images[name]?.list || (images[name]?.url ? [{ url: images[name].url, file: images[name].file }] : []);
+  const addPictures = (name, files) => {
+    if (joining || !files.length) return;
+    if (files.some((f) => !f.type.startsWith("image/"))) { setError("That file is not a picture."); return; }
+    if (files.some((f) => f.size > 5 * 1024 * 1024)) { setError("A picture is over 5 MB. Use a smaller one."); return; }
+    const list = [...listOf(name), ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))];
+    if (list.length > 6) { setError("Up to 6 pictures."); return; }
+    setPictures(name, list);
+  };
+  const dropPicture = (name, i) => { if (!joining) setPictures(name, listOf(name).filter((_, n) => n !== i)); };
+
   const pick = (name, file) => {
     if (!file) return;
     if (!file.type.startsWith("image/")) { setError("That file is not a picture."); return; }
@@ -287,7 +321,7 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
     const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
     if (!file || preview || loading) return;
     e.preventDefault();
-    pick(field === "explanation" ? "explanation_image" : "question_image", file);
+    addPictures(field === "explanation" ? "explanation_image" : "question_image", [file]);
   };
   const pasteQuestion = (e) => {
     if (LETTERS.some((l) => has(q[`option_${l}`])) || formatOf(q) === "multipart") return;
@@ -334,7 +368,7 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
   };
 
   const save = async (another) => {
-    if (saving || loading) return;
+    if (saving || loading || joining) return;
     setTried(true);
     setAsking(false);
     if (missing.length) { setPreview(false); return; }
@@ -565,10 +599,10 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <PictureBox label="Question picture" hint="Choose or paste a picture" picture={images.question_image}
-                  onPick={(f) => pick("question_image", f)} onClear={() => unpick("question_image")} />
+                <PictureBox label="Question picture" hint="Choose or paste pictures" picture={images.question_image}
+                  busy={joining === "question_image"} onPick={(f) => addPictures("question_image", f)} onClear={(i) => dropPicture("question_image", i)} />
                 <PictureBox label="Explanation picture" hint="Shown with the feedback" picture={images.explanation_image}
-                  onPick={(f) => pick("explanation_image", f)} onClear={() => unpick("explanation_image")} />
+                  busy={joining === "explanation_image"} onPick={(f) => addPictures("explanation_image", f)} onClear={(i) => dropPicture("explanation_image", i)} />
               </div>
             </>
           )}
