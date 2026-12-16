@@ -26,6 +26,7 @@ import { PartFeedbackDropdown, partResultsOf, tipLabel, stripTipPrefix } from "@
 import ExplanationVideos from "@/components/quiz/ExplanationVideos";
 import ClozeReview, { isCloze } from "@/components/quiz/ClozeReview";
 import TrialCard from "@/components/TrialCard";
+import BreakCard from "@/components/quiz/BreakCard";
 import { celebrateXp } from "@/components/xp/XpChip";
 import FinancialStatementInput from "@/components/FinancialStatementInput";
 import { notify } from "@/lib/notify";
@@ -1528,6 +1529,7 @@ export default function AttemptResultsPage() {
 
         {/* Free trial: how many full quizzes are left, or the results to show a parent */}
         <TrialCard />
+        <BreakCard userId={user?.id} attemptId={results.id} />
         {/* Detailed Feedback */}
         <h2
           style={{

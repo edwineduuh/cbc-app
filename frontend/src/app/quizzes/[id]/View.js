@@ -31,6 +31,7 @@ import { statusOf, partResultsOf, PartFeedbackDropdown, tipLabel, stripTipPrefix
 import ExplanationVideos from "@/components/quiz/ExplanationVideos";
 import { notify } from "@/lib/notify";
 import useSidewaysReading from "@/lib/useSidewaysReading";
+import { quizDone, stillHere } from "@/lib/sitting";
 
 
 /* The hint button: one hint per question, written to point the way without
@@ -1895,6 +1896,14 @@ export default function QuizTakePage() {
   const [submitting, setSubmitting] = useState(false);
   const submittedRef = useRef(false); // locks after a successful submit so re-clicks during navigation can't fire another attempt
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  // Time at work, for the break suggested on the results page.
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    const tick = () => { if (document.visibilityState === "visible" && !submittedRef.current) stillHere(user.id); };
+    tick();
+    const t = setInterval(tick, 60000);
+    return () => clearInterval(t);
+  }, [user?.id]);
   const [result, setResult] = useState(null);
   const [showNav, setShowNav] = useState(true);
   const [flagged, setFlagged] = useState(new Set());
@@ -2366,6 +2375,7 @@ export default function QuizTakePage() {
       // back to false here - that gap is what let kids re-click and double-submit.
       submittedRef.current = true;
       clearDraft();
+      if (data.id && user?.id) quizDone(user.id, data.id);
       if (data.id) router.replace(`/attempts/${data.id}`);
       else setResult(data);
     } catch (error) {
