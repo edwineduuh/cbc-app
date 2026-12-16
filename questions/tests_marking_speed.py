@@ -206,3 +206,31 @@ class NotesWhileMarking(SimpleTestCase):
         self.assertLess(took, 1.4)                      # side by side, not 1.6 s
         self.assertIn("Stems slow the wind", r["feedback"])
         self.assertIn("gripping the ground", r["study_tip"])
+
+
+class PaidBackupWaits(SimpleTestCase):
+    """The paid backup joins after 10 s for a mark, and 25 s for notes and Kiswahili."""
+
+    def test_head_start(self):
+        from questions.ai_routing import Route
+        paid = (Route("openrouter", "openai/gpt-6.1-terra"), "marking")
+        for kw, wait in (({}, 10), ({"max_tokens": 1200}, 10), ({"patient": True}, 25), ({"kiswahili": True}, 25)):
+            waits = []
+            real = __import__("threading").Event
+
+            class Spy:
+                def __init__(self):
+                    self.e = real()
+
+                def wait(self, s):
+                    waits.append(s)
+                    return self.e.wait(s)
+
+                def set(self):
+                    self.e.set()
+            with mock.patch.object(ag, "_backup_marker", return_value=paid), mock.patch("threading.Event", Spy), \
+                 mock.patch.object(ag, "_call_ai_now", return_value="MAIN"), \
+                 mock.patch("threading.Thread") as T:
+                T.side_effect = lambda target, args, **k: SimpleNamespace(start=lambda: target(*args))
+                self.assertEqual(ag._call_ai("hi", **kw), "MAIN")
+            self.assertEqual(waits[0], wait, kw)

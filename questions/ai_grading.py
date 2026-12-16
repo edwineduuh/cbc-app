@@ -721,8 +721,8 @@ class MarkingTimeout(Exception):
 # nothing answers within AI_HARD_LIMIT, does the call give up.
 AI_DEADLINE_SHORT = 8       # head start for short replies (verdicts, explanations)
 AI_DEADLINE_LONG = 10       # head start for long ones (worked solutions, essays)
-AI_DEADLINE_PAID = 6        # with the paid backup set: most answers are back by now, the rest are raced
-AI_DEADLINE_KISWAHILI = 25  # Kiswahili stays with its own marker unless that one fails
+AI_DEADLINE_PAID = 10       # with the paid backup set: 9 in 10 free answers are back by now, the rest are raced
+AI_DEADLINE_PATIENT = 25    # Kiswahili, and notes (not marks): the paid backup only when the free one fails or hangs
 AI_HARD_LIMIT = 100         # absolute cap, well inside gunicorn's 300s
 
 
@@ -789,6 +789,7 @@ def _call_ai(
     max_tokens: int = MAX_TOKENS_DEFAULT,
     kiswahili: bool = False,
     deadline: float | None = None,
+    patient: bool = False,
 ) -> str:
     """Mark with the main marker; if it is slow, race a backup marker against
     it and take the first good answer. Raises MarkingTimeout only when every
@@ -798,7 +799,7 @@ def _call_ai(
     _no_ai_in_quick()
     head_start = deadline or (AI_DEADLINE_LONG if max_tokens >= 1000 else AI_DEADLINE_SHORT)
     if _backup_marker(kiswahili)[0].provider == "openrouter":
-        head_start = max(head_start, AI_DEADLINE_KISWAHILI) if kiswahili else min(head_start, AI_DEADLINE_PAID)
+        head_start = AI_DEADLINE_PATIENT if kiswahili or patient else AI_DEADLINE_PAID
     done = threading.Event()
     lock = threading.Lock()
     box = {"errors": [], "running": 0}
@@ -4587,7 +4588,7 @@ def _learner_notes(question, points: list, sw: bool) -> tuple:
             "Never give advice about how to answer questions or study. No emojis."
             + (" Write everything in Kiswahili sanifu." if sw else "")
             + '\nReply with JSON only: {"points": ["..."], "drafts": ["...", "...", "..."], "kind": "...", "picture": "...", "trick": "", "keys": []}',
-            None, max_tokens=2200, kiswahili=sw))
+            None, max_tokens=2200, kiswahili=sw, patient=True))
         short = [str(l).replace("**", "").strip().lstrip("•- ").strip() for l in (data.get("points") or [])]
         short = [l for l in short if len(l) > 2][:12]
         ok = short and all(len(l) <= SCHEME_POINT_MAX + 90 and not _looks_like_scheme_machinery(l) for l in short)
