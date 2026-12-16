@@ -325,6 +325,11 @@ class QuestionDetailSerializer(serializers.ModelSerializer):
     passage        = PassageSerializer(read_only=True)
     passage_id     = serializers.IntegerField(write_only=True, required=False, allow_null=True)
     in_quizzes     = serializers.SerializerMethodField()
+    hint           = serializers.SerializerMethodField()
+
+    def get_hint(self, obj):
+        h = getattr(obj, 'hint', None)      # no row: RelatedObjectDoesNotExist is an AttributeError
+        return h.text if h else ''
 
     def validate(self, data):
         data = super().validate(data)
@@ -356,7 +361,7 @@ class QuestionDetailSerializer(serializers.ModelSerializer):
             'statement_subtype',
             'passage', 'passage_id',
             'parts',
-            'in_quizzes',
+            'in_quizzes', 'hint',
         ]
         read_only_fields = [
             'id', 'subject', 'subject_name', 'topic_name', 'grade',

@@ -21,6 +21,9 @@ import io
 import json
 
 
+from .hints import save_typed  # noqa: E402
+
+
 def _save_parts(question, parts_raw):
     """Create QuestionPart objects from a JSON string or list."""
     if not parts_raw:
@@ -75,6 +78,7 @@ class QuestionCreateView(generics.CreateAPIView):
             kwargs['passage_id'] = int(passage_raw)
         question = serializer.save(**kwargs)
         _save_parts(question, self.request.data.get('parts'))
+        save_typed(question, self.request.data)
 
 
 class QuestionListManageView(generics.ListAPIView):
@@ -87,7 +91,7 @@ class QuestionListManageView(generics.ListAPIView):
     pagination_class = QuestionPagination
 
     def get_queryset(self):
-        queryset = Question.objects.select_related(
+        queryset = Question.objects.select_related('hint', 
             'topic', 'topic__subject', 'created_by'
         ).prefetch_related('parts', 'quizzes')
 
@@ -206,6 +210,7 @@ class QuestionUpdateView(generics.RetrieveUpdateDestroyAPIView):
 
         question = serializer.save(**kwargs)
         _save_parts(question, self.request.data.get('parts'))
+        save_typed(question, self.request.data)
 
 
 class BulkQuestionImportView(generics.CreateAPIView):

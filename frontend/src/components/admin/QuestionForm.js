@@ -28,7 +28,7 @@ const PLACE_KEYS = ["subject", "grade", "topic", "substrand", "difficulty", "que
 
 const EMPTY = {
   subject: "", grade: "", topic: "", substrand: "", passage_id: "", question_text: "", question_type: "mcq",
-  math_format: "open", option_a: "", option_b: "", option_c: "", option_d: "", correct_answer: "", explanation: "",
+  math_format: "open", option_a: "", option_b: "", option_c: "", option_d: "", correct_answer: "", explanation: "", hint: "",
   difficulty: "medium", max_marks: 1, table_data: null, parts: [], statement_subtype: "", marking_scheme: null,
 };
 
@@ -298,6 +298,7 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
       ...got,
       question_text: has(q.question_text) ? `${q.question_text}\n${got.question_text}` : got.question_text,
       explanation: has(q.explanation) ? q.explanation : got.explanation,
+      hint: has(q.hint) ? q.hint : got.hint,
       ...(q.question_type === "math" ? { math_format: "mcq" } : { question_type: "mcq" }),
     });
     setNote({
@@ -308,6 +309,8 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
 
   const format = formatOf(q);
   const missing = needed(q, images);
+  const right = format === "mcq" ? str(q[`option_${str(q.correct_answer).trim().toLowerCase()}`]) : format === "multipart" ? "" : str(q.correct_answer);
+  const tellsAnswer = right.trim().length > 2 && str(q.hint).toLowerCase().includes(right.trim().toLowerCase());
   const partsTotal = q.parts.reduce((s, p) => s + (Number(p.max_marks) || 1), 0);
   const unfinished = format === "multipart" ? q.parts.filter((p) => missingIn(p).length).length : 0;
   const shownPassages = useMemo(
@@ -344,6 +347,7 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
     put("question_type", q.question_type);
     put("difficulty", q.difficulty);
     put("explanation", str(q.explanation).trim());
+    put("hint", str(q.hint).trim());
     put("max_marks", format === "multipart" ? partsTotal : Math.max(1, parseInt(q.max_marks, 10) || 1));
     LETTERS.forEach((l) => put(`option_${l}`, format === "mcq" ? str(q[`option_${l}`]).trim() : ""));
     if (format === "mcq") put("correct_answer", str(q.correct_answer).trim().toUpperCase());
@@ -534,6 +538,12 @@ export default function QuestionForm({ question, copyOf, defaults, onClose, onSa
                 <span className={caption}>{format === "multipart" ? "Explanation for the whole question (optional)" : "Marking scheme / explanation"}</span>
                 <textarea rows={["structured", "essay"].includes(format) ? 8 : 5} className={box} {...typing("explanation")} />
                 <span className="mt-1 block text-xs text-gray-500">For a video, paste the YouTube link on its own line at the end.</span>
+              </label>
+
+              <label className="block">
+                <span className={caption}>Hint (optional)</span>
+                <textarea rows={2} className={box} {...typing("hint")} placeholder="Point the way without giving the answer" />
+                {tellsAnswer && <span className="mt-1 block text-xs font-medium text-red-600">This hint contains the answer.</span>}
               </label>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

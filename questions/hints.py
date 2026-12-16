@@ -21,6 +21,7 @@ import re
 logger = logging.getLogger("generation")
 
 HINT_VERSION = "2"   # v2: nudges, never describes the answer; a second check rejects "telling" hints
+TEACHER = "teacher"              # model_used of a hint typed in the question form
 MAX_HINTS_PER_HOUR = 80          # per student - generous, stops scripted abuse
 
 SYSTEM = ("You are a Kenyan CBC teacher. You write ONE hint for a quiz question that "
@@ -240,6 +241,25 @@ def _write(q) -> tuple[str, list, str]:
     return "", [], ""
 
 
+def save_typed(q, data) -> None:
+    """The hint box of the question form. A changed hint is the admin's own and
+    is never rewritten; an untouched one stays as it was; an emptied one goes."""
+    from questions.models import QuestionHint
+
+    if "hint" not in data:
+        return
+    text = str(data.get("hint") or "").strip()[:600]
+    stored = QuestionHint.objects.filter(question=q).first()
+    if stored and stored.text.strip() == text:
+        return
+    q._state.fields_cache.pop("hint", None)
+    if text:
+        QuestionHint.objects.update_or_create(question=q, defaults={
+            "text": text, "content_version": content_version(q), "sources": [], "model_used": TEACHER})
+    elif stored:
+        stored.delete()
+
+
 def hint_for(q) -> str:
     """The stored hint, writing it the first time. "" when there is no good one."""
     from django.db import IntegrityError
@@ -247,6 +267,8 @@ def hint_for(q) -> str:
 
     ver = content_version(q)
     stored = QuestionHint.objects.filter(question=q).first()
+    if stored and stored.model_used == TEACHER and stored.text.strip():
+        return stored.text                  # typed by the admin: shown at once, exactly as typed
     if stored and stored.content_version == ver and not leaks(stored.text, q):
         return _clean(stored.text)
     text, used, model = _write(q)

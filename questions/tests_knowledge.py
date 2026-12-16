@@ -337,6 +337,22 @@ class HintWriting(QuestionBase):
         self.assertEqual(QuestionHint.objects.get(question=self.mcq).text,
                          "Think about what a filter paper lets through and what it holds back.")
 
+    def test_a_typed_hint_is_served_as_it_is_without_writing_one(self):
+        with mock.patch("questions.tutor._write_content") as w:
+            hints.save_typed(self.mcq, {"hint": " Look at the filter paper. "})
+            self.mcq.question_text += " Explain."
+            self.mcq.save()
+            self.assertEqual(hints.hint_for(self.mcq), "Look at the filter paper.")
+            hints.save_typed(self.mcq, {})                  # a form without the box changes nothing
+            self.assertTrue(QuestionHint.objects.exists())
+        w.assert_not_called()
+        from questions.serializers import QuestionDetailSerializer
+        from questions.models import Question
+        self.assertEqual(QuestionDetailSerializer(Question.objects.get(pk=self.mcq.pk)).data["hint"], "Look at the filter paper.")
+        hints.save_typed(self.mcq, {"hint": ""})
+        self.assertFalse(QuestionHint.objects.exists())
+        self.assertEqual(QuestionDetailSerializer(Question.objects.get(pk=self.mcq.pk)).data["hint"], "")
+
     def test_a_hint_that_describes_the_answer_is_rewritten(self):
         telling = json.dumps({"hint": "Think of the process that uses a paper to hold back solids."})
         nudge = json.dumps({"hint": "Look at what happens to the solid and the liquid in the diagram."})

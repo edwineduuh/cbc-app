@@ -50,7 +50,7 @@ class AdminQuestionListCreateView(generics.ListCreateAPIView):
     queryset = Question.objects.all()
 
     def get_queryset(self):
-        queryset = Question.objects.all().select_related('topic__subject')
+        queryset = Question.objects.all().select_related('topic__subject', 'hint')
 
         subject_id = self.request.query_params.get('subject')
         topic_id   = self.request.query_params.get('topic')
@@ -78,8 +78,10 @@ class AdminQuestionListCreateView(generics.ListCreateAPIView):
         else:
             instance = serializer.save(created_by=self.request.user)
         _save_parts(instance, self.request.data.get('parts'))
+        save_typed(instance, self.request.data)
 
 
+from .hints import save_typed  # noqa: E402
 from .authoring_views import _save_parts  # noqa: E402  (one way of saving parts)
 
 
@@ -102,6 +104,7 @@ class AdminQuestionDetailView(generics.RetrieveUpdateDestroyAPIView):
         else:
             instance = serializer.save()
         _save_parts(instance, self.request.data.get('parts'))
+        save_typed(instance, self.request.data)
 
 
 class AdminBulkImportView(APIView):
