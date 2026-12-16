@@ -17,6 +17,11 @@ const PART_TYPES = [
   { value: "financial_statement", label: "Financial Statement" },
 ];
 
+export const STATEMENT_TYPES = [
+  ["balance_sheet", "Balance Sheet"], ["trading_account", "Trading / P&L Account"], ["t_account", "T-Account / Ledger"],
+  ["income_statement", "Income Statement"], ["cash_flow", "Cash Flow Statement"], ["trial_balance", "Trial Balance"],
+];
+
 const letter = (i) => String.fromCharCode(97 + i);
 const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"];
 
@@ -156,12 +161,7 @@ function PartForm({ part, set }) {
           <select className={box} aria-label="Statement type" value={part.statement_subtype || ""}
             onChange={(e) => set({ statement_subtype: e.target.value })}>
             <option value="">Select statement type…</option>
-            <option value="balance_sheet">Balance Sheet</option>
-            <option value="trading_account">Trading Account</option>
-            <option value="t_account">T-Account / Ledger</option>
-            <option value="income_statement">Income Statement</option>
-            <option value="cash_flow">Cash Flow Statement</option>
-            <option value="trial_balance">Trial Balance</option>
+            {STATEMENT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
           {part.statement_subtype && (
             <FinancialStatementEditor subtype={part.statement_subtype} value={part.marking_scheme}
@@ -191,7 +191,8 @@ export default function PartsBuilder({ parts, onChange }) {
   const [asking, setAsking] = useState(-1);
 
   const change = (next, opened) => {
-    onChange(relabel(next, parts));
+    // The server sorts parts by `order`.
+    onChange(relabel(next, parts).map((p, i) => ({ ...p, order: i })));
     setOpen(opened);
     setAsking(-1);
   };

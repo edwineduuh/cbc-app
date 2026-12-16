@@ -47,11 +47,14 @@ class SavedParts(SimpleTestCase):
 
     def test_mcq_options_are_saved_and_blank_marks_count_as_one(self):
         from unittest import mock
-        from questions import views
+        from questions import authoring_views as views
         q = mock.Mock()
         with mock.patch.object(views, "QuestionPart") as part, mock.patch.object(views.transaction, "atomic"):
             views._save_parts(q, '[{"part_label": "a", "question_type": "mcq", "option_a": "GPS", "option_b": "Map",'
-                                 ' "correct_answer": "A", "max_marks": ""}]')
+                                 ' "correct_answer": "A", "max_marks": "", "order": 5, "table_data": {"rows": []},'
+                                 ' "statement_subtype": "balance_sheet", "marking_scheme": {"x": 1}}]')
         saved = part.objects.create.call_args.kwargs
         self.assertEqual((saved["option_a"], saved["option_b"], saved["option_c"]), ("GPS", "Map", ""))
-        self.assertEqual(saved["max_marks"], 1)
+        self.assertEqual((saved["max_marks"], saved["order"]), (1, 0))
+        self.assertEqual((saved["table_data"], saved["statement_subtype"], saved["marking_scheme"]),
+                         ({"rows": []}, "balance_sheet", {"x": 1}))

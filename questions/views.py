@@ -80,43 +80,7 @@ class AdminQuestionListCreateView(generics.ListCreateAPIView):
         _save_parts(instance, self.request.data.get('parts'))
 
 
-def _save_parts(instance, parts_raw):
-    """Delete existing parts and recreate from parts_raw list."""
-    if parts_raw is None:
-        return
-    if isinstance(parts_raw, str):
-        import json as _json
-        try:
-            parts_raw = _json.loads(parts_raw)
-        except Exception:
-            return
-    if not isinstance(parts_raw, list):
-        return
-    # All or nothing: a part that can't be saved must not cost the others.
-    with transaction.atomic():
-        instance.parts.all().delete()
-        for i, part in enumerate(parts_raw):
-            try:
-                marks = max(1, int(part.get('max_marks') or 1))
-            except (TypeError, ValueError):
-                marks = 1
-            QuestionPart.objects.create(
-                parent_question=instance,
-                part_label=part.get('part_label') or chr(97 + i),
-                question_text=part.get('question_text') or '',
-                question_type=part.get('question_type') or 'structured',
-                option_a=part.get('option_a') or '',
-                option_b=part.get('option_b') or '',
-                option_c=part.get('option_c') or '',
-                option_d=part.get('option_d') or '',
-                correct_answer=part.get('correct_answer') or '',
-                max_marks=marks,
-                marking_scheme=part.get('marking_scheme'),
-                explanation=part.get('explanation') or '',
-                statement_subtype=part.get('statement_subtype') or '',
-                table_data=part.get('table_data'),
-                order=i,
-            )
+from .authoring_views import _save_parts  # noqa: E402  (one way of saving parts)
 
 
 class AdminQuestionDetailView(generics.RetrieveUpdateDestroyAPIView):

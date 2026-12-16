@@ -18,7 +18,8 @@ const codeKey = (c) =>
 export const strandLabel = (t) => (t?.kicd_code ? `${t.kicd_code} ${t.name}` : t?.name || "");
 export const subLabel = (s) => (s?.kicd_code ? `${s.kicd_code} ${s.name}` : s?.name || "");
 
-function useList(url) {
+/** GET a list; [] while loading or when there is no url. */
+export function useList(url) {
   const [state, setState] = useState({ url: null, list: [] });
   useEffect(() => {
     if (!url) return;

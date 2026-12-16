@@ -6,16 +6,13 @@ import { useRouter } from "next/navigation";
 import { fetchWithAuth } from "@/lib/api";
 import { motion, AnimatePresence } from "framer-motion";
 import Toast from "@/components/ui/Toast";
-import PhysicsFormulaBar from "@/components/PhysicsFormulaBar";
-import FinancialStatementEditor from "@/components/FinancialStatementEditor";
-import KicdDesignPanel from "@/components/KicdDesignPanel";
-import TableBuilder, { makeDefaultTable } from "@/components/admin/TableBuilder";
-import PartsBuilder, { makeDefaultPart } from "@/components/admin/PartsBuilder";
+import QuestionForm from "@/components/admin/QuestionForm";
 import {
   Plus,
   Upload,
   Search,
   Edit,
+  Copy,
   Trash2,
   FileDown,
   X,
@@ -73,78 +70,6 @@ const GRADE_COLORS = [
   "from-orange-500 to-orange-600",
 ];
 
-// ── MCQ option row: text input + optional image picker ──────────────────────
-function MCQOptionRow({
-  letter,
-  value,
-  onChange,
-  imageFile,
-  imagePreview,
-  existingUrl,
-  onImageChange,
-  onImageClear,
-}) {
-  const fileRef = React.useRef(null);
-  const hasImage = imageFile || existingUrl;
-  const previewSrc = imagePreview || existingUrl;
-
-  function handleFile(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    onImageChange(file, URL.createObjectURL(file));
-    e.target.value = "";
-  }
-
-  return (
-    <div className="space-y-1">
-      <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide">
-        Option {letter}
-      </label>
-      <div className="flex items-center gap-2">
-        <input
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className={`flex-1 text-sm px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none ${hasImage ? "text-gray-400 italic" : ""}`}
-          placeholder={
-            hasImage ? "(image used as option)" : `Type option ${letter}…`
-          }
-        />
-        <button
-          type="button"
-          title={hasImage ? "Replace image" : "Add image"}
-          onClick={() => fileRef.current?.click()}
-          className={`p-2 rounded-lg border transition-all text-sm ${hasImage ? "bg-indigo-50 border-indigo-300 text-indigo-600" : "bg-gray-50 border-gray-300 text-gray-500 hover:border-indigo-300 hover:text-indigo-500"}`}
-        >
-          <ImageIcon className="w-4 h-4" />
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={handleFile}
-        />
-      </div>
-      {previewSrc && (
-        <div className="relative inline-block">
-          <img
-            src={previewSrc}
-            alt={`Option ${letter}`}
-            className="h-20 rounded-lg border border-gray-200 object-contain bg-gray-50"
-          />
-          <button
-            type="button"
-            onClick={onImageClear}
-            className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white rounded-full flex items-center justify-center text-xs hover:bg-red-600"
-          >
-            ×
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function QuestionManagementPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -167,39 +92,9 @@ export default function QuestionManagementPage() {
     search: "",
   });
 
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
+  const [form, setForm] = useState(null); // {} = new, { question } = edit, { copyOf } = copy
+  const [loadingMore, setLoadingMore] = useState(false);
   const [showBulkImport, setShowBulkImport] = useState(false);
-  const [editingQuestion, setEditingQuestion] = useState(null);
-
-  const [passages, setPassages] = useState([]);
-
-  const [formData, setFormData] = useState({
-    subject: "",
-    topic: "",
-    substrand: "",
-    grade: "",
-    passage_id: "",
-    question_text: "",
-    question_type: "mcq",
-    math_format: "open", // "open" | "mcq" - only used when question_type === "math"
-    option_a: "",
-    option_b: "",
-    option_c: "",
-    option_d: "",
-    correct_answer: "",
-    explanation: "",
-    difficulty: "medium",
-    table_data: null,
-    parts: [],
-    statement_subtype: "",
-    marking_scheme: null,
-  });
-
-  const [filteredTopics, setFilteredTopics] = useState([]);
-  const [editFilteredTopics, setEditFilteredTopics] = useState([]);
-  const [filteredSubstrands, setFilteredSubstrands] = useState([]);
-  const [editFilteredSubstrands, setEditFilteredSubstrands] = useState([]);
 
   // ── Substrand manager modal state ──────────────────────────────
   const [showSubstrandModal, setShowSubstrandModal] = useState(false);
@@ -234,47 +129,6 @@ export default function QuestionManagementPage() {
   const tmSet = (patch) => setTm((prev) => ({ ...prev, ...patch }));
   const [csvFile, setCsvFile] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
-  const [createImageFile, setCreateImageFile] = useState(null);
-  const [createImagePreview, setCreateImagePreview] = useState(null);
-  const [createExplImageFile, setCreateExplImageFile] = useState(null);
-  const [createExplImagePreview, setCreateExplImagePreview] = useState(null);
-  const [editImageFile, setEditImageFile] = useState(null);
-  const [editImagePreview, setEditImagePreview] = useState(null);
-  const [editImageDeleted, setEditImageDeleted] = useState(false);
-  const [editExplImageFile, setEditExplImageFile] = useState(null);
-  const [editExplImagePreview, setEditExplImagePreview] = useState(null);
-  const [editExplImageDeleted, setEditExplImageDeleted] = useState(false);
-  // option images: { A: File|null, B: File|null, C: File|null, D: File|null }
-  const [createOptImages, setCreateOptImages] = useState({
-    A: null,
-    B: null,
-    C: null,
-    D: null,
-  });
-  const [createOptPreviews, setCreateOptPreviews] = useState({
-    A: null,
-    B: null,
-    C: null,
-    D: null,
-  });
-  const [editOptImages, setEditOptImages] = useState({
-    A: null,
-    B: null,
-    C: null,
-    D: null,
-  });
-  const [editOptPreviews, setEditOptPreviews] = useState({
-    A: null,
-    B: null,
-    C: null,
-    D: null,
-  });
-  const [editOptDeleted, setEditOptDeleted] = useState({
-    A: false,
-    B: false,
-    C: false,
-    D: false,
-  });
   const [toast, setToast] = useState({
     show: false,
     message: "",
@@ -297,10 +151,9 @@ export default function QuestionManagementPage() {
     if (authLoading || !user) return;
     const loadMeta = async () => {
       try {
-        const [subRes, topRes, passRes] = await Promise.all([
+        const [subRes, topRes] = await Promise.all([
           fetchWithAuth(`${API}/subjects/`),
           fetchWithAuth(`${API}/topics/`),
-          fetchWithAuth(`${API}/admin/passages/`),
         ]);
         if (subRes.ok) {
           const data = await subRes.json();
@@ -310,10 +163,6 @@ export default function QuestionManagementPage() {
           const data = await topRes.json();
           setTopics(Array.isArray(data) ? data : data.results || []);
         }
-        if (passRes.ok) {
-          const data = await passRes.json();
-          setPassages(Array.isArray(data) ? data : data.results || []);
-        }
       } catch (err) {
         console.error("Failed to load metadata:", err);
       }
@@ -321,24 +170,28 @@ export default function QuestionManagementPage() {
     loadMeta();
   }, [authLoading, user]);
 
-  const loadQuestions = useCallback(async () => {
-    setLoading(true);
-    const params = new URLSearchParams();
-    if (filters.subject) params.append("subject", filters.subject);
-    if (filters.grade) params.append("grade", filters.grade);
-    if (filters.topic) params.append("topic", filters.topic);
-    if (filters.type) params.append("type", filters.type);
-    if (filters.search) params.append("search", filters.search);
-    try {
-      params.append("page_size", "9999");
+  // The server sends at most 500 at a time.
+  const fetchPage = useCallback(
+    async (page) => {
+      const params = new URLSearchParams({ page_size: "500", page: String(page) });
+      Object.entries(filters).forEach(([k, v]) => v && params.append(k, v));
       const res = await fetchWithAuth(
-        `${API}/admin/questions/manage/?${params.toString()}`,
+        `${API}/admin/questions/manage/?${params}`,
       );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const list = Array.isArray(data) ? data : data.results || [];
+      return { list, count: data.count || list.length };
+    },
+    [filters],
+  );
+
+  const loadQuestions = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { list, count } = await fetchPage(1);
       setQuestions(list);
-      setTotalCount(data.count || list.length);
+      setTotalCount(count);
     } catch (err) {
       console.error("Load questions failed:", err);
       setQuestions([]);
@@ -346,67 +199,42 @@ export default function QuestionManagementPage() {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [fetchPage]);
 
-  useEffect(() => {
-    if (authLoading || !user) return;
-    loadQuestions();
-  }, [authLoading, user, loadQuestions]);
-
-  useEffect(() => {
-    if (formData.subject) {
-      let filtered = topics.filter((t) => t.subject == formData.subject);
-      if (formData.grade)
-        filtered = filtered.filter((t) => t.grade == formData.grade);
-      setFilteredTopics(filtered);
-      // clear topic if it no longer belongs to the new grade/subject
-      if (formData.topic && !filtered.find((t) => t.id == formData.topic)) {
-        setFormData((prev) => ({ ...prev, topic: "" }));
-      }
-    } else {
-      setFilteredTopics([]);
+  const loadMore = async () => {
+    setLoadingMore(true);
+    try {
+      const { list, count } = await fetchPage(
+        Math.floor(questions.length / 500) + 1,
+      );
+      setQuestions((prev) => {
+        const seen = new Set(prev.map((q) => q.id));
+        return [...prev, ...list.filter((q) => !seen.has(q.id))];
+      });
+      setTotalCount(count);
+    } catch {
+      showToast("Could not load more. Try again.", "error");
     }
-  }, [formData.subject, formData.grade, topics]);
+    setLoadingMore(false);
+  };
 
+  // Typing in the search box waits for a pause before asking the server.
   useEffect(() => {
-    if (editingQuestion && editingQuestion.subject) {
-      let filtered = topics.filter((t) => t.subject == editingQuestion.subject);
-      if (editingQuestion.grade)
-        filtered = filtered.filter((t) => t.grade == editingQuestion.grade);
-      setEditFilteredTopics(filtered);
-    }
-  }, [editingQuestion, topics]);
+    if (authLoading || !user) return undefined;
+    const t = setTimeout(loadQuestions, filters.search ? 400 : 0);
+    return () => clearTimeout(t);
+  }, [authLoading, user, loadQuestions, filters.search]);
 
-  // Load substrands for create form when topic changes
-  useEffect(() => {
-    if (!formData.topic) {
-      setFilteredSubstrands([]);
-      return;
-    }
-    fetchWithAuth(`${API}/substrands/?topic=${formData.topic}`)
-      .then((r) => r.json())
-      .then((d) =>
-        setFilteredSubstrands(Array.isArray(d) ? d : d.results || []),
-      )
-      .catch(() => setFilteredSubstrands([]));
-    // Clear substrand when topic changes
-    setFormData((prev) => ({ ...prev, substrand: "" }));
-  }, [formData.topic]);
-
-  // Load substrands for edit form when topic changes
-  useEffect(() => {
-    const topicId = editingQuestion?.topic;
-    if (!topicId) {
-      setEditFilteredSubstrands([]);
-      return;
-    }
-    fetchWithAuth(`${API}/substrands/?topic=${topicId}`)
-      .then((r) => r.json())
-      .then((d) =>
-        setEditFilteredSubstrands(Array.isArray(d) ? d : d.results || []),
-      )
-      .catch(() => setEditFilteredSubstrands([]));
-  }, [editingQuestion?.topic]);
+  // Put the saved question straight into the list: no waiting for 500 to reload.
+  const onQuestionSaved = (saved, { isNew }) => {
+    setQuestions((prev) =>
+      isNew
+        ? [saved, ...prev]
+        : prev.map((q) => (q.id === saved.id ? { ...q, ...saved } : q)),
+    );
+    if (isNew) setTotalCount((n) => n + 1);
+    showToast(isNew ? "Question added" : "Question saved");
+  };
 
   const groupedQuestions = useMemo(() => {
     const grouped = {};
@@ -649,297 +477,6 @@ export default function QuestionManagementPage() {
     });
   };
 
-  const resetForm = () => {
-    setFormData({
-      subject: "",
-      topic: "",
-      substrand: "",
-      grade: "",
-      question_text: "",
-      question_type: "mcq",
-      option_a: "",
-      option_b: "",
-      option_c: "",
-      option_d: "",
-      correct_answer: "",
-      explanation: "",
-      difficulty: "medium",
-      table_data: null,
-      parts: [],
-      statement_subtype: "",
-      marking_scheme: null,
-    });
-    setFilteredSubstrands([]);
-  };
-
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    if (name === "question_type") {
-      setFormData((prev) => ({
-        ...prev,
-        question_type: value,
-        math_format: "open",
-        option_a: "",
-        option_b: "",
-        option_c: "",
-        option_d: "",
-        correct_answer: "",
-        table_data: value === "table" ? makeDefaultTable() : null,
-        statement_subtype: "",
-        marking_scheme: null,
-      }));
-    } else if (name === "math_format") {
-      setFormData((prev) => ({
-        ...prev,
-        math_format: value,
-        option_a: "",
-        option_b: "",
-        option_c: "",
-        option_d: "",
-        correct_answer: "",
-        table_data: value === "table" ? makeDefaultTable() : null,
-        parts:
-          value === "multipart"
-            ? prev.parts?.length > 0
-              ? prev.parts
-              : [makeDefaultPart(0)]
-            : [],
-      }));
-    } else {
-      setFormData({ ...formData, [name]: value });
-    }
-  };
-  const handleEditChange = (e) => {
-    const { name, value } = e.target;
-    if (name === "question_type") {
-      setEditingQuestion((prev) => ({
-        ...prev,
-        question_type: value,
-        math_format: "open",
-        option_a: "",
-        option_b: "",
-        option_c: "",
-        option_d: "",
-        correct_answer: "",
-        table_data:
-          value === "table"
-            ? prev.table_data || makeDefaultTable()
-            : prev.table_data,
-      }));
-    } else if (name === "math_format") {
-      setEditingQuestion((prev) => ({
-        ...prev,
-        math_format: value,
-        option_a: "",
-        option_b: "",
-        option_c: "",
-        option_d: "",
-        correct_answer: "",
-        table_data:
-          value === "table" ? prev.table_data || makeDefaultTable() : null,
-        parts:
-          value === "multipart"
-            ? prev.parts?.length > 0
-              ? prev.parts
-              : [makeDefaultPart(0)]
-            : [],
-      }));
-    } else {
-      setEditingQuestion({ ...editingQuestion, [name]: value });
-    }
-  };
-
-  const handleCreateQuestion = async (e) => {
-    e.preventDefault();
-    setActionLoading(true);
-    const fd = new FormData();
-    if (formData.topic) fd.append("topic", parseInt(formData.topic));
-    if (formData.substrand)
-      fd.append("substrand", parseInt(formData.substrand));
-    fd.append("question_text", formData.question_text.trim());
-    fd.append("question_type", formData.question_type || "mcq");
-    const isMcqStyle =
-      formData.question_type === "mcq" ||
-      (formData.question_type === "math" && formData.math_format === "mcq");
-    const isTableStyle =
-      formData.question_type === "table" ||
-      (formData.question_type === "math" && formData.math_format === "table");
-    const isMultipartStyle =
-      formData.question_type === "multipart" ||
-      (formData.question_type === "math" &&
-        formData.math_format === "multipart");
-    if (isMcqStyle) {
-      fd.append("option_a", formData.option_a.trim());
-      fd.append("option_b", formData.option_b.trim());
-      fd.append("option_c", formData.option_c.trim());
-      fd.append("option_d", formData.option_d.trim());
-      fd.append(
-        "correct_answer",
-        formData.correct_answer ? formData.correct_answer.toUpperCase() : "",
-      );
-    } else if (!isTableStyle && !isMultipartStyle) {
-      fd.append("correct_answer", formData.correct_answer || "");
-    }
-    if (isTableStyle && formData.table_data) {
-      fd.append("table_data", JSON.stringify(formData.table_data));
-    }
-    if (formData.question_type === "financial_statement") {
-      if (formData.statement_subtype)
-        fd.append("statement_subtype", formData.statement_subtype);
-      if (formData.marking_scheme)
-        fd.append("marking_scheme", JSON.stringify(formData.marking_scheme));
-    }
-    fd.append(
-      "explanation",
-      formData.explanation ? formData.explanation.trim() : "",
-    );
-    fd.append("max_marks", parseInt(formData.max_marks) || 1);
-    fd.append("difficulty", formData.difficulty || "medium");
-    if (createImageFile) fd.append("question_image", createImageFile);
-    if (createExplImageFile)
-      fd.append("explanation_image", createExplImageFile);
-    for (const letter of ["A", "B", "C", "D"]) {
-      if (createOptImages[letter])
-        fd.append(
-          `option_${letter.toLowerCase()}_image`,
-          createOptImages[letter],
-        );
-    }
-    if (formData.passage_id) fd.append("passage_id", formData.passage_id);
-    if (isMultipartStyle && formData.parts?.length > 0) {
-      fd.append("parts", JSON.stringify(formData.parts));
-    }
-    try {
-      const res = await fetchWithAuth(`${API}/admin/questions/create/`, {
-        method: "POST",
-        body: fd,
-      });
-      const data = await res.json();
-      if (res.ok) {
-        showToast("Question created successfully!");
-        setShowCreateModal(false);
-        resetForm();
-        setCreateImageFile(null);
-        setCreateImagePreview(null);
-        setCreateExplImageFile(null);
-        setCreateExplImagePreview(null);
-        setCreateOptImages({ A: null, B: null, C: null, D: null });
-        setCreateOptPreviews({ A: null, B: null, C: null, D: null });
-        loadQuestions();
-      } else {
-        showToast(
-          data.topic?.[0] || data.detail || JSON.stringify(data),
-          "error",
-        );
-      }
-    } catch (err) {
-      showToast("Network error: " + err.message, "error");
-    }
-    setActionLoading(false);
-  };
-
-  const handleEditQuestion = async (e) => {
-    e.preventDefault();
-    setActionLoading(true);
-    try {
-      const fd = new FormData();
-      fd.append("topic", editingQuestion.topic);
-      if (editingQuestion.substrand)
-        fd.append("substrand", editingQuestion.substrand);
-      else fd.append("substrand", "");
-      fd.append("question_text", editingQuestion.question_text);
-      fd.append("question_type", editingQuestion.question_type || "mcq");
-      const isMcqStyleEdit =
-        editingQuestion.question_type === "mcq" ||
-        (editingQuestion.question_type === "math" &&
-          editingQuestion.math_format === "mcq");
-      const isTableStyleEdit =
-        editingQuestion.question_type === "table" ||
-        (editingQuestion.question_type === "math" &&
-          editingQuestion.math_format === "table");
-      const isMultipartStyleEdit =
-        editingQuestion.question_type === "multipart" ||
-        (editingQuestion.question_type === "math" &&
-          editingQuestion.math_format === "multipart");
-      if (isMcqStyleEdit) {
-        fd.append("option_a", editingQuestion.option_a || "");
-        fd.append("option_b", editingQuestion.option_b || "");
-        fd.append("option_c", editingQuestion.option_c || "");
-        fd.append("option_d", editingQuestion.option_d || "");
-        fd.append("correct_answer", editingQuestion.correct_answer || "");
-      } else if (!isTableStyleEdit && !isMultipartStyleEdit) {
-        fd.append("correct_answer", editingQuestion.correct_answer || "");
-      }
-      if (isTableStyleEdit && editingQuestion.table_data) {
-        fd.append("table_data", JSON.stringify(editingQuestion.table_data));
-      }
-      if (editingQuestion.question_type === "financial_statement") {
-        fd.append("statement_subtype", editingQuestion.statement_subtype || "");
-        if (editingQuestion.marking_scheme)
-          fd.append(
-            "marking_scheme",
-            JSON.stringify(editingQuestion.marking_scheme),
-          );
-      }
-      fd.append("max_marks", parseInt(editingQuestion.max_marks) || 1);
-      fd.append("explanation", editingQuestion.explanation || "");
-      fd.append("difficulty", editingQuestion.difficulty || "medium");
-      if (editImageFile) {
-        fd.append("question_image", editImageFile);
-      } else if (editImageDeleted) {
-        fd.append("delete_image", "true");
-      }
-      if (editExplImageFile) {
-        fd.append("explanation_image", editExplImageFile);
-      } else if (editExplImageDeleted) {
-        fd.append("delete_explanation_image", "true");
-      }
-      for (const letter of ["A", "B", "C", "D"]) {
-        const field = `option_${letter.toLowerCase()}_image`;
-        if (editOptImages[letter]) {
-          fd.append(field, editOptImages[letter]);
-        } else if (editOptDeleted[letter]) {
-          fd.append(`delete_${field}`, "true");
-        }
-      }
-      fd.append(
-        "passage_id",
-        editingQuestion.passage_id || editingQuestion.passage?.id || "",
-      );
-      if (isMultipartStyleEdit && editingQuestion.parts?.length > 0) {
-        fd.append("parts", JSON.stringify(editingQuestion.parts));
-      }
-      const res = await fetchWithAuth(
-        `${API}/admin/questions/${editingQuestion.id}/`,
-        {
-          method: "PUT",
-          body: fd,
-        },
-      );
-      if (res.ok) {
-        showToast("Question updated successfully!");
-        setShowEditModal(false);
-        setEditingQuestion(null);
-        setEditImageFile(null);
-        setEditImagePreview(null);
-        setEditImageDeleted(false);
-        setEditExplImageFile(null);
-        setEditExplImagePreview(null);
-        setEditExplImageDeleted(false);
-        setEditOptImages({ A: null, B: null, C: null, D: null });
-        setEditOptPreviews({ A: null, B: null, C: null, D: null });
-        setEditOptDeleted({ A: false, B: false, C: false, D: false });
-        loadQuestions();
-      } else {
-        const data = await res.json();
-        showToast(data.detail || JSON.stringify(data), "error");
-      }
-    } catch (err) {
-      showToast("Error updating question", "error");
-    }
-    setActionLoading(false);
-  };
-
   const handleDeleteQuestion = (questionId) => {
     setConfirmModal({
       open: true,
@@ -954,8 +491,9 @@ export default function QuestionManagementPage() {
             },
           );
           if (res.ok) {
-            showToast("Question deleted!");
-            loadQuestions();
+            showToast("Question deleted");
+            setQuestions((prev) => prev.filter((q) => q.id !== questionId));
+            setTotalCount((n) => n - 1);
           } else {
             showToast("Error deleting question", "error");
           }
@@ -964,36 +502,6 @@ export default function QuestionManagementPage() {
         }
       },
     });
-  };
-
-  const openEditModal = async (q) => {
-    try {
-      const res = await fetchWithAuth(`${API}/admin/questions/${q.id}/`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const fullQ = await res.json();
-      setEditingQuestion({
-        ...fullQ,
-        math_format:
-          fullQ.question_type === "math"
-            ? fullQ.option_a
-              ? "mcq"
-              : fullQ.table_data
-                ? "table"
-                : fullQ.parts?.length > 0
-                  ? "multipart"
-                  : "open"
-            : "open",
-      });
-      setEditImageFile(null);
-      setEditImagePreview(null);
-      setEditImageDeleted(false);
-      setEditExplImageFile(null);
-      setEditExplImagePreview(fullQ.explanation_image_url || null);
-      setEditExplImageDeleted(false);
-      setShowEditModal(true);
-    } catch (err) {
-      showToast("Could not load question details", "error");
-    }
   };
 
   const handleBulkImport = async (e) => {
@@ -1103,7 +611,7 @@ export default function QuestionManagementPage() {
                   Substrands
                 </button>
                 <button
-                  onClick={() => setShowCreateModal(true)}
+                  onClick={() => setForm({})}
                   className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition-colors shadow-sm"
                 >
                   <Plus className="w-4 h-4" />
@@ -1363,7 +871,7 @@ export default function QuestionManagementPage() {
                   </button>
                 )}
                 <button
-                  onClick={() => setShowCreateModal(true)}
+                  onClick={() => setForm({})}
                   className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700"
                 >
                   <Plus className="w-4 h-4" />
@@ -1521,9 +1029,8 @@ export default function QuestionManagementPage() {
                                                       onToggleAnswer={() =>
                                                         toggleAnswer(q.id)
                                                       }
-                                                      onEdit={() =>
-                                                        openEditModal(q)
-                                                      }
+                                                      onEdit={() => setForm({ question: q })}
+                                                      onCopy={() => setForm({ copyOf: q })}
                                                       onDelete={() =>
                                                         handleDeleteQuestion(
                                                           q.id,
@@ -1550,1075 +1057,33 @@ export default function QuestionManagementPage() {
               })}
             </div>
           )}
+          {!loading && questions.length < totalCount && (
+            <div className="mt-6 text-center">
+              <p className="text-sm text-gray-500 mb-3">
+                Showing {questions.length} of {totalCount}. Use the filters to
+                find one faster.
+              </p>
+              <button
+                onClick={loadMore}
+                disabled={loadingMore}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold border border-gray-300 rounded-lg text-gray-700 disabled:opacity-50"
+              >
+                {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}
+                Load 500 more
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Create Modal */}
-        <AnimatePresence>
-          {showCreateModal && (
-            <ModalOverlay onClose={() => setShowCreateModal(false)}>
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-xl font-bold text-gray-900">
-                  Create New Question
-                </h2>
-                <button
-                  onClick={() => setShowCreateModal(false)}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <form onSubmit={handleCreateQuestion} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <SelectField
-                    label="Learning Area"
-                    name="subject"
-                    value={formData.subject}
-                    onChange={handleChange}
-                    required
-                    options={subjects.map((s) => ({
-                      value: s.id,
-                      label: s.name,
-                    }))}
-                    placeholder="Select Learning Area"
-                  />
-                  <SelectField
-                    label="Strand"
-                    name="topic"
-                    value={formData.topic}
-                    onChange={handleChange}
-                    required
-                    disabled={!formData.subject}
-                    options={filteredTopics.map((t) => ({
-                      value: t.id,
-                      label: `${t.name} - Grade ${t.grade}`,
-                    }))}
-                    placeholder="Select Strand"
-                  />
-                </div>
-                {/* Substrand - optional, loads after strand is picked */}
-                {filteredSubstrands.length > 0 && (
-                  <SelectField
-                    label="Substrand (optional)"
-                    name="substrand"
-                    value={formData.substrand}
-                    onChange={handleChange}
-                    options={filteredSubstrands.map((s) => ({
-                      value: s.id,
-                      label: s.kicd_code ? `${s.kicd_code} ${s.name}` : s.name,
-                    }))}
-                    placeholder="- Select substrand -"
-                  />
-                )}
-                {/* The official KICD design for the chosen sub-strand. Shown
-                    while writing so the question and its marking scheme can be
-                    worded against the real outcome instead of from memory. */}
-                <KicdDesignPanel
-                  substrand={filteredSubstrands.find(
-                    (s) => String(s.id) === String(formData.substrand)
-                  )}
-                />
-                <div className="grid grid-cols-3 gap-4">
-                  <SelectField
-                    label="Grade"
-                    name="grade"
-                    value={formData.grade}
-                    onChange={handleChange}
-                    options={GRADES.map((g) => ({
-                      value: g,
-                      label: `Grade ${g}`,
-                    }))}
-                    placeholder="Select Grade"
-                  />
-                  <SelectField
-                    label="Difficulty"
-                    name="difficulty"
-                    value={formData.difficulty}
-                    onChange={handleChange}
-                    options={DIFFICULTIES.map((d) => ({
-                      value: d,
-                      label: d.charAt(0).toUpperCase() + d.slice(1),
-                    }))}
-                  />
-                  <InputField
-                    label="Max Marks"
-                    name="max_marks"
-                    type="number"
-                    min={1}
-                    value={formData.max_marks}
-                    onChange={handleChange}
-                    required
-                    placeholder="Set max marks"
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-4">
-                  <SelectField
-                    label="Type"
-                    name="question_type"
-                    value={formData.question_type}
-                    onChange={(e) => {
-                      handleChange(e);
-                      if (e.target.value === "multipart") {
-                        setFormData((fd) => ({
-                          ...fd,
-                          parts:
-                            fd.parts?.length > 0
-                              ? fd.parts
-                              : [makeDefaultPart(0)],
-                        }));
-                      }
-                    }}
-                    options={QUESTION_TYPES}
-                  />
-                </div>
-                {/* Math answer-format picker - shown before question text so teacher picks format first */}
-                {formData.question_type === "math" && (
-                  <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3">
-                    <label className="block text-xs font-semibold text-indigo-700 mb-2 uppercase tracking-wide">
-                      Answer Format
-                    </label>
-                    <div className="flex flex-wrap gap-4">
-                      {[
-                        ["open", "Open Answer"],
-                        ["mcq", "Multiple Choice"],
-                        ["table", "Table"],
-                        ["multipart", "Multipart"],
-                      ].map(([val, lbl]) => (
-                        <label
-                          key={val}
-                          className="flex items-center gap-2 cursor-pointer text-sm font-medium text-indigo-800"
-                        >
-                          <input
-                            type="radio"
-                            name="math_format"
-                            value={val}
-                            checked={formData.math_format === val}
-                            onChange={handleChange}
-                          />
-                          {lbl}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Passage selector */}
-                {(() => {
-                  const filteredPassages = passages.filter(
-                    (p) =>
-                      (!formData.subject ||
-                        String(p.subject) === String(formData.subject)) &&
-                      (!formData.grade ||
-                        String(p.grade) === String(formData.grade)),
-                  );
-                  if (filteredPassages.length === 0) return null;
-                  return (
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-600 mb-1">
-                        Link Reading Passage (optional)
-                      </label>
-                      <select
-                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
-                        value={formData.passage_id || ""}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            passage_id: e.target.value,
-                          }))
-                        }
-                      >
-                        <option value="">- No passage -</option>
-                        {filteredPassages.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.title} (Grade {p.grade})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })()}
-
-                {/* Question text - stem + parts for multipart, plain for everything else */}
-                {formData.question_type === "multipart" ||
-                (formData.question_type === "math" &&
-                  formData.math_format === "multipart") ? (
-                  <div className="space-y-4">
-                    <PhysicsFormulaBar
-                      value={formData.question_text}
-                      onChange={(v) =>
-                        setFormData((p) => ({ ...p, question_text: v }))
-                      }
-                    />
-                    <TextField
-                      label="Question Stem (intro text / reading passage)"
-                      name="question_text"
-                      value={formData.question_text}
-                      onChange={handleChange}
-                      rows={3}
-                      placeholder="e.g. Read the poem below then answer the questions that follow..."
-                    />
-                    <PartsBuilder
-                      parts={formData.parts || []}
-                      onChange={(p) =>
-                        setFormData((prev) => ({ ...prev, parts: p }))
-                      }
-                    />
-                  </div>
-                ) : (
-                  <>
-                    <PhysicsFormulaBar
-                      value={formData.question_text}
-                      onChange={(v) =>
-                        setFormData((p) => ({ ...p, question_text: v }))
-                      }
-                    />
-                    <TextField
-                      label="Question"
-                      name="question_text"
-                      value={formData.question_text}
-                      onChange={handleChange}
-                      required
-                      rows={3}
-                      placeholder="Enter the question... Use $formula$ for LaTeX math"
-                    />
-                  </>
-                )}
-
-                {/* MCQ options */}
-                {(formData.question_type === "mcq" ||
-                  (formData.question_type === "math" &&
-                    formData.math_format === "mcq")) && (
-                  <>
-                    <div className="grid grid-cols-2 gap-4">
-                      {["A", "B", "C", "D"].map((letter) => (
-                        <MCQOptionRow
-                          key={letter}
-                          letter={letter}
-                          value={formData[`option_${letter.toLowerCase()}`]}
-                          onChange={(v) =>
-                            setFormData((p) => ({
-                              ...p,
-                              [`option_${letter.toLowerCase()}`]: v,
-                            }))
-                          }
-                          imageFile={createOptImages[letter]}
-                          imagePreview={createOptPreviews[letter]}
-                          existingUrl={null}
-                          onImageChange={(file, preview) => {
-                            setCreateOptImages((p) => ({
-                              ...p,
-                              [letter]: file,
-                            }));
-                            setCreateOptPreviews((p) => ({
-                              ...p,
-                              [letter]: preview,
-                            }));
-                          }}
-                          onImageClear={() => {
-                            setCreateOptImages((p) => ({
-                              ...p,
-                              [letter]: null,
-                            }));
-                            setCreateOptPreviews((p) => ({
-                              ...p,
-                              [letter]: null,
-                            }));
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <SelectField
-                      label="Correct Answer"
-                      name="correct_answer"
-                      value={formData.correct_answer}
-                      onChange={handleChange}
-                      required
-                      options={["A", "B", "C", "D"].map((v) => ({
-                        value: v,
-                        label: v,
-                      }))}
-                      placeholder="Select"
-                    />
-                  </>
-                )}
-
-                {/* Open math / fill_blank correct answer */}
-                {(formData.question_type === "fill_blank" ||
-                  (formData.question_type === "math" &&
-                    formData.math_format === "open")) && (
-                  <InputField
-                    label="Correct Answer"
-                    name="correct_answer"
-                    value={formData.correct_answer}
-                    onChange={handleChange}
-                    required
-                    placeholder={
-                      formData.question_type === "math"
-                        ? "e.g. \\frac{1}{4} or 0.25"
-                        : "Enter the correct answer"
-                    }
-                  />
-                )}
-
-                {/* Table builder */}
-                {(formData.question_type === "table" ||
-                  (formData.question_type === "math" &&
-                    formData.math_format === "table")) && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Table Builder
-                    </label>
-                    <TableBuilder
-                      value={formData.table_data || makeDefaultTable()}
-                      onChange={(td) =>
-                        setFormData((prev) => ({ ...prev, table_data: td }))
-                      }
-                    />
-                  </div>
-                )}
-
-                {/* Financial Statement builder */}
-                {formData.question_type === "financial_statement" && (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Statement Type
-                      </label>
-                      <select
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        value={formData.statement_subtype || ""}
-                        onChange={(e) =>
-                          setFormData((p) => ({
-                            ...p,
-                            statement_subtype: e.target.value,
-                            marking_scheme: null,
-                          }))
-                        }
-                      >
-                        <option value="">Select statement type…</option>
-                        <option value="balance_sheet">Balance Sheet</option>
-                        <option value="income_statement">
-                          Income Statement
-                        </option>
-                        <option value="trading_account">
-                          Trading / P&L Account
-                        </option>
-                        <option value="cash_flow">Cash Flow Statement</option>
-                        <option value="t_account">T-Account / Ledger</option>
-                        <option value="trial_balance">Trial Balance</option>
-                      </select>
-                    </div>
-                    {formData.statement_subtype && (
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Define Correct Answer Structure
-                        </label>
-                        <FinancialStatementEditor
-                          subtype={formData.statement_subtype}
-                          value={formData.marking_scheme}
-                          onChange={(schema) =>
-                            setFormData((p) => ({
-                              ...p,
-                              marking_scheme: schema,
-                            }))
-                          }
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-                <TextField
-                  label={
-                    formData.question_type === "structured" ||
-                    formData.question_type === "essay"
-                      ? "Model Answer / Marking Scheme"
-                      : "Explanation (Optional)"
-                  }
-                  name="explanation"
-                  value={formData.explanation}
-                  onChange={handleChange}
-                  rows={
-                    formData.question_type === "structured" ||
-                    formData.question_type === "essay"
-                      ? 4
-                      : 2
-                  }
-                  placeholder={
-                    formData.question_type === "structured" ||
-                    formData.question_type === "essay"
-                      ? "Write the expected answer or marking scheme..."
-                      : "Why is this the correct answer?"
-                  }
-                />
-                {/* Image Upload */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Question Image (Optional)
-                  </label>
-                  {createImagePreview ? (
-                    <div className="relative inline-block">
-                      <img
-                        src={createImagePreview}
-                        alt="Preview"
-                        className="max-h-32 rounded-lg border"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCreateImageFile(null);
-                          setCreateImagePreview(null);
-                        }}
-                        className="absolute -top-2 -right-2 bg-red-500 text-white p-1 rounded-full shadow"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="flex items-center gap-2 px-4 py-3 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-emerald-400 transition-colors">
-                      <Upload className="w-5 h-5 text-gray-400" />
-                      <span className="text-sm text-gray-500">
-                        Click to upload diagram / image
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (!f) return;
-                          setCreateImageFile(f);
-                          const r = new FileReader();
-                          r.onload = (ev) =>
-                            setCreateImagePreview(ev.target.result);
-                          r.readAsDataURL(f);
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-                {/* Explanation diagram (optional) */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Explanation Diagram (Optional) - shown with the feedback
-                  </label>
-                  {createExplImagePreview ? (
-                    <div className="relative inline-block">
-                      <img
-                        src={createExplImagePreview}
-                        alt="Explanation diagram preview"
-                        className="max-h-32 rounded-lg border"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCreateExplImageFile(null);
-                          setCreateExplImagePreview(null);
-                        }}
-                        className="absolute -top-2 -right-2 bg-red-500 text-white p-1 rounded-full shadow"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="flex items-center gap-2 px-4 py-3 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-emerald-400 transition-colors">
-                      <Upload className="w-5 h-5 text-gray-400" />
-                      <span className="text-sm text-gray-500">
-                        Click to upload a diagram for the explanation
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (!f) return;
-                          if (f.size > 5 * 1024 * 1024) {
-                            showToast("Diagram must be under 5MB", "error");
-                            return;
-                          }
-                          setCreateExplImageFile(f);
-                          const r = new FileReader();
-                          r.onload = (ev) =>
-                            setCreateExplImagePreview(ev.target.result);
-                          r.readAsDataURL(f);
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="submit"
-                    disabled={actionLoading}
-                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    {actionLoading && (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    )}
-                    Create Question
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowCreateModal(false);
-                      resetForm();
-                      setCreateImageFile(null);
-                      setCreateImagePreview(null);
-                    }}
-                    className="flex-1 px-4 py-2.5 text-sm font-medium border border-gray-300 rounded-lg hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </ModalOverlay>
-          )}
-        </AnimatePresence>
-
-        {/* Edit Modal */}
-        <AnimatePresence>
-          {showEditModal && editingQuestion && (
-            <ModalOverlay
-              onClose={() => {
-                setShowEditModal(false);
-                setEditingQuestion(null);
-              }}
-            >
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-xl font-bold text-gray-900">
-                  Edit Question
-                </h2>
-                <button
-                  onClick={() => {
-                    setShowEditModal(false);
-                    setEditingQuestion(null);
-                  }}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              <form onSubmit={handleEditQuestion} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <SelectField
-                    label="Learning Area"
-                    name="subject"
-                    value={editingQuestion.subject}
-                    onChange={handleEditChange}
-                    required
-                    options={subjects.map((s) => ({
-                      value: s.id,
-                      label: s.name,
-                    }))}
-                    placeholder="Select Learning Area"
-                  />
-                  <SelectField
-                    label="Strand"
-                    name="topic"
-                    value={editingQuestion.topic}
-                    onChange={handleEditChange}
-                    required
-                    options={editFilteredTopics.map((t) => ({
-                      value: t.id,
-                      label: `${t.name} - Grade ${t.grade}`,
-                    }))}
-                    placeholder="Select Strand"
-                  />
-                </div>
-                {/* Substrand - optional, loads after strand is picked */}
-                {editFilteredSubstrands.length > 0 && (
-                  <SelectField
-                    label="Substrand (optional)"
-                    name="substrand"
-                    value={editingQuestion.substrand || ""}
-                    onChange={handleEditChange}
-                    options={editFilteredSubstrands.map((s) => ({
-                      value: s.id,
-                      label: s.name,
-                    }))}
-                    placeholder="- Select substrand -"
-                  />
-                )}
-                <div className="grid grid-cols-4 gap-4">
-                  <SelectField
-                    label="Grade"
-                    name="grade"
-                    value={editingQuestion.grade}
-                    onChange={handleEditChange}
-                    options={GRADES.map((g) => ({
-                      value: g,
-                      label: `Grade ${g}`,
-                    }))}
-                  />
-                  <SelectField
-                    label="Difficulty"
-                    name="difficulty"
-                    value={editingQuestion.difficulty}
-                    onChange={handleEditChange}
-                    options={DIFFICULTIES.map((d) => ({
-                      value: d,
-                      label: d.charAt(0).toUpperCase() + d.slice(1),
-                    }))}
-                  />
-                  <SelectField
-                    label="Type"
-                    name="question_type"
-                    value={editingQuestion.question_type || "mcq"}
-                    onChange={(e) => {
-                      handleEditChange(e);
-                      if (
-                        e.target.value === "multipart" &&
-                        !editingQuestion.parts?.length
-                      ) {
-                        setEditingQuestion((eq) => ({
-                          ...eq,
-                          parts: [makeDefaultPart(0)],
-                        }));
-                      }
-                    }}
-                    options={QUESTION_TYPES}
-                  />
-                  <InputField
-                    label="Max Marks"
-                    name="max_marks"
-                    type="number"
-                    min={1}
-                    value={editingQuestion.max_marks || 1}
-                    onChange={handleEditChange}
-                    required
-                    placeholder="Set max marks"
-                  />
-                </div>
-                {/* Math answer-format picker */}
-                {editingQuestion.question_type === "math" && (
-                  <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3">
-                    <label className="block text-xs font-semibold text-indigo-700 mb-2 uppercase tracking-wide">
-                      Answer Format
-                    </label>
-                    <div className="flex flex-wrap gap-4">
-                      {[
-                        ["open", "Open Answer"],
-                        ["mcq", "Multiple Choice"],
-                        ["table", "Table"],
-                        ["multipart", "Multipart"],
-                      ].map(([val, lbl]) => (
-                        <label
-                          key={val}
-                          className="flex items-center gap-2 cursor-pointer text-sm font-medium text-indigo-800"
-                        >
-                          <input
-                            type="radio"
-                            name="math_format"
-                            value={val}
-                            checked={
-                              (editingQuestion.math_format || "open") === val
-                            }
-                            onChange={handleEditChange}
-                          />
-                          {lbl}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Passage selector (edit) */}
-                {(() => {
-                  const subjectId =
-                    editingQuestion.subject || editingQuestion.topic_subject;
-                  const gradeVal = editingQuestion.grade;
-                  const filteredPassages = passages.filter(
-                    (p) =>
-                      (!subjectId || String(p.subject) === String(subjectId)) &&
-                      (!gradeVal || String(p.grade) === String(gradeVal)),
-                  );
-                  if (filteredPassages.length === 0) return null;
-                  const currentPassageId =
-                    editingQuestion.passage_id ??
-                    editingQuestion.passage?.id ??
-                    "";
-                  return (
-                    <div>
-                      <label className="block text-xs font-semibold text-gray-600 mb-1">
-                        Link Reading Passage (optional)
-                      </label>
-                      <select
-                        className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
-                        value={currentPassageId}
-                        onChange={(e) =>
-                          setEditingQuestion((prev) => ({
-                            ...prev,
-                            passage_id: e.target.value,
-                          }))
-                        }
-                      >
-                        <option value="">- No passage -</option>
-                        {filteredPassages.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.title} (Grade {p.grade})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  );
-                })()}
-
-                {/* Question text */}
-                {editingQuestion.question_type === "multipart" ||
-                (editingQuestion.question_type === "math" &&
-                  (editingQuestion.math_format || "open") === "multipart") ? (
-                  <div className="space-y-4">
-                    <PhysicsFormulaBar
-                      value={editingQuestion.question_text}
-                      onChange={(v) =>
-                        setEditingQuestion((p) => ({ ...p, question_text: v }))
-                      }
-                    />
-                    <TextField
-                      label="Question Stem (intro text / reading passage)"
-                      name="question_text"
-                      value={editingQuestion.question_text}
-                      onChange={handleEditChange}
-                      rows={3}
-                    />
-                    <PartsBuilder
-                      parts={editingQuestion.parts || []}
-                      onChange={(p) =>
-                        setEditingQuestion((prev) => ({ ...prev, parts: p }))
-                      }
-                    />
-                  </div>
-                ) : (
-                  <>
-                    <PhysicsFormulaBar
-                      value={editingQuestion.question_text}
-                      onChange={(v) =>
-                        setEditingQuestion((p) => ({ ...p, question_text: v }))
-                      }
-                    />
-                    <TextField
-                      label="Question"
-                      name="question_text"
-                      value={editingQuestion.question_text}
-                      onChange={handleEditChange}
-                      required
-                      rows={3}
-                    />
-                  </>
-                )}
-
-                {/* MCQ options */}
-                {(editingQuestion.question_type === "mcq" ||
-                  (editingQuestion.question_type === "math" &&
-                    (editingQuestion.math_format || "open") === "mcq")) && (
-                  <>
-                    <div className="grid grid-cols-2 gap-4">
-                      {["A", "B", "C", "D"].map((letter) => (
-                        <MCQOptionRow
-                          key={letter}
-                          letter={letter}
-                          value={
-                            editingQuestion[`option_${letter.toLowerCase()}`] ||
-                            ""
-                          }
-                          onChange={(v) =>
-                            setEditingQuestion((p) => ({
-                              ...p,
-                              [`option_${letter.toLowerCase()}`]: v,
-                            }))
-                          }
-                          imageFile={editOptImages[letter]}
-                          imagePreview={editOptPreviews[letter]}
-                          existingUrl={
-                            editOptDeleted[letter]
-                              ? null
-                              : editingQuestion[
-                                  `option_${letter.toLowerCase()}_image_url`
-                                ]
-                          }
-                          onImageChange={(file, preview) => {
-                            setEditOptImages((p) => ({ ...p, [letter]: file }));
-                            setEditOptPreviews((p) => ({
-                              ...p,
-                              [letter]: preview,
-                            }));
-                            setEditOptDeleted((p) => ({
-                              ...p,
-                              [letter]: false,
-                            }));
-                          }}
-                          onImageClear={() => {
-                            setEditOptImages((p) => ({ ...p, [letter]: null }));
-                            setEditOptPreviews((p) => ({
-                              ...p,
-                              [letter]: null,
-                            }));
-                            setEditOptDeleted((p) => ({
-                              ...p,
-                              [letter]: true,
-                            }));
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <SelectField
-                      label="Correct Answer"
-                      name="correct_answer"
-                      value={editingQuestion.correct_answer || ""}
-                      onChange={handleEditChange}
-                      required
-                      options={["A", "B", "C", "D"].map((v) => ({
-                        value: v,
-                        label: v,
-                      }))}
-                      placeholder="Select"
-                    />
-                  </>
-                )}
-
-                {/* Open math / fill_blank correct answer */}
-                {(editingQuestion.question_type === "fill_blank" ||
-                  (editingQuestion.question_type === "math" &&
-                    (editingQuestion.math_format || "open") === "open")) && (
-                  <InputField
-                    label="Correct Answer"
-                    name="correct_answer"
-                    value={editingQuestion.correct_answer || ""}
-                    onChange={handleEditChange}
-                    required
-                    placeholder={
-                      editingQuestion.question_type === "math"
-                        ? "e.g. \\frac{1}{4} or 0.25"
-                        : "Enter the correct answer"
-                    }
-                  />
-                )}
-
-                {/* Table builder */}
-                {(editingQuestion.question_type === "table" ||
-                  (editingQuestion.question_type === "math" &&
-                    (editingQuestion.math_format || "open") === "table")) && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Table Builder
-                    </label>
-                    <TableBuilder
-                      value={editingQuestion.table_data || makeDefaultTable()}
-                      onChange={(td) =>
-                        setEditingQuestion((prev) => ({
-                          ...prev,
-                          table_data: td,
-                        }))
-                      }
-                    />
-                  </div>
-                )}
-
-                {/* Financial Statement builder */}
-                {editingQuestion.question_type === "financial_statement" && (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Statement Type
-                      </label>
-                      <select
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        value={editingQuestion.statement_subtype || ""}
-                        onChange={(e) =>
-                          setEditingQuestion((p) => ({
-                            ...p,
-                            statement_subtype: e.target.value,
-                            marking_scheme: null,
-                          }))
-                        }
-                      >
-                        <option value="">Select statement type…</option>
-                        <option value="balance_sheet">Balance Sheet</option>
-                        <option value="income_statement">
-                          Income Statement
-                        </option>
-                        <option value="trading_account">
-                          Trading / P&L Account
-                        </option>
-                        <option value="cash_flow">Cash Flow Statement</option>
-                        <option value="t_account">T-Account / Ledger</option>
-                        <option value="trial_balance">Trial Balance</option>
-                      </select>
-                    </div>
-                    {editingQuestion.statement_subtype && (
-                      <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Define Correct Answer Structure
-                        </label>
-                        <FinancialStatementEditor
-                          subtype={editingQuestion.statement_subtype}
-                          value={editingQuestion.marking_scheme}
-                          onChange={(schema) =>
-                            setEditingQuestion((p) => ({
-                              ...p,
-                              marking_scheme: schema,
-                            }))
-                          }
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
-                <TextField
-                  label={
-                    editingQuestion.question_type === "structured" ||
-                    editingQuestion.question_type === "essay"
-                      ? "Model Answer / Marking Scheme"
-                      : "Explanation"
-                  }
-                  name="explanation"
-                  value={editingQuestion.explanation || ""}
-                  onChange={handleEditChange}
-                  rows={
-                    editingQuestion.question_type === "structured" ||
-                    editingQuestion.question_type === "essay"
-                      ? 4
-                      : 2
-                  }
-                  placeholder={
-                    editingQuestion.question_type === "structured" ||
-                    editingQuestion.question_type === "essay"
-                      ? "Write the expected answer or marking scheme..."
-                      : "Why is this the correct answer?"
-                  }
-                />
-                {/* Image Upload */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Question Image
-                  </label>
-                  {editImagePreview || editingQuestion.question_image_url ? (
-                    <div className="relative inline-block">
-                      <img
-                        src={
-                          editImagePreview || editingQuestion.question_image_url
-                        }
-                        alt="Preview"
-                        className="max-h-32 rounded-lg border"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditImageFile(null);
-                          setEditImagePreview(null);
-                          setEditImageDeleted(true);
-                          setEditingQuestion({
-                            ...editingQuestion,
-                            question_image_url: null,
-                          });
-                        }}
-                        className="absolute -top-2 -right-2 bg-red-500 text-white p-1 rounded-full shadow"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="flex items-center gap-2 px-4 py-3 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-emerald-400 transition-colors">
-                      <Upload className="w-5 h-5 text-gray-400" />
-                      <span className="text-sm text-gray-500">
-                        Click to upload / replace image
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (!f) return;
-                          setEditImageFile(f);
-                          const r = new FileReader();
-                          r.onload = (ev) =>
-                            setEditImagePreview(ev.target.result);
-                          r.readAsDataURL(f);
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-                {/* Explanation diagram (optional) */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Explanation Diagram (Optional) - shown with the feedback
-                  </label>
-                  {editExplImagePreview ? (
-                    <div className="relative inline-block">
-                      <img
-                        src={editExplImagePreview}
-                        alt="Explanation diagram preview"
-                        className="max-h-32 rounded-lg border"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditExplImageFile(null);
-                          setEditExplImagePreview(null);
-                          setEditExplImageDeleted(true);
-                        }}
-                        className="absolute -top-2 -right-2 bg-red-500 text-white p-1 rounded-full shadow"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ) : (
-                    <label className="flex items-center gap-2 px-4 py-3 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-emerald-400 transition-colors">
-                      <Upload className="w-5 h-5 text-gray-400" />
-                      <span className="text-sm text-gray-500">
-                        Click to upload / replace diagram
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (!f) return;
-                          if (f.size > 5 * 1024 * 1024) {
-                            showToast("Diagram must be under 5MB", "error");
-                            return;
-                          }
-                          setEditExplImageFile(f);
-                          setEditExplImageDeleted(false);
-                          const r = new FileReader();
-                          r.onload = (ev) =>
-                            setEditExplImagePreview(ev.target.result);
-                          r.readAsDataURL(f);
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="submit"
-                    disabled={actionLoading}
-                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    {actionLoading && (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    )}
-                    Update Question
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowEditModal(false);
-                      setEditingQuestion(null);
-                      setEditImageFile(null);
-                      setEditImagePreview(null);
-                    }}
-                    className="flex-1 px-4 py-2.5 text-sm font-medium border border-gray-300 rounded-lg hover:bg-gray-50"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            </ModalOverlay>
-          )}
-        </AnimatePresence>
+        {/* New, edit or copy a question */}
+        {form && (
+          <QuestionForm
+            question={form.question}
+            copyOf={form.copyOf}
+            onClose={() => setForm(null)}
+            onSaved={onQuestionSaved}
+          />
+        )}
 
         {/* Bulk Import Modal */}
         <AnimatePresence>
@@ -3196,6 +1661,7 @@ function QuestionCard({
   showAnswer,
   onToggleAnswer,
   onEdit,
+  onCopy,
   onDelete,
 }) {
   const typeLabel =
@@ -3303,6 +1769,14 @@ function QuestionCard({
             <Edit className="w-4 h-4" />
           </button>
           <button
+            onClick={onCopy}
+            className="p-2 text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+            title="Make a copy"
+            aria-label="Make a copy"
+          >
+            <Copy className="w-4 h-4" />
+          </button>
+          <button
             onClick={onDelete}
             className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
             title="Delete"
@@ -3395,45 +1869,3 @@ function SelectField({
     </div>
   );
 }
-
-function InputField({ label, name, value, onChange, required, placeholder }) {
-  return (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
-        {label} {required && <span className="text-red-500">*</span>}
-      </label>
-      <input
-        type="text"
-        name={name}
-        value={value}
-        onChange={onChange}
-        required={required}
-        placeholder={placeholder}
-        className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
-      />
-    </div>
-  );
-}
-
-const TextField = React.forwardRef(function TextField(
-  { label, name, value, onChange, required, rows = 3, placeholder },
-  ref,
-) {
-  return (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
-        {label} {required && <span className="text-red-500">*</span>}
-      </label>
-      <textarea
-        ref={ref}
-        name={name}
-        value={value}
-        onChange={onChange}
-        required={required}
-        rows={rows}
-        placeholder={placeholder}
-        className="w-full px-3 py-2.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent resize-none"
-      />
-    </div>
-  );
-});

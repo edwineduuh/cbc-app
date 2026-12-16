@@ -32,22 +32,31 @@ def _save_parts(question, parts_raw):
             return
     if not isinstance(parts_raw, list):
         return
-    question.parts.all().delete()
-    for order, part in enumerate(parts_raw):
-        QuestionPart.objects.create(
-            parent_question=question,
-            order=part.get('order', order),
-            part_label=part.get('part_label', str(order + 1)),
-            question_text=part.get('question_text', ''),
-            question_type=part.get('question_type', 'structured'),
-            correct_answer=part.get('correct_answer', ''),
-            explanation=part.get('explanation', ''),
-            max_marks=int(part.get('max_marks', 1) or 1),
-            option_a=part.get('option_a', ''),
-            option_b=part.get('option_b', ''),
-            option_c=part.get('option_c', ''),
-            option_d=part.get('option_d', ''),
-        )
+    # All or nothing: a part that can't be saved must not cost the others.
+    with transaction.atomic():
+        question.parts.all().delete()
+        for order, part in enumerate(parts_raw):
+            try:
+                marks = max(1, int(part.get('max_marks') or 1))
+            except (TypeError, ValueError):
+                marks = 1
+            QuestionPart.objects.create(
+                parent_question=question,
+                order=order,                      # the order they were sent in
+                part_label=part.get('part_label') or chr(97 + order),
+                question_text=part.get('question_text') or '',
+                question_type=part.get('question_type') or 'structured',
+                correct_answer=part.get('correct_answer') or '',
+                explanation=part.get('explanation') or '',
+                max_marks=marks,
+                option_a=part.get('option_a') or '',
+                option_b=part.get('option_b') or '',
+                option_c=part.get('option_c') or '',
+                option_d=part.get('option_d') or '',
+                marking_scheme=part.get('marking_scheme'),
+                statement_subtype=part.get('statement_subtype') or '',
+                table_data=part.get('table_data'),
+            )
 
 
 class QuestionCreateView(generics.CreateAPIView):
