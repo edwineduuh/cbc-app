@@ -220,17 +220,6 @@ export default function QuizzesPage() {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 mb-4">
-                      <div className="flex-1 bg-gray-200 rounded-full h-2">
-                        <div
-                          className="bg-green-500 h-2 rounded-full"
-                          style={{ width: `${quiz.passing_score}%` }}
-                        ></div>
-                      </div>
-                      <span className="text-xs text-gray-600">
-                        {quiz.passing_score}% to pass
-                      </span>
-                    </div>
                   </div>
 
                   <Link href={`/quizzes/${quiz.id}`} className="block">

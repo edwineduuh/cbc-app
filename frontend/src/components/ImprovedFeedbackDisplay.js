@@ -59,7 +59,7 @@ export default function ImprovedFeedbackDisplay({ attempt, quiz }) {
   const percentage =
     totalMarks > 0 ? Math.round((marksAwarded / totalMarks) * 100) : 0;
 
-  const passed = percentage >= (quiz.passing_score || 50);
+  const passed = percentage >= 50;
 
   // Grade categorization
   const getGrade = (pct) => {
@@ -151,15 +151,6 @@ export default function ImprovedFeedbackDisplay({ attempt, quiz }) {
             of <span className="font-bold text-gray-900">{totalMarks}</span>{" "}
             marks
           </p>
-
-          {!passed && (
-            <div className="mt-4 p-4 bg-white rounded-lg border border-orange-300">
-              <p className="text-sm text-orange-900">
-                Pass mark: {quiz.passing_score}% (
-                {Math.ceil(totalMarks * (quiz.passing_score / 100))} marks)
-              </p>
-            </div>
-          )}
         </div>
 
         {/* Progress Bar */}

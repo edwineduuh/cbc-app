@@ -189,19 +189,6 @@ export default function CreateQuizPage() {
               </select>
             </div>
 
-            <div>
-              <div>
-                <label className="block mb-1">Passing Score %</label>
-                <input
-                  type="number"
-                  value={formData.passing_score}
-                  onChange={(e) =>
-                    setFormData({ ...formData, passing_score: e.target.value })
-                  }
-                  className="w-full p-2 border rounded"
-                />
-              </div>
-            </div>
 
             <div className="flex items-center gap-2">
               <input

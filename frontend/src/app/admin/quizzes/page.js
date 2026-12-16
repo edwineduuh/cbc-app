@@ -252,7 +252,7 @@ function buildQuizExportHtml(data, brand = {}) {
   <div class="page">
   <div class="toolbar"><button onclick="window.print()">Print / Save as PDF</button><span class="sub" style="margin:0">Pre-publish review copy</span></div>
   <h1>${_esc(data.title)}</h1>
-  <div class="sub">Grade ${_esc(data.grade)} · ${_esc(data.subject_name)} · ${_esc((data.quiz_type || "").toString())} · ${data.question_count} questions · ${data.passing_score}% pass<br/>Exported ${_esc(now)}</div>
+  <div class="sub">Grade ${_esc(data.grade)} · ${_esc(data.subject_name)} · ${_esc((data.quiz_type || "").toString())} · ${data.question_count} questions<br/>Exported ${_esc(now)}</div>
   ${questions}
   </div>
   ${b.footer}
@@ -944,10 +944,6 @@ function QuizCard({ quiz, onDelete, onTogglePublish }) {
         <div className="flex items-center gap-1.5 text-xs text-gray-600">
           <FileText className="w-3.5 h-3.5 text-gray-400" />
           <span>{quiz.total_questions || 0} Qs</span>
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-gray-600">
-          <Award className="w-3.5 h-3.5 text-gray-400" />
-          <span>{quiz.passing_score}% pass</span>
         </div>
       </div>
 

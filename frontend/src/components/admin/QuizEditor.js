@@ -449,17 +449,7 @@ export default function QuizEditor({ id }) {
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 items-end">
-            <div>
-              <label className={label}>Time limit (minutes)</label>
-              <input type="number" min="0" className={field} value={form.duration_minutes} onChange={(e) => setF({ duration_minutes: e.target.value })} />
-              <p className="text-[11px] text-gray-400 mt-1">0 = no limit</p>
-            </div>
-            <div>
-              <label className={label}>Pass mark (%)</label>
-              <input type="number" min="0" max="100" className={field} value={form.passing_score} onChange={(e) => setF({ passing_score: e.target.value })} />
-              <p className="text-[11px] text-gray-400 mt-1">&nbsp;</p>
-            </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
             {[
               ["is_active", "Students", "Visible to students"],
               ["available_to_teachers", "Teachers", "In the teachers' library"],

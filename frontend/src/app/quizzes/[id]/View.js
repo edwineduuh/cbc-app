@@ -1,5 +1,6 @@
 "use client";
 import { fetchWithAuth } from "@/lib/api";
+import { getGradeBand } from "@/lib/gradeBand";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1107,8 +1108,8 @@ function SubmitModal({ open, onConfirm, onCancel, unanswered, submitting }) {
 // ─── Results Screen ───────────────────────────────────────────────────────────
 function ResultsScreen({ result, quiz }) {
   const score = Math.round(result.score ?? 0);
-  const passed = score >= (quiz?.passing_score ?? 75);
-  const color = score >= 75 ? "#1d8f57" : score >= 50 ? "#d4900a" : "#c0334a";
+  const level = getGradeBand(score, quiz?.grade);
+  const color = level?.color || "#7FB0EA";
   const circumference = 2 * Math.PI * 68;
   const feedback = result.detailed_feedback || {};
   const questionIds = Object.keys(feedback);
@@ -1117,7 +1118,7 @@ function ResultsScreen({ result, quiz }) {
     <div
       style={{
         minHeight: "100vh",
-        background: "linear-gradient(160deg, #f0f6ff 0%, #f9fff4 100%)",
+        background: "var(--bg-secondary)",
         padding: "24px 16px 80px",
         fontFamily: "var(--font-sans)",
       }}
@@ -1125,10 +1126,10 @@ function ResultsScreen({ result, quiz }) {
       <div style={{ maxWidth: 600, margin: "0 auto" }}>
         <div
           style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            marginBottom: 24,
+            position: "relative",
+            width: 160,
+            height: 160,
+            margin: "0 auto 24px",
           }}
         >
           <svg width={160} height={160} style={{ transform: "rotate(-90deg)" }}>
@@ -1137,7 +1138,7 @@ function ResultsScreen({ result, quiz }) {
               cy={80}
               r={68}
               fill="none"
-              stroke="#e8eaf0"
+              stroke="var(--border)"
               strokeWidth={10}
             />
             <motion.circle
@@ -1159,11 +1160,12 @@ function ResultsScreen({ result, quiz }) {
             />
           </svg>
           <div
-            style={{ position: "absolute", marginTop: 0, textAlign: "center" }}
+            style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}
           >
             <span
               style={{
-                fontSize: 48,
+                fontSize: 40,
+                lineHeight: 1.1,
                 fontWeight: 800,
                 color: "var(--text)",
                 fontFamily: "var(--font-sans)",
@@ -1171,15 +1173,9 @@ function ResultsScreen({ result, quiz }) {
             >
               {score}%
             </span>
-            <p
-              style={{
-                fontSize: 12,
-                color: passed ? "#1d8f57" : "#c0334a",
-                fontWeight: 700,
-              }}
-            >
-              {passed ? "PASSED ✓" : "TRY AGAIN"}
-            </p>
+            {level && (
+              <p style={{ fontSize: 14, color: level.color, fontWeight: 800 }}>{level.grade}</p>
+            )}
           </div>
         </div>
         <div
@@ -1202,7 +1198,7 @@ function ResultsScreen({ result, quiz }) {
               fontFamily: "var(--font-sans)",
             }}
           >
-            {passed ? "Well done!" : "📚 Keep going!"}
+            Here is how you did
           </h2>
           <div
             style={{
@@ -1219,14 +1215,14 @@ function ResultsScreen({ result, quiz }) {
               },
               {
                 label: "Correct",
-                value: `${result.correct_answers ?? "-"} questions`,
+                value: `${result.correct_answers ?? "-"} of ${result.total_questions ?? "-"}`,
               },
-              { label: "Questions", value: result.total_questions ?? "-" },
-              { label: "Pass Mark", value: `${quiz?.passing_score ?? 75}%` },
-            ].map(({ label, value }) => (
+              ...(level ? [{ label: "Level", value: `${level.grade} - ${level.label}`, wide: true }] : []),
+            ].map(({ label, value, wide }) => (
               <div
                 key={label}
                 style={{
+                  gridColumn: wide ? "1 / -1" : undefined,
                   background: "var(--bg)",
                   borderRadius: 14,
                   padding: "14px 12px",
@@ -1297,7 +1293,8 @@ function ResultsScreen({ result, quiz }) {
         </div>
         <div
           style={{
-            background: "linear-gradient(135deg, #667eea, #764ba2)",
+            background: "var(--bg-card)",
+            border: "1px solid var(--border)",
             borderRadius: 20,
             padding: 24,
             marginBottom: 24,
@@ -1305,7 +1302,6 @@ function ResultsScreen({ result, quiz }) {
             textAlign: "center",
           }}
         >
-          <div style={{ fontSize: 32, marginBottom: 8 }}>🔒</div>
           <h3
             style={{
               fontSize: 18,
@@ -1330,8 +1326,8 @@ function ResultsScreen({ result, quiz }) {
           <Link href="/register?reason=quota">
             <button
               style={{
-                background: "var(--bg-card)",
-                color: "#764ba2",
+                background: "#0E7490",
+                color: "#fff",
                 padding: "12px 28px",
                 borderRadius: 12,
                 border: "none",
@@ -1353,8 +1349,8 @@ function ResultsScreen({ result, quiz }) {
               display: "flex",
               alignItems: "flex-start",
               gap: 10,
-              background: "#f0f6ff",
-              border: "1px solid #bfdbfe",
+              background: "rgba(127,176,234,0.10)",
+              border: "1px solid var(--border)",
               borderRadius: 12,
               padding: "10px 14px",
               marginBottom: 20,
@@ -1412,14 +1408,14 @@ function ResultsScreen({ result, quiz }) {
                       width: 32,
                       height: 32,
                       borderRadius: 8,
-                      background: item.is_correct ? "#d4edda" : "rgba(240,113,120,0.12)",
+                      background: item.is_correct ? "rgba(60,203,139,0.14)" : "rgba(240,113,120,0.12)",
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
                     {item.is_correct ? (
-                      <CheckCircle size={16} color="#1d8f57" />
+                      <CheckCircle size={16} color="#3CCB8B" />
                     ) : (
                       <span style={{ fontSize: 14 }}>✗</span>
                     )}
@@ -1438,8 +1434,8 @@ function ResultsScreen({ result, quiz }) {
                   style={{
                     fontSize: 13,
                     fontWeight: 700,
-                    color: item.is_correct ? "#1d8f57" : "#c0334a",
-                    background: item.is_correct ? "#d4edda" : "rgba(240,113,120,0.12)",
+                    color: item.is_correct ? "#3CCB8B" : "#F07178",
+                    background: item.is_correct ? "rgba(60,203,139,0.14)" : "rgba(240,113,120,0.12)",
                     padding: "4px 10px",
                     borderRadius: 8,
                   }}
@@ -1460,7 +1456,7 @@ function ResultsScreen({ result, quiz }) {
               />
               <div
                 style={{
-                  background: "#f0f6ff",
+                  background: "rgba(127,176,234,0.10)",
                   borderRadius: 10,
                   padding: "10px 14px",
                   marginBottom: 10,
@@ -1517,7 +1513,7 @@ function ResultsScreen({ result, quiz }) {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    background: "rgba(255,255,255,0.7)",
+                    background: "rgba(13,20,36,0.45)",
                   }}
                 >
                   <Link href="/register?reason=quota">

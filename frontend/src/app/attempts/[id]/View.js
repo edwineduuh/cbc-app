@@ -29,6 +29,7 @@ import TrialCard from "@/components/TrialCard";
 import { celebrateXp } from "@/components/xp/XpChip";
 import FinancialStatementInput from "@/components/FinancialStatementInput";
 import { notify } from "@/lib/notify";
+import { getGradeBand } from "@/lib/gradeBand";
 const API =
   process.env.NEXT_PUBLIC_API_URL ||
   "https://cbc-backend-production-0fd4.up.railway.app/api";
@@ -107,94 +108,6 @@ function _preserveBreaks(html) {
 function renderRich(text) {
   return _preserveBreaks(renderMath(text || ""));
 }
-function getGradeBand(score, grade) {
-  if (!grade) return null;
-  if (grade >= 4 && grade <= 6) {
-    if (score >= 75)
-      return {
-        grade: "EE",
-        label: "Exceeds Expectations",
-        color: "#3CCB8B",
-        bg: "rgba(60,203,139,0.14)",
-      };
-    if (score >= 50)
-      return {
-        grade: "ME",
-        label: "Meets Expectations",
-        color: "#7FB0EA",
-        bg: "rgba(77,141,218,0.14)",
-      };
-    if (score >= 25)
-      return {
-        grade: "AE",
-        label: "Approaches Expectations",
-        color: "#E8B65B",
-        bg: "rgba(232,182,91,0.14)",
-      };
-    return {
-      grade: "BE",
-      label: "Below Expectations",
-      color: "#F07178",
-      bg: "rgba(240,113,120,0.14)",
-    };
-  }
-  if (score >= 90)
-    return {
-      grade: "EE1",
-      label: "Exceeds Expectations",
-      color: "#3CCB8B",
-      bg: "rgba(60,203,139,0.14)",
-    };
-  if (score >= 75)
-    return {
-      grade: "EE2",
-      label: "Exceeds Expectations",
-      color: "#3CCB8B",
-      bg: "rgba(60,203,139,0.14)",
-    };
-  if (score >= 58)
-    return {
-      grade: "ME1",
-      label: "Meets Expectations",
-      color: "#7FB0EA",
-      bg: "rgba(77,141,218,0.14)",
-    };
-  if (score >= 41)
-    return {
-      grade: "ME2",
-      label: "Meets Expectations",
-      color: "#7FB0EA",
-      bg: "rgba(77,141,218,0.14)",
-    };
-  if (score >= 31)
-    return {
-      grade: "AE1",
-      label: "Approaches Expectations",
-      color: "#E8B65B",
-      bg: "rgba(232,182,91,0.14)",
-    };
-  if (score >= 21)
-    return {
-      grade: "AE2",
-      label: "Approaches Expectations",
-      color: "#E8B65B",
-      bg: "rgba(232,182,91,0.14)",
-    };
-  if (score >= 11)
-    return {
-      grade: "BE1",
-      label: "Below Expectations",
-      color: "#F07178",
-      bg: "rgba(240,113,120,0.14)",
-    };
-  return {
-    grade: "BE2",
-    label: "Below Expectations",
-    color: "#F07178",
-    bg: "rgba(240,113,120,0.14)",
-  };
-}
-
 function getMessage(score) {
   if (score >= 90)
     return {
@@ -791,6 +704,24 @@ export default function AttemptResultsPage() {
     return () => clearTimeout(t);
   }, [results?.id, results?.xp_earned]);
   const [quizGrade, setQuizGrade] = useState(null);
+  // The learner's last finished try at this same quiz, to show how they moved.
+  const [lastTry, setLastTry] = useState(null);
+  const quizId = results?.quiz?.id;
+  useEffect(() => {
+    if (!quizId || !results?.completed_at) return;
+    let on = true;
+    fetchWithAuth(`${API}/attempts/?status=completed`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => {
+        const before = (Array.isArray(d) ? d : d.results || [])
+          .filter((a) => a.quiz === quizId && a.id !== results.id && a.score != null &&
+            a.completed_at && new Date(a.completed_at) < new Date(results.completed_at))
+          .sort((a, b) => new Date(b.completed_at) - new Date(a.completed_at));
+        if (on) setLastTry(before.length ? Math.round(before[0].score) : null);
+      })
+      .catch(() => {});
+    return () => { on = false; };
+  }, [quizId, results?.id, results?.completed_at]);
   const [credits, setCredits] = useState(0);
   const [isPremium, setIsPremium] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -1189,6 +1120,15 @@ export default function AttemptResultsPage() {
   const score = Math.round(results.score);
   const gradeBand = getGradeBand(score, quizGrade);
   const message = getMessage(score);
+  // What to revise: the sub-strands where the most marks were lost.
+  const lost = {};
+  (results.quiz?.questions || []).forEach((q) => {
+    const f = feedback[q.id];
+    const name = q.substrand_name || q.topic_name;
+    const gap = f && !f.is_correct ? Number(f.max_marks || 0) - Number(f.marks_awarded || 0) : 0;
+    if (name && gap > 0) lost[name] = (lost[name] || 0) + gap;
+  });
+  const revise = Object.keys(lost).sort((a, b) => lost[b] - lost[a]).slice(0, 3);
   const scoreColor =
     score >= 75
       ? "#3CCB8B"
@@ -1452,6 +1392,16 @@ export default function AttemptResultsPage() {
             </div>
           )}
 
+          {lastTry !== null && (
+            <p style={{ fontSize: 14, fontWeight: 600, color: "var(--text)", margin: "-8px 0 24px" }}>
+              {score > lastTry
+                ? `Up from ${lastTry}% on your last try`
+                : score === lastTry
+                  ? "Same score as your last try"
+                  : `Your last try was ${lastTry}%`}
+            </p>
+          )}
+
           {/* Stats row */}
           <div
             style={{
@@ -1568,6 +1518,11 @@ export default function AttemptResultsPage() {
             <p style={{ fontSize: 14, color: "var(--text)", lineHeight: 1.6 }}>
               {message.body}
             </p>
+            {revise.length > 0 && (
+              <p style={{ fontSize: 14, color: "var(--text)", lineHeight: 1.6, marginTop: 10 }}>
+                <strong>Revise next:</strong> {revise.join(", ")}
+              </p>
+            )}
           </div>
         </motion.div>
 
