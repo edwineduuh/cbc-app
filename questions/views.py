@@ -92,21 +92,31 @@ def _save_parts(instance, parts_raw):
             return
     if not isinstance(parts_raw, list):
         return
-    instance.parts.all().delete()
-    for i, part in enumerate(parts_raw):
-        QuestionPart.objects.create(
-            parent_question=instance,
-            part_label=part.get('part_label', chr(97 + i)),
-            question_text=part.get('question_text', ''),
-            question_type=part.get('question_type', 'structured'),
-            correct_answer=part.get('correct_answer', ''),
-            max_marks=int(part.get('max_marks', 1)),
-            marking_scheme=part.get('marking_scheme'),
-            explanation=part.get('explanation', ''),
-            statement_subtype=part.get('statement_subtype', ''),
-            table_data=part.get('table_data'),
-            order=i,
-        )
+    # All or nothing: a part that can't be saved must not cost the others.
+    with transaction.atomic():
+        instance.parts.all().delete()
+        for i, part in enumerate(parts_raw):
+            try:
+                marks = max(1, int(part.get('max_marks') or 1))
+            except (TypeError, ValueError):
+                marks = 1
+            QuestionPart.objects.create(
+                parent_question=instance,
+                part_label=part.get('part_label') or chr(97 + i),
+                question_text=part.get('question_text') or '',
+                question_type=part.get('question_type') or 'structured',
+                option_a=part.get('option_a') or '',
+                option_b=part.get('option_b') or '',
+                option_c=part.get('option_c') or '',
+                option_d=part.get('option_d') or '',
+                correct_answer=part.get('correct_answer') or '',
+                max_marks=marks,
+                marking_scheme=part.get('marking_scheme'),
+                explanation=part.get('explanation') or '',
+                statement_subtype=part.get('statement_subtype') or '',
+                table_data=part.get('table_data'),
+                order=i,
+            )
 
 
 class AdminQuestionDetailView(generics.RetrieveUpdateDestroyAPIView):

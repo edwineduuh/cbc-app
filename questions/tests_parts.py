@@ -40,3 +40,18 @@ class TableHeaderLabels(SimpleTestCase):
                        [{"v": "Ann", "e": False}, {"v": "", "e": True, "a": "9"}]]}
         out = redact_table(td)
         self.assertTrue(out["rows"][0][0]["e"])
+
+
+class SavedParts(SimpleTestCase):
+    """Saving a question with parts keeps everything typed into each part."""
+
+    def test_mcq_options_are_saved_and_blank_marks_count_as_one(self):
+        from unittest import mock
+        from questions import views
+        q = mock.Mock()
+        with mock.patch.object(views, "QuestionPart") as part, mock.patch.object(views.transaction, "atomic"):
+            views._save_parts(q, '[{"part_label": "a", "question_type": "mcq", "option_a": "GPS", "option_b": "Map",'
+                                 ' "correct_answer": "A", "max_marks": ""}]')
+        saved = part.objects.create.call_args.kwargs
+        self.assertEqual((saved["option_a"], saved["option_b"], saved["option_c"]), ("GPS", "Map", ""))
+        self.assertEqual(saved["max_marks"], 1)

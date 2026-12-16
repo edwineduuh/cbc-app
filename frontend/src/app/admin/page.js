@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
 import { fetchWithAuth } from "@/lib/api";
+import PartsBuilder, { makeDefaultPart } from "@/components/admin/PartsBuilder";
 import {
   BarChart2,
   BookOpen,
@@ -107,55 +108,6 @@ function DifficultyBadge({ difficulty }) {
     >
       {label}
     </span>
-  );
-}
-
-// ─── Multipart helpers ────────────────────────────────────────────────────────
-function makeDefaultPart(index) {
-  const labels = ["a", "b", "c", "d", "e", "f", "g", "h"];
-  return {
-    part_label: labels[index] || String(index + 1),
-    question_text: "",
-    question_type: "structured",
-    correct_answer: "",
-    max_marks: 1,
-    explanation: "",
-  };
-}
-
-function PartsBuilder({ parts, onChange }) {
-  const addPart = () => onChange([...parts, makeDefaultPart(parts.length)]);
-  const removePart = (i) => onChange(parts.filter((_, idx) => idx !== i));
-  const updatePart = (i, field, val) =>
-    onChange(parts.map((p, idx) => (idx === i ? { ...p, [field]: val } : p)));
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide">
-          Sub-questions ({parts.length} parts · {parts.reduce((s, p) => s + Number(p.max_marks || 1), 0)} marks total)
-        </p>
-        <button type="button" onClick={addPart} className="text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 px-3 py-1.5 rounded-lg hover:bg-indigo-100 font-medium">
-          + Add Part
-        </button>
-      </div>
-      {parts.map((part, i) => (
-        <div key={i} className="border border-gray-200 rounded-xl p-3 bg-gray-50 space-y-2">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-bold text-indigo-700 w-6">({part.part_label})</span>
-            <input className="flex-1 text-sm border border-gray-200 rounded-lg px-2 py-1.5" placeholder="Part question text" value={part.question_text} onChange={(e) => updatePart(i, "question_text", e.target.value)} />
-            <input type="number" min={1} className="w-16 text-sm border border-gray-200 rounded-lg px-2 py-1.5 text-center" title="Marks" value={part.max_marks} onChange={(e) => updatePart(i, "max_marks", e.target.value)} />
-            <span className="text-xs text-gray-400">mk</span>
-            <button type="button" onClick={() => removePart(i)} className="text-red-400 hover:text-red-600 text-lg leading-none">×</button>
-          </div>
-          <textarea rows={2} className="w-full text-sm border border-gray-200 rounded-lg px-2 py-1.5" placeholder="Correct answer for this part" value={part.correct_answer} onChange={(e) => updatePart(i, "correct_answer", e.target.value)} />
-          <input className="w-full text-xs border border-gray-200 rounded-lg px-2 py-1.5 text-gray-500" placeholder="Explanation (optional)" value={part.explanation} onChange={(e) => updatePart(i, "explanation", e.target.value)} />
-        </div>
-      ))}
-      {parts.length === 0 && (
-        <p className="text-xs text-gray-400 text-center py-3">No parts yet. Click &quot;Add Part&quot; to begin.</p>
-      )}
-    </div>
   );
 }
 
