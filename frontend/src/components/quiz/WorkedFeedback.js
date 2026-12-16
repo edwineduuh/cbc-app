@@ -46,8 +46,15 @@ export function tipLabel(text) {
 
 /** Is this answer key a written (several-point) key rather than a short answer? */
 export const isLongKey = (a) => String(a || "").trim().length > 80;
-/** A long key is only for feedback too thin to teach from; never both. */
-export const showKey = (key, feedback) => !!key && !(isLongKey(key) && teaches(feedback));
+/** Worked out step by step: "Step 1 ... Step 2", "Hatua ya 1", or several lines with "=". */
+const isWorked = (text) => {
+  const s = String(text || "").replace(/\\n/g, "\n");
+  return /\b(?:Step|Hatua(?: ya)?)\s*1\b/i.test(s) || s.split("\n").filter((l) => l.includes("=")).length >= 3;
+};
+/** A long key is only for feedback too thin to teach from. One working is enough:
+ *  the same sum worked twice, two ways, confuses a learner. */
+export const showKey = (key, feedback, studyTip) =>
+  !!key && !(isLongKey(key) && (teaches(feedback) || isWorked(feedback) || isWorked(studyTip)));
 
 /**
  * A teacher's marking key, one point per line: "Point one: ... . Point two: ..."
@@ -55,6 +62,7 @@ export const showKey = (key, feedback) => !!key && !(isLongKey(key) && teaches(f
  */
 export function keyHtml(answer) {
   const raw = joinPastedLines(String(answer || "").replace(/\\n/g, "\n"))
+    .replace(/^\s*(?:Detailed\s+)?(?:Working|Solution)\s*:\s*/i, "")
     .replace(/([.;])\s+(?=[A-Z][\w/()' -]{1,40}:\s)/g, "$1\n");
   return answerHtml(raw).replace(/\n+/g, "<br/>");
 }
@@ -135,7 +143,7 @@ export function PartFeedbackDropdown({ result, showCorrect = true, renderAnswer 
           padding: "12px 16px",
         }}
       >
-        {showCorrect && st.key !== "full" && showKey(result.correct_answer, result.feedback) ? (
+        {showCorrect && st.key !== "full" && showKey(result.correct_answer, result.feedback, result.study_tip) ? (
           isLongKey(result.correct_answer) ? (
             <div style={{ fontSize: 13.5, color: "var(--text)", marginBottom: 12, lineHeight: 1.7 }}>
               <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#3CCB8B", marginBottom: 6 }}>

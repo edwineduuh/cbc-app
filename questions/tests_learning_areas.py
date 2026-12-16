@@ -378,7 +378,7 @@ class ShortSchemeAndVideos(TestCase):
                                             "The acid lowers the pH to about 4.0.", "Low pH stops spoilage microorganisms."])):
             r = _with_scheme(self.q(self.SILAGE), {"marks_awarded": 0, "max_marks": 3,
                                                    "feedback": fb + "\nMarking scheme:\n• " + "x" * 240})
-        self.assertEqual(r["feedback"], fb + "\nMore points that earn marks:\n• The acid lowers the pH to about 4.0.")
+        self.assertEqual(r["feedback"], fb + "\nMore for your notes:\n• The acid lowers the pH to about 4.0.")
 
     def test_every_scheme_point_reaches_the_learner_once(self):
         from questions.ai_grading import _with_scheme, scheme_for_learner
@@ -391,7 +391,7 @@ class ShortSchemeAndVideos(TestCase):
                   "Large vacuoles store water and solutes, allowing rapid turgidity changes through osmosis."]
         with mock.patch("questions.ai_grading._call_ai", return_value=notes(scheme)):
             r = _with_scheme(self.q(self.SILAGE), {"marks_awarded": 0, "max_marks": 2, "feedback": fb})
-            want = fb + "\nMore points that earn marks:\n• " + scheme[2] + "\n• " + scheme[3]
+            want = fb + "\nMore for your notes:\n• " + scheme[2] + "\n• " + scheme[3]
             self.assertEqual(r["feedback"], want)
             self.assertEqual(_with_scheme(self.q(self.SILAGE), dict(r))["feedback"], want)
         pts = scheme_for_learner("Closure happens through the following steps:\n1.\nAccumulation of gas: This leads to an "

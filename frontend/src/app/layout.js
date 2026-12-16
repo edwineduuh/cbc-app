@@ -8,6 +8,7 @@ import WhatsAppButton from "@/components/WhatsAppButton";
 import Navbar from "@/components/NavBar";
 import PaywallHost from "@/components/ui/Paywall";
 import VersionWatch from "@/components/ui/VersionWatch";
+import MathFit from "@/components/ui/MathFit";
 
 const BASE_URL = "https://stadispace.co.ke";
 
@@ -192,6 +193,7 @@ export default function RootLayout({ children }) {
         </ThemeProvider>
         <WhatsAppButton />
         <VersionWatch />
+        <MathFit />
       </body>
     </html>
   );

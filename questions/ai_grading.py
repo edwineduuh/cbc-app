@@ -4579,7 +4579,8 @@ def _not_taught(feedback: str, points: list) -> list:
     return out
 
 
-_SCHEME_HEADS = r"^(?:marking scheme|mpango wa alama|more points that earn marks|hoja zaidi zinazopata alama)"
+_SCHEME_HEADS = (r"^(?:marking scheme|mpango wa alama|more points that earn marks|hoja zaidi zinazopata alama"
+                 r"|more for your notes|zaidi ya kuandika kwenye daftari)")
 _SCHEME_BLOCK = re.compile(r"\n?" + _SCHEME_HEADS + r"\s*:[ \t]*\n(?:[ \t]*•[^\n]*(?:\n|\Z))+", re.I | re.M)
 
 
@@ -4619,7 +4620,7 @@ def _with_scheme(question, result: dict) -> dict:
         taught = len(re.findall(r"^\s*•", fb, re.M)) >= 2
         if taught:
             points = _not_taught(fb, points)
-            head = "Hoja zaidi zinazopata alama:" if sw else "More points that earn marks:"
+            head = "Zaidi ya kuandika kwenye daftari:" if sw else "More for your notes:"
         else:
             head = "Mpango wa alama:" if sw else "Marking scheme:"
         block = f"\n{head}\n" + "\n".join(f"• {p}" for p in points) if points else ""

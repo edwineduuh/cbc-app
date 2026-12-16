@@ -97,7 +97,9 @@ select:disabled {
 }
 
 /* An equation is never split at a sign: it moves to the next line whole.
-   One too long for the screen scrolls sideways; words set as maths still wrap. */
+   One too long for the screen is fitted by components/ui/MathFit.js; scrolling
+   is only the last resort. Words set as maths still wrap. */
+.ss-math-break { display: block; height: 0.35em; }
 .katex { white-space: nowrap; }
 .ss-math-words .katex { white-space: normal; }
 .ss-math-long {

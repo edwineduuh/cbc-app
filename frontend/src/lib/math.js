@@ -75,6 +75,9 @@ export function tidyFeedback(text, { hasWorkedSolution = false } = {}) {
   let s = String(text).replace(/\\r\\n|\\n/g, "\n").replace(/\r\n/g, "\n");
   // Said to a learner who got it right; answers marked earlier still carry it.
   s = s.replace(/Let me show you the correct working:/g, "Compare your working with this:");
+  // These points are the rest of the topic, not always this question's answer.
+  s = s.replace(/^([ \t]*)More points that earn marks:/gim, "$1More for your notes:")
+    .replace(/^([ \t]*)Hoja zaidi zinazopata alama:/gim, "$1Zaidi ya kuandika kwenye daftari:");
   if (teaches(s)) s = s.replace(SCHEME_RE, "\n").trim();
   // Older servers paste the teacher's raw notes under the feedback
   // ("…\n\nExplanation: …"). When a worked solution is on the page - in the

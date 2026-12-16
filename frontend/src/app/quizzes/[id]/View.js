@@ -3680,7 +3680,7 @@ export default function QuizTakePage() {
                     {fb.marks_awarded}/{fb.max_marks}
                   </span>
                 </div>
-                {f.correct_answer && !full && currentQ.question_type !== "mcq" && isLongKey(f.correct_answer) && showKey(f.correct_answer, f.feedback) && (
+                {f.correct_answer && !full && currentQ.question_type !== "mcq" && isLongKey(f.correct_answer) && showKey(f.correct_answer, f.feedback, f.study_tip) && (
                   <div style={{ fontSize: 13.5, color: "var(--text)", marginBottom: 10, lineHeight: 1.7 }}>
                     <p style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "#3CCB8B", marginBottom: 6 }}>
                       Marking key
