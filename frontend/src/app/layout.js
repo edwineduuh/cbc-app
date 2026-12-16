@@ -7,6 +7,7 @@ import ThemeWrapper from "@/components/ThemeWrapper";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import Navbar from "@/components/NavBar";
 import PaywallHost from "@/components/ui/Paywall";
+import RefCapture from "@/components/RefCapture";
 import VersionWatch from "@/components/ui/VersionWatch";
 import MathFit from "@/components/ui/MathFit";
 
@@ -188,6 +189,7 @@ export default function RootLayout({ children }) {
               <Navbar />
               {children}
               <PaywallHost />
+              <RefCapture />
             </AuthProvider>
           </ThemeWrapper>
         </ThemeProvider>

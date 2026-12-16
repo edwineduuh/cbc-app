@@ -147,6 +147,19 @@ export default function SubscribePage() {
   // then jumps to the real one. `plansReady` gates the price display.
   const [plans, setPlans] = useState(() => buildPlans(null));
   const [plansReady, setPlansReady] = useState(false);
+  // Refer a friend: {percent, discount, prices: {plan id: price}}, from the server.
+  const [offer, setOffer] = useState(null);
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let on = true;
+    // Again after a moment: an invite link is added to a new account on arrival.
+    const get = () => fetchWithAuth(`${API}/referrals/`).then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (on && d) setOffer(d); }).catch(() => {});
+    get();
+    const t = setTimeout(get, 3000);
+    return () => { on = false; clearTimeout(t); };
+  }, [user?.id]);
+  const priceOf = (plan) => (offer?.discount && offer.prices?.[plan.id]) || plan.price;
 
   useEffect(() => {
     if (!authLoading && user?.role === "teacher" && !teacherInStudentView(user)) {
@@ -309,9 +322,15 @@ export default function SubscribePage() {
                           KES
                         </span>
                         <span className="text-5xl font-black text-gray-900 tracking-tight">
-                          {plan.price}
+                          {priceOf(plan)}
                         </span>
+                        {priceOf(plan) < plan.price && <s className="ml-1 text-lg text-gray-400">{plan.price}</s>}
                       </div>
+                      {priceOf(plan) < plan.price && (
+                        <p className="mt-1 text-sm font-semibold text-teal-700">
+                          {offer.discount === "friend" ? `${offer.percent}% off your first payment` : `${offer.percent}% off for inviting a friend`}
+                        </p>
+                      )}
                       <p className="text-sm text-gray-400 mt-1">
                         per {plan.period} &middot; {plan.duration} days
                       </p>
@@ -485,7 +504,7 @@ export default function SubscribePage() {
       <AnimatePresence>
         {showModal && selectedPlan && (
           <PaymentModal
-            plan={selectedPlan}
+            plan={{ ...selectedPlan, price: priceOf(selectedPlan) }}
             onClose={() => setShowModal(false)}
             onSuccess={() => {
               setShowModal(false);
@@ -500,6 +519,9 @@ export default function SubscribePage() {
 }
 
 function PaymentModal({ plan, onClose, onSuccess }) {
+  // The server has the last word on the price; nobody is charged more than the button says.
+  const [newPrice, setNewPrice] = useState(null);
+  const price = newPrice ?? plan.price;
   const [step, setStep] = useState(1);
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
@@ -534,6 +556,7 @@ function PaymentModal({ plan, onClose, onSuccess }) {
         body: JSON.stringify({
           plan_id: plan.id,
           phone_number: fullPhone,
+          expected_amount: price,
         }),
       });
 
@@ -544,6 +567,7 @@ function PaymentModal({ plan, onClose, onSuccess }) {
         setPaymentRequestId(data.payment_request_id);
         pollPaymentStatus(data.payment_request_id);
       } else {
+        if (data.amount) setNewPrice(data.amount);
         setError(data.error || "Failed to initiate payment. Try again.");
       }
     } catch (e) {
@@ -624,7 +648,7 @@ function PaymentModal({ plan, onClose, onSuccess }) {
           </div>
           <h2 className="text-xl font-black">{plan.name} Plan</h2>
           <p className="text-white/80 text-sm font-semibold">
-            KES {plan.price}/{plan.period} &middot; {plan.duration} days
+            KES {price}/{plan.period} &middot; {plan.duration} days
           </p>
         </div>
 
@@ -681,7 +705,7 @@ function PaymentModal({ plan, onClose, onSuccess }) {
                   <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
                   <>
-                    Pay KES {plan.price}
+                    Pay KES {price}
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
