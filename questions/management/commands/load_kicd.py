@@ -162,6 +162,7 @@ def _fingerprint(files):
 
 class Command(BaseCommand):
     help = "Map kicd_parsed/*.json onto Subject/Topic/Substrand rows."
+    stealth_options = ("loaded",)        # a list: filled with the ids of the sub-strands in the design
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true",
@@ -193,7 +194,8 @@ class Command(BaseCommand):
                                  "areas).")
 
     def handle(self, *args, **opts):
-        from questions.models import Subject, Topic, Substrand
+        from questions.design_refresh import clean_name, key as name_key
+        from questions.models import DesignUpload, Subject, Topic, Substrand
 
         from_dir = Path(opts["dir"]) if opts.get("dir") else None
         files = sorted(p for p in (from_dir or PARSED_DIR).glob("*.json")
@@ -227,11 +229,16 @@ class Command(BaseCommand):
         # ingest_kicd writes one file per source design, with strands nested
         # and general_outcomes stored once at the top rather than repeated.
         tree, rubrics, strand_codes = {}, {}, {}
+        # A design the admin uploaded is newer than the one shipped in the repo.
+        uploaded = set() if from_dir else set(DesignUpload.objects.filter(status=DesignUpload.DONE)
+                                              .values_list("subject__slug", "grade"))
         for f in files:
             d = json.loads(f.read_text(encoding="utf-8"))
             if not from_dir:
                 d["subject"] = DESIGN_SUBJECT_ALIASES.get(d["subject"], d["subject"])
             if opts["only_subject"] and d["subject"] != opts["only_subject"]:
+                continue
+            if (d["subject"], d["grade"]) in uploaded:
                 continue
             if grades and d["grade"] not in grades:
                 continue
@@ -344,14 +351,29 @@ class Command(BaseCommand):
                     topic.save(update_fields=changed)
 
             # ── Sub-strands ──────────────────────────────────────────────
+            seen = {}
             for order, s in enumerate(sorted(subs, key=lambda x: x.get("kicd_code", ""))):
                 if dry:
                     stats["substrands_created"] += 1
                     continue
-                obj, made = Substrand.objects.get_or_create(
-                    topic=topic, name=fix_typos(s["name"])[:150],
-                    defaults={"slug": slugify(s["name"])[:150]},
-                )
+                name, lessons = clean_name(fix_typos(s["name"]))
+                name, same = name[:150], name_key(name)
+                # Printed twice in the design (again in a summary table):
+                # the fuller one is the sub-strand.
+                if seen.get(same, -1) >= len(s.get("learning_outcomes") or []):
+                    continue
+                seen[same] = len(s.get("learning_outcomes") or [])
+                have = [x for x in topic.substrands.all() if name_key(x.name) == same]
+                obj = next((x for x in have if x.name == name), have[0] if have else None)
+                made = obj is None
+                if made:
+                    obj = Substrand.objects.create(topic=topic, name=name, slug=slugify(name)[:150])
+                elif obj.name != name:
+                    obj.name, obj.slug = name, slugify(name)[:150]
+                if obj.learning_outcomes != (s.get("learning_outcomes") or []):
+                    obj.cached_ai_lesson = obj.cached_flashcards = None      # written from the old outcomes
+                if opts.get("loaded") is not None:
+                    opts["loaded"].append(obj.pk)
                 obj.kicd_code = s.get("kicd_code", "") or ""
                 obj.order = order
                 obj.rationale = s.get("rationale", "") or ""
@@ -366,9 +388,9 @@ class Command(BaseCommand):
                 obj.values = sections["values"]
                 obj.pertinent_issues = sections["pertinent_issues"]
                 obj.links_to_other_areas = sections["links_to_other_areas"]
-                obj.suggested_duration = s.get("suggested_duration", "") or ""
+                obj.suggested_duration = (s.get("suggested_duration", "") or lessons)[:40]
                 obj.resources = s.get("resources") or []
-                obj.kicd_source = s.get("kicd_source", "") or ""
+                obj.kicd_source = (s.get("kicd_source", "") or "")[-160:]
                 obj.save()
                 stats["substrands_created" if made else "substrands_updated"] += 1
 

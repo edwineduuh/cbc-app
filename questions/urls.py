@@ -266,6 +266,7 @@ path('facilitator/output-purchases/<int:purchase_id>/', output_purchases.purchas
 path('admin/prices/', output_purchases.admin_prices, name='admin-prices'),
 path('admin/learning-areas/', learning_areas.learning_areas, name='admin-learning-areas'),
 path('admin/learning-areas/uploads/', learning_areas.uploads, name='admin-learning-area-uploads'),
+path('admin/learning-areas/uploads/<int:pk>/', learning_areas.decide, name='admin-learning-area-decide'),
 path('admin/learning-areas/<int:pk>/', learning_areas.learning_area, name='admin-learning-area'),
 path('admin/learning-areas/<int:pk>/design/', learning_areas.upload_design, name='admin-learning-area-design'),
 path('facilitator/library/<int:pk>/revise/', facilitator_views.revise_paper, name='facilitator-library-revise'),

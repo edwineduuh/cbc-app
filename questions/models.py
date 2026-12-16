@@ -1098,7 +1098,7 @@ class DesignUpload(models.Model):
     """A KICD curriculum design PDF the admin uploaded for one learning area
     and grade. Parsed into strands / sub-strands / outcomes in the background;
     the parsed result is kept so it survives redeploys."""
-    RUNNING, DONE, FAILED = "running", "done", "failed"
+    RUNNING, DONE, FAILED, UNDONE = "running", "done", "failed", "undone"
     subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name="design_uploads")
     grade = models.IntegerField()
     filename = models.CharField(max_length=200, blank=True, default="")
@@ -1108,6 +1108,8 @@ class DesignUpload(models.Model):
     substrands = models.IntegerField(default=0)
     problems = models.JSONField(default=list, blank=True)
     log = models.TextField(blank=True, default="")
+    result = models.JSONField(default=dict, blank=True, help_text="What changed, and what the admin still has to decide")
+    before = models.JSONField(null=True, blank=True, default=None, help_text="Snapshot for Undo (latest upload only)")
     uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     finished_at = models.DateTimeField(null=True, blank=True)

@@ -67,7 +67,7 @@ export default function LearningAreasPage() {
         <>
           <AddArea onDone={done} onFail={fail} />
           {data.waiting.length > 0 && <Waiting rows={data.waiting} onDone={done} onFail={fail} />}
-          {uploads.length > 0 && <Uploads rows={uploads} />}
+          {uploads.length > 0 && <Uploads rows={uploads} onDone={done} onFail={fail} />}
           <h2 className="font-semibold mb-3">All learning areas ({data.results.length})</h2>
           <div className="rounded-2xl overflow-hidden mb-8" style={C.card}>
             {data.results.map((r, i) => (
@@ -162,35 +162,138 @@ function WaitingRow({ w, first, onDone, onFail }) {
   );
 }
 
-function Uploads({ rows }) {
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const STATUS = {
+  done: ["Loaded", "#5EE6C1", "rgba(32,184,166,0.12)"],
+  failed: ["Not loaded", "#F7A1A7", "rgba(240,113,120,0.12)"],
+  undone: ["Undone", "#A9B9CC", "rgba(169,185,204,0.12)"],
+  running: ["Reading…", "#F5C76B", "rgba(245,199,107,0.12)"],
+};
+
+function Uploads({ rows, onDone, onFail }) {
   return (
     <section className="mb-6">
-      <h2 className="font-semibold mb-3">Designs you uploaded</h2>
+      <h2 className="font-semibold mb-1">Designs you uploaded</h2>
+      <p className="text-sm mb-3" style={{ color: C.muted }}>
+        A new design replaces the old one for that grade. Questions are never deleted.
+      </p>
       <div className="rounded-2xl overflow-hidden" style={C.card}>
-        {rows.map((u, i) => (
-          <div key={u.id} className="px-4 sm:px-5 py-3" style={{ borderTop: i ? C.line : "none" }}>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium">{u.subject} · Grade {u.grade}</span>
-              <span className="text-[11px] font-semibold uppercase tracking-wide rounded-full px-2 py-0.5"
-                style={u.status === "done" ? { color: "#5EE6C1", background: "rgba(32,184,166,0.12)" }
-                  : u.status === "failed" ? { color: "#F7A1A7", background: "rgba(240,113,120,0.12)" }
-                  : { color: "#F5C76B", background: "rgba(245,199,107,0.12)" }}>
-                {u.status === "done" ? "Loaded" : u.status === "failed" ? "Failed" : "Reading…"}
-              </span>
-              <span className="text-xs" style={{ color: C.faint }}>{u.filename}</span>
-            </div>
-            {u.status === "done" && (
-              <p className="text-xs mt-1" style={{ color: C.muted }}>{u.strands} strands, {u.substrands} sub-strands read.</p>
-            )}
-            {u.problems?.length > 0 && (
-              <ul className="text-xs mt-1 space-y-0.5" style={{ color: u.status === "failed" ? "#F7A1A7" : C.faint }}>
-                {u.problems.slice(0, 4).map((p, k) => <li key={k}>{p}</li>)}
-              </ul>
-            )}
-          </div>
-        ))}
+        {rows.map((u, i) => <UploadRow key={u.id} u={u} first={!i} onDone={onDone} onFail={onFail} />)}
       </div>
     </section>
+  );
+}
+
+function UploadRow({ u, first, onDone, onFail }) {
+  const [busy, setBusy] = useState("");
+  const [open, setOpen] = useState(false);
+  const [word, color, background] = STATUS[u.status] || STATUS.running;
+  const others = Object.entries(u.other || {});
+  const act = async (body, text) => {
+    setBusy(body.action + (body.id || ""));
+    try { await call(`${BASE}uploads/${u.id}/`, json("POST", body)); onDone(null, text); }
+    catch (e) { onFail(e); }
+    setBusy("");
+  };
+  const undo = () => {
+    if (window.confirm(`Undo this upload? ${u.subject} Grade ${u.grade} goes back to how it was before it.`))
+      act({ action: "undo" }, `Undone. ${u.subject} Grade ${u.grade} is back to how it was.`);
+  };
+  const replace = () => {
+    if (window.confirm("Only do this if the old design is an earlier edition of the one you just uploaded. Its sub-strands with no questions are removed. Continue?"))
+      act({ action: "replace" }, "The old design has been replaced.");
+  };
+  return (
+    <div className="px-4 sm:px-5 py-3" style={{ borderTop: first ? "none" : C.line }}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm font-medium">{u.subject} · Grade {u.grade}</span>
+        <span className="text-[11px] font-semibold uppercase tracking-wide rounded-full px-2 py-0.5" style={{ color, background }}>{word}</span>
+        <span className="text-xs break-all" style={{ color: C.faint }}>{u.filename}</span>
+        {u.can_undo && (
+          <button type="button" onClick={undo} disabled={!!busy} className="ml-auto rounded-lg px-3 py-1.5 text-xs font-semibold" style={chip(false)}>
+            {busy === "undo" ? "Undoing…" : "Undo"}
+          </button>
+        )}
+      </div>
+      {u.status === "done" && (
+        <p className="text-xs mt-1" style={{ color: C.muted }}>
+          {plural(u.strands, "strand")}, {plural(u.substrands, "sub-strand")} read.
+          {u.moved.length > 0 && ` ${u.moved.length} old ${u.moved.length === 1 ? "one" : "ones"} joined to the new.`}
+          {u.removed.length > 0 && ` ${u.removed.length} old ${u.removed.length === 1 ? "one" : "ones"} removed.`}
+          {u.moved.length + u.removed.length > 0 && (
+            <button type="button" onClick={() => setOpen(!open)} className="ml-2 underline">{open ? "Hide" : "See which"}</button>
+          )}
+        </p>
+      )}
+      {open && (
+        <ul className="text-xs mt-2 space-y-0.5" style={{ color: C.faint }}>
+          {u.moved.map((m, k) => <li key={`m${k}`}>{m.name} → {m.to}{m.questions ? ` (${plural(m.questions, "question")})` : ""}</li>)}
+          {u.removed.map((m, k) => <li key={`r${k}`}>Removed: {m}</li>)}
+        </ul>
+      )}
+      {u.problems?.length > 0 && (
+        <ul className="text-xs mt-1 space-y-0.5" style={{ color: u.status === "failed" ? "#F7A1A7" : C.faint }}>
+          {u.problems.slice(0, 4).map((p, k) => <li key={k}>{p}</li>)}
+          {u.problems.length > 4 && <li>and {plural(u.problems.length - 4, "more page")}</li>}
+        </ul>
+      )}
+      {u.partly && (
+        <p className="text-sm mt-2" style={{ color: "#F5C76B" }}>
+          This design has far fewer sub-strands than the old one, so nothing old was removed. Check that the PDF is complete.
+        </p>
+      )}
+      {others.map(([name, n]) => (
+        <div key={name} className="mt-3 rounded-xl p-3 text-sm" style={{ background: "#0F1D30", border: "1px solid #24384F" }}>
+          <p>{plural(n, "sub-strand")} from {name} {n === 1 ? "was" : "were"} kept, because it looks like a different design (for example Lugha and Fasihi).</p>
+        </div>
+      ))}
+      {others.length > 0 && (
+        <button type="button" onClick={replace} disabled={!!busy} className="mt-2 rounded-lg px-3 py-2 text-xs font-semibold" style={chip(false)}>
+          {busy === "replace" ? "Replacing…" : "No, it was the old edition. Replace it"}
+        </button>
+      )}
+      {u.review.length > 0 && (
+        <div className="mt-3 rounded-xl p-3" style={{ background: "#0F1D30", border: "1px solid #24384F" }}>
+          <p className="text-sm font-semibold">Not in the new design ({u.review.length})</p>
+          <p className="text-xs mt-0.5 mb-2" style={{ color: C.muted }}>Choose where their questions go, or keep them as they are.</p>
+          {u.review.map((x) => (
+            <ReviewRow key={x.kind + x.id} x={x} targets={u.targets[x.kind] || []} busy={busy} act={act} />
+          ))}
+          {u.review.some((x) => !x.filed) && (
+            <button type="button" onClick={() => act({ action: "remove_empty" }, "Removed the empty ones.")} disabled={!!busy}
+              className="mt-3 rounded-lg px-3 py-2 text-xs font-semibold" style={chip(false)}>
+              Remove the empty ones ({u.review.filter((x) => !x.filed).length})
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReviewRow({ x, targets, busy, act }) {
+  const [to, setTo] = useState(x.guess ? String(x.guess) : "");
+  const groups = [...new Set(targets.map((t) => t.strand))];
+  const option = (t) => <option key={t.id} value={t.id}>{t.name}</option>;
+  return (
+    <div className="flex flex-wrap items-center gap-2 py-2" style={{ borderTop: "1px solid #1F3350" }}>
+      <div className="flex-1 min-w-[180px]">
+        <p className="text-sm">{x.name}</p>
+        <p className="text-xs" style={{ color: C.faint }}>
+          {x.strand ? `${x.strand} · ` : "Strand · "}{x.questions ? plural(x.questions, "question") : x.filed ? "no questions, but notes or papers" : "empty"}
+        </p>
+      </div>
+      <select value={to} onChange={(e) => setTo(e.target.value)} aria-label={`Where ${x.name} goes`}
+        className="w-full sm:w-64 rounded-lg px-2 py-2 text-sm" style={C.field}>
+        <option value="">Choose the new one</option>
+        {groups.map((g) => (g ? <optgroup key={g} label={g}>{targets.filter((t) => t.strand === g).map(option)}</optgroup>
+          : targets.filter((t) => t.strand === g).map(option)))}
+      </select>
+      <button type="button" disabled={!to || !!busy} style={primary} className="rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-40"
+        onClick={() => act({ action: "move", kind: x.kind, id: x.id, to: Number(to) }, `${x.name} moved.`)}>Move</button>
+      <button type="button" disabled={!!busy} style={chip(false)} className="rounded-lg px-3 py-2 text-xs font-semibold"
+        onClick={() => act({ action: "keep", kind: x.kind, id: x.id }, `${x.name} kept.`)}>Keep</button>
+    </div>
   );
 }
 
