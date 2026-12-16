@@ -183,3 +183,26 @@ class QuickVerdict(SimpleTestCase):
             self.assertEqual(ag._call_ai("hi"), "BACKUP")
         self.assertLess(time.time() - t, 1.5)
         self.assertEqual(len(backup.calls), 1)
+
+
+class NotesWhileMarking(SimpleTestCase):
+    def test_notes_are_written_while_the_answer_is_marked(self):
+        q = _q("structured", "Roots hold the soil. Leaves shade the soil. Stems slow the wind.", marks=3)
+        q.parts = SimpleNamespace(all=lambda: [])
+        q.explanation = "Roots hold the soil\nLeaves shade the soil\nStems slow the wind"
+
+        def ai(prompt, *a, **k):
+            time.sleep(0.8)
+            if "school learner copies" in prompt:
+                return '{"points": ["Roots hold the soil.", "Leaves shade the soil.", "Stems slow the wind."], "kind": "story", "picture": "Roots are fingers gripping the ground tightly."}'
+            return '{"marks_awarded": 1, "is_correct": false, "feedback": "You named the roots, which grip the soil.", "points_earned": ["roots"], "points_missed": ["leaves", "stems"]}'
+        with mock.patch.object(ag, "_call_ai", side_effect=ai) as m, \
+             mock.patch.object(ag.grade_cache, "get", return_value=None), \
+             mock.patch.object(ag.grade_cache, "set"), mock.patch.object(ag.grade_cache, "add"):
+            t = time.time()
+            r = ag.grade_answer(q, "the roots of plants hold the soil together")
+            took = time.time() - t
+        self.assertEqual(m.call_count, 2)
+        self.assertLess(took, 1.4)                      # side by side, not 1.6 s
+        self.assertIn("Stems slow the wind", r["feedback"])
+        self.assertIn("gripping the ground", r["study_tip"])

@@ -4138,6 +4138,8 @@ def _grade_multipart(question, student_answer, working_image=None) -> dict:
     else:
         normalised_answers = {}
 
+    proxies = {part.id: _PartProxy(part) for part in parts}
+
     def grade_part(part):
         if isinstance(student_answer, dict):
             part_answer = normalised_answers.get(str(part.id), "")
@@ -4145,10 +4147,11 @@ def _grade_multipart(question, student_answer, working_image=None) -> dict:
             part_answer = student_answer
         # Don't send working image to MCQ parts - they can't use it
         part_image = None if part.question_type == "mcq" else working_image
+        _start_notes(proxies[part.id], part_answer)
         return (
             part.id,
             part.part_label,
-            _route(_PartProxy(part), str(part_answer), part_image),
+            _route(proxies[part.id], str(part_answer), part_image),
             part_answer,
         )
 
@@ -4182,7 +4185,7 @@ def _grade_multipart(question, student_answer, working_image=None) -> dict:
         label, result, raw_answer = results[part_id]
         part_obj = parts_by_id.get(part_id)
         if part_obj is not None:
-            proxy = _PartProxy(part_obj)
+            proxy = proxies[part_id]
             result = _ensure_lost_marks_reason(result, proxy, str(raw_answer or ""), sw)
             if part_obj.question_type != "math":
                 result = {**result, "feedback": _as_points(result.get("feedback", ""))}
@@ -4621,6 +4624,42 @@ _SCHEME_HEADS = (r"^(?:marking scheme|mpango wa alama|more points that earn mark
 _SCHEME_BLOCK = re.compile(r"\n?" + _SCHEME_HEADS + r"\s*:[ \t]*\n(?:[ \t]*•[^\n]*(?:\n|\Z))+", re.I | re.M)
 
 
+def _scheme_points(question) -> list:
+    label = getattr(question, "part_label", None) if getattr(question, "_is_part", False) else None
+    return (scheme_for_learner(getattr(question, "explanation", ""), label)
+            or scheme_for_learner(getattr(question, "correct_answer", ""), label)
+            or [d for d, _ in (_extract_scheme_points(question) or [])][:12])
+
+
+def _start_notes(question, student_answer) -> None:
+    """The notes under a written answer depend only on the question, so they
+    are written while the answer is being marked, not after it."""
+    try:
+        if (question.question_type not in ("structured", "essay") or _is_maths(question)
+                or not str(student_answer or "").strip()):
+            return
+        points = _scheme_points(question)
+        if not points:
+            return
+        sw = _is_kiswahili(question)
+
+        def write():
+            try:
+                return _learner_notes(question, points, sw)
+            finally:
+                try:
+                    from django.db import connection
+                    connection.close()          # this thread's own
+                except Exception:
+                    pass
+
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="notes")
+        question._notes_job = pool.submit(write)
+        pool.shutdown(wait=False)
+    except Exception as e:
+        _log.warning(f"notes ahead skipped: {e}")
+
+
 def _with_scheme(question, result: dict) -> dict:
     """Serve the cleaned marking scheme under a written answer's feedback."""
     try:
@@ -4636,10 +4675,7 @@ def _with_scheme(question, result: dict) -> dict:
                 return result
             # Written again: it may be from before schemes were short.
             fb, after = fb[:old.start()].strip(), fb[old.end():].strip()
-        label = getattr(question, "part_label", None) if getattr(question, "_is_part", False) else None
-        points = (scheme_for_learner(getattr(question, "explanation", ""), label)
-                  or scheme_for_learner(getattr(question, "correct_answer", ""), label)
-                  or [d for d, _ in (_extract_scheme_points(question) or [])][:12])
+        points = _scheme_points(question)
         if not points:
             if not getattr(question, "passage", None):
                 result["study_tip"] = _one_trick(question, result["study_tip"], _is_kiswahili(question))
@@ -4648,7 +4684,8 @@ def _with_scheme(question, result: dict) -> dict:
         # (the same points again, in other words).
         fb = re.sub(r"\n?(?:other correct answers|majibu mengine sahihi)\s*:.*\Z", "", fb, flags=re.I | re.S).strip()
         sw = _is_kiswahili(question)
-        points, tip = _learner_notes(question, points, sw)
+        job = getattr(question, "_notes_job", None)     # written while the answer was being marked
+        points, tip = job.result() if job else _learner_notes(question, points, sw)
         if not getattr(question, "passage", None):
             # Never the marker's own tip: it changes with every answer.
             result["study_tip"] = _one_trick(question, tip, sw)
@@ -4885,6 +4922,7 @@ def _grade_answer(
     elif question.question_type == "financial_statement":
         result = _grade_financial_statement(question, student_answer)
     else:
+        _start_notes(question, student_answer)
         result = _route(question, str(student_answer), working_image)
 
     # Always surface the admin explanation + an acknowledgement (premium feel)
