@@ -1,3 +1,4 @@
+from questions import referrals
 from django.urls import path
 from django.conf import settings
 from django.conf.urls.static import static
@@ -225,6 +226,9 @@ urlpatterns = [
 
     # ── M-Pesa STK Push & Callback ──────────────────────────────
     path('payments/stk-push/', views.initiate_stk_push, name='stk-push'),
+    path('referrals/', referrals.my_referrals, name='my-referrals'),
+    path('referrals/claim/', referrals.claim_code, name='claim-referral'),
+    path('admin/referrals/', referrals.admin_referrals, name='admin-referrals'),
     path('payments/callback/', views.mpesa_callback, name='mpesa-callback'),
     path('payments/status/<int:payment_request_id>/', views.check_payment_status, name='check-payment-status'),
 

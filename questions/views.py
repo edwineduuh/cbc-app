@@ -1946,12 +1946,32 @@ def initiate_stk_push(request):
             'payment_request_id': existing.id,
         })
 
+    # Refer a friend: worked out here, never taken from the browser.
+    from . import referrals
+    kind, referral, refused = referrals.discount_for(request.user, phone_number)
+    amount = referrals.price(plan, kind)
+    if kind and PaymentRequest.objects.filter(user=request.user, status='pending', discount_kes__gt=0,
+                                              submitted_at__gte=recent_cutoff).exists():
+        return Response({'error': 'An M-Pesa prompt is already waiting on your phone. Finish it, or try again '
+                                  'in 3 minutes.'}, status=409)
+    shown = request.data.get('expected_amount')
+    if shown not in (None, '') and str(shown) != str(amount):
+        why = ('This M-Pesa number has paid on StadiSpace before, so the new-friend discount does not apply. '
+               if refused else 'The price has changed. ')
+        return Response({'error': f'{why}The price is KES {amount}. Tap Pay again to continue.',
+                         'amount': amount}, status=409)
+
+    from django.core.cache import cache
+    lock = f'stk:{request.user.id}'
+    if not cache.add(lock, 1, 20):
+        return Response({'error': 'One moment, your last request is still being sent.'}, status=409)
+
     api_ref = f'StadiSpace-{plan.slug}-{request.user.id}-{int(timezone.now().timestamp())}'
 
     intasend = IntaSendAPI()
     result = intasend.stk_push(
         phone_number=phone_number,
-        amount=plan.price_kes,
+        amount=amount,
         api_ref=api_ref,
         name=request.user.get_full_name() or request.user.username,
         email=request.user.email or '',
@@ -1962,7 +1982,11 @@ def initiate_stk_push(request):
             user=request.user,
             plan=plan,
             phone_number=phone_number,
-            amount_paid=plan.price_kes,
+            amount_paid=amount,
+            amount_due=amount,
+            discount_kes=plan.price_kes - amount,
+            discount_kind=kind,
+            referral=referral,
             mpesa_code='',
             checkout_request_id=result['invoice_id'],
             merchant_request_id='',
@@ -1970,8 +1994,9 @@ def initiate_stk_push(request):
         )
         mpesa_logger.info(
             "IntaSend STK push initiated: user=%s plan=%s amount=%s invoice_id=%s",
-            request.user.username, plan.name, plan.price_kes, result['invoice_id'],
+            request.user.username, plan.name, amount, result['invoice_id'],
         )
+        cache.delete(lock)
         return Response({
             'success': True,
             'message': 'STK Push sent. Enter your M-Pesa PIN.',
@@ -1980,6 +2005,7 @@ def initiate_stk_push(request):
         })
     else:
         mpesa_logger.warning("IntaSend STK push failed: %s", result)
+        cache.delete(lock)
         return Response({'error': result.get('error', 'Failed to initiate payment')}, status=400)
 
 
@@ -2104,6 +2130,8 @@ def mpesa_callback(request):
 
             if state in ('COMPLETE', 'CLEARING'):
                 plan = payment_request.plan
+                from . import referrals
+                price = referrals.expected(payment_request)
 
                 # Validate amount
                 if amount_paid is not None:
@@ -2111,15 +2139,15 @@ def mpesa_callback(request):
                         paid_int = int(float(amount_paid))
                     except (ValueError, TypeError):
                         paid_int = None
-                    if paid_int is not None and paid_int < int(plan.price_kes):
+                    if paid_int is not None and paid_int < int(price):
                         mpesa_logger.error(
                             "Amount mismatch: paid=%s expected=%s invoice=%s user=%s",
-                            amount_paid, plan.price_kes, invoice_id,
+                            amount_paid, price, invoice_id,
                             payment_request.user.username,
                         )
                         payment_request.status = 'rejected'
                         payment_request.rejection_reason = (
-                            f'Amount paid ({amount_paid}) is less than plan price ({plan.price_kes})'
+                            f'Amount paid ({amount_paid}) is less than the price ({price})'
                         )
                         payment_request.save()
                         return Response({'message': 'ok'})
@@ -2157,6 +2185,7 @@ def mpesa_callback(request):
                     subscription.end_date = base_date + timedelta(days=plan.duration_days)
                     subscription.is_active = True
                     subscription.save()
+                referrals.on_paid(payment_request)
 
                 mpesa_logger.info(
                     "Subscription activated: user=%s plan=%s until=%s receipt=%s",
@@ -2254,6 +2283,8 @@ def _activate_payment(payment_request, amount_paid=None, payment_reference='INTA
         subscription.end_date = base_date + timedelta(days=plan.duration_days)
         subscription.is_active = True
         subscription.save()
+    from .referrals import on_paid
+    on_paid(payment_request)
 
     mpesa_logger.info(
         "Subscription activated via poll: user=%s plan=%s until=%s",

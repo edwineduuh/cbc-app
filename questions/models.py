@@ -708,6 +708,12 @@ class PaymentRequest(models.Model):
     checkout_request_id = models.CharField(max_length=100, blank=True, null=True)
     merchant_request_id = models.CharField(max_length=100, blank=True, null=True)
 
+    # Refer a friend: fixed when the M-Pesa prompt is sent (questions/referrals.py)
+    amount_due = models.IntegerField(null=True, blank=True, help_text="Price asked for; empty = the plan price")
+    discount_kes = models.IntegerField(default=0, db_default=0)
+    discount_kind = models.CharField(max_length=10, blank=True, default='', db_default='')   # friend | reward
+    referral = models.ForeignKey('Referral', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+
     class Meta:
         db_table = 'payment_requests'
         ordering = ['-submitted_at']
@@ -748,6 +754,8 @@ class PaymentRequest(models.Model):
             subscription.payment = self
             subscription.save()
 
+        from .referrals import on_paid
+        on_paid(self)
         return subscription
 
     def reject(self, admin_user, reason=''):
@@ -1853,3 +1861,39 @@ class QuestionStats(models.Model):
     @property
     def percent_correct(self):
         return round(100 * self.correct / self.attempts) if self.attempts else None
+
+
+class ReferralConfig(models.Model):
+    """One row: the admin's switch and numbers for Refer a friend."""
+    enabled = models.BooleanField(default=True)
+    percent = models.PositiveIntegerField(default=20)
+    monthly_limit = models.PositiveIntegerField(default=5, help_text="Rewards one person can earn in a month")
+
+    class Meta:
+        db_table = 'referral_config'
+
+
+class ReferralCode(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='referral_code')
+    code = models.CharField(max_length=12, unique=True)
+
+    class Meta:
+        db_table = 'referral_codes'
+
+
+class Referral(models.Model):
+    JOINED, PAID, CANCELLED = 'joined', 'paid', 'cancelled'
+    referrer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='referrals_made')
+    friend = models.OneToOneField(User, on_delete=models.CASCADE, related_name='referred_by')
+    status = models.CharField(max_length=10, default=JOINED,
+                              choices=[(JOINED, 'Joined'), (PAID, 'Paid'), (CANCELLED, 'Cancelled')])
+    created_at = models.DateTimeField(auto_now_add=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    friend_payment = models.ForeignKey(PaymentRequest, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    rewarded = models.BooleanField(default=False)
+    reward_payment = models.ForeignKey(PaymentRequest, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    note = models.CharField(max_length=120, blank=True, default='')
+
+    class Meta:
+        db_table = 'referrals'
+        ordering = ['-created_at']
