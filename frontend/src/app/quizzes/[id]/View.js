@@ -1934,6 +1934,20 @@ export default function QuizTakePage() {
   // we can nudge the reader to rotate. Auto-clears the moment they turn sideways.
   const [isPortraitPhone, setIsPortraitPhone] = useState(false);
   const [tiltDismissed, setTiltDismissed] = useState(false);
+
+  // Hide an unanswered question when the learner leaves the page, including
+  // to type into an assistant such as Gemini beside it.
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const hide = () => setAway(true);
+    const onVisibility = () => { if (document.hidden) hide(); };
+    window.addEventListener("blur", hide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("blur", hide);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
     const mq = window.matchMedia("(max-width: 768px) and (orientation: portrait)");
@@ -2185,6 +2199,7 @@ export default function QuizTakePage() {
   const goToQuestion = useCallback(
     (idx) => {
       captureMathField();
+      setAway(false);
       setCurrentIdx(idx);
     },
     [captureMathField],
@@ -2506,6 +2521,9 @@ export default function QuizTakePage() {
   // Lock the answer inputs while checking is in flight AND after feedback has
   // appeared, so the choice/answer can't be changed once committed.
   const practiceLocked = checking || !!feedbacks[currentIdx];
+  // While covered, the question's words and pictures are taken out of the page,
+  // not just made invisible. Checked questions stay visible.
+  const covered = away && !feedbacks[currentIdx];
 
   // Build answeredBlanks map: { blankNum: optionText } - scoped to current passage only
   const answeredBlanks = {};
@@ -2824,6 +2842,24 @@ export default function QuizTakePage() {
         </div>
       )}
 
+      {covered && (
+        <div style={{ textAlign: "center", padding: "80px 16px 120px" }}>
+          <p style={{ color: "var(--text)", marginBottom: 16 }}>
+            {isKiswahili ? "Swali limefichwa." : "Question hidden while you were away."}
+          </p>
+          <button
+            type="button"
+            onClick={() => setAway(false)}
+            style={{ background: "#0E7490", color: "#fff", border: "none", borderRadius: 12,
+                     padding: "12px 24px", fontWeight: 700, cursor: "pointer" }}
+          >
+            {isKiswahili ? "Onyesha swali" : "Show question"}
+          </button>
+        </div>
+      )}
+
+      {/* Kept mounted while covered, so drawings and typed answers are not lost */}
+      <div hidden={covered}>
       <div
         className={currentQ?.passage ? "passage-grid" : ""}
         style={{
@@ -2834,7 +2870,7 @@ export default function QuizTakePage() {
         }}
       >
         {/* Passage Panel */}
-        {currentQ?.passage && (
+        {currentQ?.passage && !covered && (
           <div
             className="passage-panel"
             onClick={() => { if (offerTurn && isPortraitPhone && !turnDeclined && !tiltDismissed) turnSideways(); }}
@@ -3021,7 +3057,7 @@ export default function QuizTakePage() {
                     lineHeight: 1.65,
                   }}
                   dangerouslySetInnerHTML={{
-                    __html: renderTextWithBlanks(
+                    __html: covered ? "" : renderTextWithBlanks(
                       currentQ.question_text,
                       answeredBlanks,
                     ),
@@ -3030,7 +3066,7 @@ export default function QuizTakePage() {
               </div>
 
               {/* One hint per question - never the answer. Marks never change; XP halves. */}
-              {user && currentQ.hint_on !== false && !feedbacks[currentIdx] && (
+              {!covered && user && currentQ.hint_on !== false && !feedbacks[currentIdx] && (
                 <HintBox
                   key={currentQ.id}
                   questionId={currentQ.id}
@@ -3041,7 +3077,7 @@ export default function QuizTakePage() {
               )}
 
               {/* Question image */}
-              {currentQ.question_image_url && (
+              {!covered && currentQ.question_image_url && (
                 <div
                   style={{
                     marginBottom: 24,
@@ -3086,7 +3122,7 @@ export default function QuizTakePage() {
                 aria-disabled={practiceLocked}
               >
               {/* MCQ */}
-              {isMCQ && !(currentQ.parts && currentQ.parts.length > 0) && (
+              {!covered && isMCQ && !(currentQ.parts && currentQ.parts.length > 0) && (
                 <div
                   style={{
                     display: "flex",
@@ -3256,7 +3292,7 @@ export default function QuizTakePage() {
               )}
 
               {/* Table question */}
-              {isTable &&
+              {!covered && isTable &&
                 currentQ.table_data &&
                 (() => {
                   const td = currentQ.table_data;
@@ -3508,7 +3544,7 @@ export default function QuizTakePage() {
                             marginBottom: 14,
                           }}
                           dangerouslySetInnerHTML={{
-                            __html: renderText(part.question_text),
+                            __html: covered ? "" : renderText(part.question_text),
                           }}
                         />
                         {part.question_type === "mcq" ? (
@@ -3520,7 +3556,7 @@ export default function QuizTakePage() {
                                 <MCQOption
                                   key={letter}
                                   letter={letter}
-                                  text={text}
+                                  text={covered ? "" : text}
                                   selected={partAnswer === letter}
                                   mark={(() => {
                                     if (!partResult) return null;
@@ -3600,7 +3636,7 @@ export default function QuizTakePage() {
               <b style={{ color: "#F07178" }}>Not checked. </b>
               {checkErrors[currentIdx]}{unmarkedRef.current[currentIdx] ? "" : " Your answer is saved."}
             </span>
-            {modelAnswers[currentIdx] && (
+            {!covered && modelAnswers[currentIdx] && (
               <div style={{ width: "100%", fontSize: 15, lineHeight: 1.7, color: "var(--text)" }}>
                 <b>Compare your answer with this one:</b>
                 <div style={{ whiteSpace: "pre-line" }}
@@ -3773,6 +3809,8 @@ export default function QuizTakePage() {
           );
         })()}
         </div>
+      </div>
+
       </div>
 
       {/* Bottom Nav */}
