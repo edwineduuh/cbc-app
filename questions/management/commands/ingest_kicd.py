@@ -38,7 +38,7 @@ from django.core.management.base import BaseCommand
 RAW_DIR = Path(settings.BASE_DIR) / "kicd_raw"
 OUT_DIR = Path(settings.BASE_DIR) / "kicd_parsed"
 
-TEXT_MODEL = "gemini-2.5-flash-lite"   # tier 2: cheap structured extraction
+TEXT_MODEL = "gemini-3.5-flash-lite"   # tier 2: cheap structured extraction (2.5-flash-lite is closed to new users)
 VISION_MODEL = "gemini-2.5-flash"      # tier 3: only for pages with no text
 
 # ─── column / block recognition ────────────────────────────────────────────
