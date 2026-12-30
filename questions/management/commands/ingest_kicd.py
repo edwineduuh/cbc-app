@@ -28,6 +28,7 @@ written as empty records - they are reported and the exit code is non-zero.
 import json
 import re
 import sys
+import time
 import unicodedata
 from pathlib import Path
 
@@ -379,8 +380,26 @@ Rules:
 """
 
 
+_BUSY = re.compile(r"\b(429|500|503|504)\b|RESOURCE_EXHAUSTED|UNAVAILABLE")
+
+
+def _generate(**kw):
+    """Gemini's free tier allows 15 requests a minute, and the service is
+    sometimes busy (503). Wait and try again rather than dropping the page,
+    which would leave a hole in the design that was uploaded."""
+    for attempt in range(4):
+        try:
+            return gemini().models.generate_content(**kw)
+        except Exception as e:
+            msg = str(e)
+            if not _BUSY.search(msg) or attempt == 3:
+                raise
+            told = re.search(r"retry in ([\d.]+)s", msg) or re.search(r"'retryDelay': '(\d+)s'", msg)
+            time.sleep(min(float(told.group(1)) + 1 if told else 5 * (attempt + 1), 65))
+
+
 def ai_extract_text(page_text):
-    r = gemini().models.generate_content(
+    r = _generate(
         model=TEXT_MODEL,
         contents=f"{AI_PROMPT}\n\n--- PAGE TEXT ---\n{page_text}",
         config={"temperature": 0, "max_output_tokens": 4096,
@@ -392,7 +411,7 @@ def ai_extract_text(page_text):
 def ai_extract_image(page):
     png = page.get_pixmap(dpi=170).tobytes("png")
     from google.genai import types
-    r = gemini().models.generate_content(
+    r = _generate(
         model=VISION_MODEL,
         contents=[types.Part.from_bytes(data=png, mime_type="image/png"), AI_PROMPT],
         config={"temperature": 0, "max_output_tokens": 4096,
