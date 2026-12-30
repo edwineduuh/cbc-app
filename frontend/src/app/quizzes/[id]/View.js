@@ -1948,6 +1948,17 @@ export default function QuizTakePage() {
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
+  // A browser side panel (Gemini among them) can read the page while it stays
+  // open. The page can't see the panel, only that the window is much wider than
+  // the page inside it. Zooming in far looks the same, hence the Ctrl+0 hint.
+  const [sidePanel, setSidePanel] = useState(false);
+  useEffect(() => {
+    if (!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) return;
+    const check = () => setSidePanel(window.outerWidth - window.innerWidth > 250);
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
   useEffect(() => {
     if (typeof window === "undefined" || !window.matchMedia) return;
     const mq = window.matchMedia("(max-width: 768px) and (orientation: portrait)");
@@ -2523,7 +2534,7 @@ export default function QuizTakePage() {
   const practiceLocked = checking || !!feedbacks[currentIdx];
   // While covered, the question's words and pictures are taken out of the page,
   // not just made invisible. Checked questions stay visible.
-  const covered = away && !feedbacks[currentIdx];
+  const covered = (away || sidePanel) && !feedbacks[currentIdx];
 
   // Build answeredBlanks map: { blankNum: optionText } - scoped to current passage only
   const answeredBlanks = {};
@@ -2845,16 +2856,22 @@ export default function QuizTakePage() {
       {covered && (
         <div style={{ textAlign: "center", padding: "80px 16px 120px" }}>
           <p style={{ color: "var(--text)", marginBottom: 16 }}>
-            {isKiswahili ? "Swali limefichwa." : "Question hidden while you were away."}
+            {sidePanel
+              ? (isKiswahili
+                ? "Funga paneli ya pembeni ili uone swali. Hakuna paneli? Bonyeza Ctrl na 0."
+                : "Close the side panel to see the question. No panel open? Press Ctrl and 0.")
+              : (isKiswahili ? "Swali limefichwa." : "Question hidden while you were away.")}
           </p>
-          <button
-            type="button"
-            onClick={() => setAway(false)}
-            style={{ background: "#0E7490", color: "#fff", border: "none", borderRadius: 12,
-                     padding: "12px 24px", fontWeight: 700, cursor: "pointer" }}
-          >
-            {isKiswahili ? "Onyesha swali" : "Show question"}
-          </button>
+          {!sidePanel && (
+            <button
+              type="button"
+              onClick={() => setAway(false)}
+              style={{ background: "#0E7490", color: "#fff", border: "none", borderRadius: 12,
+                       padding: "12px 24px", fontWeight: 700, cursor: "pointer" }}
+            >
+              {isKiswahili ? "Onyesha swali" : "Show question"}
+            </button>
+          )}
         </div>
       )}
 
