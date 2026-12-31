@@ -24,6 +24,7 @@ running again does not duplicate anything.
 import hashlib
 import json
 import re
+from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -230,16 +231,25 @@ class Command(BaseCommand):
         # and general_outcomes stored once at the top rather than repeated.
         tree, rubrics, strand_codes = {}, {}, {}
         # A design the admin uploaded is newer than the one shipped in the repo.
-        uploaded = set() if from_dir else set(DesignUpload.objects.filter(status=DesignUpload.DONE)
-                                              .values_list("subject__slug", "grade"))
+        uploaded = {}                                  # (subject, grade) -> newest upload
+        if not from_dir:
+            for slug, g, at in DesignUpload.objects.filter(status=DesignUpload.DONE).values_list(
+                    "subject__slug", "grade", "finished_at"):
+                uploaded[slug, g] = max(filter(None, (at, uploaded.get((slug, g)))), default=None)
+        replacing = set()                              # repo files that beat an older upload
         for f in files:
             d = json.loads(f.read_text(encoding="utf-8"))
             if not from_dir:
                 d["subject"] = DESIGN_SUBJECT_ALIASES.get(d["subject"], d["subject"])
             if opts["only_subject"] and d["subject"] != opts["only_subject"]:
                 continue
+            # A file may say it replaces uploads made before a given time.
+            cutoff = d.get("replaces_uploads_before")
             if (d["subject"], d["grade"]) in uploaded:
-                continue
+                at = uploaded[d["subject"], d["grade"]]
+                if not (cutoff and at and at < datetime.fromisoformat(cutoff)):
+                    continue
+                replacing.add((d["subject"], d["grade"]))
             if grades and d["grade"] not in grades:
                 continue
             for strand in d.get("strands", []):
@@ -305,6 +315,7 @@ class Command(BaseCommand):
             best_score, best = (scored[0] if scored else (0.0, None))
             strand_code = strand_codes.get((subj_slug, grade, strand), "")
 
+            separate = opts["separate_ambiguous"] or (subj_slug, grade) in replacing
             topic = None
             if best is not None and best_score >= opts["fuzzy"]:
                 topic = best
@@ -319,7 +330,7 @@ class Command(BaseCommand):
                     topic = best
                     stats["topics_linked"] += 1
 
-            if (topic is None and not opts["accept_ambiguous"] and not opts["separate_ambiguous"]
+            if (topic is None and not opts["accept_ambiguous"] and not separate
                     and best_score >= 0.60):
                 # Reported above; skip until a human decides.
                 continue
